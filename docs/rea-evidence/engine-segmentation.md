@@ -9,11 +9,11 @@ code, strings or assets copied.
 ## 1. Observed behaviors
 Connection setup and connection count
 
-- Max connections: HKCU `Software\DownloadManager` value `MaxConnectionsNumber` (DWORD); absent
-  value gets default 8 written by the options constructor. — `FUN_004fffe0` @0x4fffe0 (string VA
-  0x730cbc, load at 0x50004f).
-- Per-site override: `Software\DownloadManager\MCN\<site>` value `number` overrides global max.
-  — `FUN_004fffe0` @0x4fffe0 (key VAs 0x730cf4, 0x730d1c, 0x730d3c).
+- Max connections: a per-user setting (DWORD) caps simultaneous connections; when absent, a
+  default of 8 is written on load. — `FUN_004fffe0` @0x4fffe0 (load at 0x50004f, reference VA
+  0x730cbc).
+- Per-site override: an optional per-site limit in user settings overrides the global maximum.
+  — `FUN_004fffe0` @0x4fffe0 (related path VAs 0x730cf4, 0x730d1c, 0x730d3c).
 - A download starts with 1 active connection and 1 chunk covering the whole file (start 0, end =
   size-1); session active and max counters are initialised. — `FUN_005bd630` @0x5bd630 (fields
   +0x1c8, +0x1c0), `FUN_00561280` @0x561280.
@@ -32,7 +32,8 @@ Connection setup and connection count
   connection; otherwise the connection finds another chunk or idles. — `FUN_00587b30` @0x587b30
   (diagnostics VAs 0x73eb70, 0x73eb90).
 - A redundant "alternative" chunk can be created from a connection's current position to its chunk
-  end, stored as registry record `<id>a`, and later promoted to replace the failing part.
+  end, stored as a separate linked alternative record in per-download metadata, and later promoted
+  to replace the failing part.
   — `FUN_00566d70` @0x566d70 (VAs 0x73bfb0, 0x73bb5c), `FUN_00560300` @0x560300.
 Range requests and responses
 
@@ -89,35 +90,37 @@ Timeouts, retries and recovery
   throttle was located around it.
 Pause/resume state and offsets
 
-- Chunk metadata persists under `Software\DownloadManager\<downloadID>\ChList`: records keyed "0",
-  "1", ... are 16-byte structs (chunk id, 64-bit start position, next chunk id); alternatives use
-  `<id>a`. — key VA 0x73b324; `FUN_0055f6b0` @0x55f6b0 (listitem VAs 0x73b7f8, 0x73b890),
+- Per-download chunk metadata is persisted in the user's registry profile under a per-download
+  key: an ordered chain of chunk records, each holding a chunk identifier, a 64-bit start
+  position and a link to the next chunk; alternative parts have their own linked records.
+  — per-download key VA 0x73b324; `FUN_0055f6b0` @0x55f6b0 (VAs 0x73b7f8, 0x73b890),
   `FUN_00566d70` @0x566d70.
-- Resume reads record "0", rebuilds the chunk chain from registry, opens each chunk's part file and
-  uses its current size as downloaded byte count; next position = chunk start + part file size.
+- On resume the engine loads the chain head, walks linked records, opens each chunk's part file
+  and uses its current size as downloaded byte count; next position = chunk start + part size.
   — `FUN_00561280` @0x561280 (VA 0x73beec), `FUN_0055f6b0` @0x55f6b0.
 - The request builder turns that position and chunk end into the Range header.
   — `FUN_0055f6b0` @0x55f6b0 (position arithmetic), `FUN_0058e630` @0x58e630 (Range construction).
 - Resume validation: engine hashes first 2048 bytes (0x800) of the target file when present, then
   while rebuilding compares each part file's first 2048 bytes and stored offsets with that
   fingerprint; if several parts match the start-of-file fingerprint, all except the first are
-  deleted, record "0" is reset and chunk list recreated. — `FUN_00561280` @0x561280,
+  deleted, the chain head is reset and the chunk list recreated. — `FUN_00561280` @0x561280,
   `FUN_005bf980` @0x5bf980 (VA 0x7444f8).
 - A user-facing diagnostic says the engine falls back to one connection when data newly received on
   several connections does not match data downloaded earlier. — VA 0x721fb0 (message-table
   initializer reference only; call site not traced). Unreferenced old part files in the temp
   folder are detected and offered for deletion (VA 0x720470).
-- Speed limiter config is read/saved from registry `bUseSpeedLimiter` (DWORD) and `psnSpeedLimit`
-  (8 bytes). Actual throttling enforcement point was not located. — `FUN_005bdb20` @0x5bdb20 (VAs
+- Speed limiter config: an enable flag (DWORD) and an 8-byte rate value are read/saved in user
+  settings. Actual throttling enforcement point was not located. — `FUN_005bdb20` @0x5bdb20 (VAs
   0x744268, 0x744258).
 Temp files, assembly and error states
 
-- Each chunk gets its own part file: chunk-list base name + chunk id (wide `%s%ld`), created on
-  chunk creation and reopened by name on resume. — `FUN_00560690` @0x560690, `FUN_00561db0`
+- Each chunk gets its own part file, named from the chunk-list base name plus the chunk id, created
+  at chunk creation and reopened by name on resume. — `FUN_00560690` @0x560690, `FUN_00561db0`
   @0x561db0, `FUN_005619a0` @0x5619a0.
-- Temp naming literals `%s.tmp` (VA 0x73b450) and `%s_tmp` (VA 0x73c2c4) exist; single-chunk path
-  renames part file to final, leading-bytes skip uses a `_tmp` intermediate. — `FUN_00562870`
-  @0x562870 (VAs 0x73c2c4, 0x73c268, 0x73c354).
+- Temporary-file naming patterns exist for a single-file container and an intermediate skip stage
+  (VAs 0x73b450, 0x73c2c4); the single-chunk path renames its part file to final, and the
+  leading-bytes skip path uses an intermediate file. — `FUN_00562870` @0x562870 (VAs 0x73c2c4,
+  0x73c268, 0x73c354).
 - Final assembly (`JoinFile`) walks the chunk chain in order, appends each completed part to the
   target with a buffered copy capped at 6 MiB per buffer (0x600000), checks free disk space before
   adding work, deletes each part after copy, handles replacing existing target and restore-on-
@@ -133,7 +136,6 @@ Temp files, assembly and error states
   consistency is implicit via Content-Length/Content-Range, chunk end offsets, and final size
   logging in assembly (VA 0x73b758); unknown-size completion warns the file may be incomplete (VA
   0x72d330), and a rebuild-failed error exists (VA 0x72d658). — `FUN_00562870` @0x562870.
-
 ## 2. Inferred behaviors
 
 - INFERENCE: The initial request learns size/range support (Content-Length, Content-Range,
@@ -155,12 +157,12 @@ Temp files, assembly and error states
 - INFERENCE: Retries restart the affected connection from the last committed offset immediately
   (one branch adds 2500 ms); no exponential backoff counters were found. Reason: audit thresholds
   and restart-type branches.
-- INFERENCE: `.tmp` likely names a single per-download temp container while base+id names per-chunk
-  parts; base-path construction was not traced. Reason: CreateNewItem/Insert vs JoinFile naming.
+- INFERENCE: one temp-file pattern likely covers a single per-download container while the
+  base+id pattern names per-chunk parts; base-path construction was not traced. Reason:
+  CreateNewItem/Insert vs JoinFile naming.
 - INFERENCE: The CRC notice likely applies to embedded-format checks or part validation, not a
   final digest; no whole-file hash code/strings exist. Reason: exhaustive string scan found only
   auth/TLS/certificate hashes.
-
 ## 3. Public standard mapping
 
 - Byte ranges and range requests: RFC 9110 §14.1.1, §14.1.2, §14.2; 206 Partial Content §15.3.7;
@@ -174,7 +176,6 @@ Temp files, assembly and error states
   §7.1 and RFC 9112 §6.3, §7 (client sends HTTP/1.1).
 - Part-file layout, chunk registry and assembly have no HTTP standard equivalent (implementation
   policy); offset arithmetic must match Content-Range semantics above.
-
 ## 4. Open questions
 
 1. What determines the first split threshold/chunk size? Hidden code around 0x5620cf-0x56281f

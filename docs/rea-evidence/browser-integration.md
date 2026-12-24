@@ -1,95 +1,160 @@
 # Browser integration — evidence note (area: browser)
 
-Black-box/static evidence for phase PA. No source, literal UI text, icon or layout is reproduced; message-kind
-names below are semantic labels, not wire literals. All binaries read-only from
-`C:/Program Files (x86)/Internet Download Manager/` (never executed, nothing modified).
+Phase-PA behavioural evidence only: no code, decompiler output, literal strings, identifiers, config/JSON format,
+icons or layout are reproduced; message kinds below are semantic labels. Wire opcode numbers, vendor string
+literals and schema literals are deliberately omitted so the spec defines its own.
 
-Artifacts examined (sha256 prefix / sizes):
-- `IDMMsgHost.exe` — PE32 **x86 (32-bit)**, 39,168 B, sha256 `dba25a49adb8…`, version 6.38.20.9. (REA `inspect-pe-imports`;
-  strings `ev_1fe9f6da…`)
-- `IDMMsgHost.json`, `IDMMsgHostMoz.json` (native-messaging host manifests)
-- `IDMGCExt.crx` 6.43.18 (Chrome MV3) · `IDMEdgeExt.crx` 6.43.18 (Edge MV3) · `IDMGCExt59.crx` 6.40.8.2 (Chrome MV2 legacy) ·
-  `IDMOpExt.nex` 6.41.8 (Opera MV2) · `idmmzcc3.xpi` 6.43.1 (Firefox WebExtension MV2) · `idmmzcc.xpi` / `idmmzcc2.xpi`
-  (legacy Firefox XUL/XPCOM, not WebExtension)
-- `IDMNetMon64.dll` (network-monitor component: named-pipe + local WebSocket server) · `IDMan.exe` (host registration, COM server)
+Artifacts examined (identity from PE/CRX parsing; static read-only):
+- `IDMMsgHost.exe` — PE32 **x86 (32-bit)**, 39,168 B, sha256 `dba25a49adb8…`, file version 6.38.20.9 (REA `inspect-pe-imports` ev_c71c33b1…, overview ev_6bdf5da1…, strings ev_1fe9f6da…, decompile-all
+  ev_d1a7aa57…).
+- Host manifests `IDMMsgHost.json` (Chromium) and `IDMMsgHostMoz.json` (Firefox) — read as JSON data.
+- `IDMGCExt.crx` 6.43.18 (Chrome MV3) · `IDMEdgeExt.crx` 6.43.18 (Edge MV3) · `IDMGCExt59.crx` 6.40.8.2 (Chrome MV2 legacy) · `IDMOpExt.nex` 6.41.8 (Opera MV2) · `idmmzcc3.xpi` 6.43.1 (Firefox
+  WebExtension MV2) · `idmmzcc.xpi` / `idmmzcc2.xpi` (legacy Firefox XUL/XPCOM, no WebExtension).
+- `IDMNetMon64.dll` (network-monitor component: named-pipe + local WebSocket server) and `IDMan.exe` (installer-side host registration, COM server); REA ids ev_3005c685…, ev_f4d03c34…, ev_b06add71….
+
+## 0. Method (what was run; checkable)
+
+- Binary analysis: REA CLI (`node …/rea.mjs`) with `GHIDRA_INSTALL_DIR=C:/tools/ghidra_12.2_PUBLIC` and `JAVA_HOME=<JDK 25>` (default config pointed at an older Ghidra; overridden per call only):
+  `inspect-pe-imports`, `search --kind strings --mode regex --json`, `decompile-all --output <temp> --json`, `xrefs`, `decompile`, `search-instructions`. Decompiled text kept only in temp, not in this
+  repo.
+- Extension archives: `python -I extract_crx.py <archive> <temp-dir>` (parses CRX2/CRX3 header offset, ZIP member list, safe extract); `python -I crx_id.py <archives>` + nibble decode (id from CRX3
+  `crx_id` field and CRX2 key).
+- Registry state: `reg query <key>` for the documented Chrome/Edge/Firefox native-messaging-host keys and for the browser external-extension keys; a recursive PowerShell scan of HKCU/HKLM Software for
+  host keys named after the host returned exactly the four host registrations described in §1.1 and none for Opera.
+- `IDMan.exe` vendor-string presence checked by a Python byte scan (file offsets reported below); no full REA search.
+- **Not run**: never executed `IDMMsgHost.exe`, `IDMan.exe`, a browser or an extension; no runtime pipe/stdio capture. Task constraint: no downloads through IDM, no changes inside the IDM folder.
 
 ## 1. Observed behaviors
 
 ### 1.1 Native-messaging host contract
-- Chrome/Edge host manifest = `{"name":"com.tonec.idm","description":"…","type":"stdio","allowed_origins":["chrome-extension://ngpampappnmepgilojfohadhhmbhlaek/","chrome-extension://llbjbkhnmlidjebalopleeepgdfgcpec/"],"path":"IDMMsgHost.exe"}` (relative path, no `key`) — `IDMMsgHost.json:1-7`.
-- Firefox host manifest = same name/description/type, `"allowed_extensions":["mozilla_cc3@internetdownloadmanager.com"]`, no `allowed_origins` — `IDMMsgHostMoz.json:1-7`.
-- Extension IDs derived from CRX keys match the allowed lists exactly: Chrome/Opera/MV2 ID `ngpampappnmepgilojfohadhhmbhlaek` (CRX3 `crx_id` and CRX2 pubkey hash of `IDMGCExt.crx`/`IDMGCExt59.crx`/`IDMOpExt.nex`), Edge ID `llbjbkhnmlidjebalopleeepgdfgcpec` (`IDMEdgeExt.crx` CRX3 `crx_id`). `mozilla_cc3@…` = Firefox XPI `applications.gecko.id` (`idmmzcc3.xpi!manifest.json`).
-- Host registration (registry, read-only query): `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.tonec.idm` and `HKLM\Software\Google\Chrome\NativeMessagingHosts\com.tonec.idm` (and `HKLM\Software\WOW6432Node\Google\Chrome\…`) → `…\IDMMsgHost.json`; `HKCU\Software\Microsoft\Edge\NativeMessagingHosts\com.tonec.idm` → `IDMMsgHost.json`; `HKCU\Software\Mozilla\NativeMessagingHosts\com.tonec.idm` → `IDMMsgHostMoz.json`. No Opera native-host key exists on this machine.
-- Onboarding install: Chrome external-extension keys `HKLM\Software\WOW6432Node\Google\Chrome\Extensions\ngpamp…` and `HKCU\…\Chrome\Extensions\ngpamp…` → `path=…\IDMGCExt.crx`, `version=6.43.18`; `HKCU\…\Microsoft\Edge\Extensions\llbjb…` → `path=…\IDMEdgeExt.crx`. `IDMan.exe` also embeds both host registry paths, both manifest filenames and the `.crx`/`.dll` deployment names (byte scan of IDMan.exe at 0x30a3b8–0x30a64c).
+- Chromium host manifest has five fields: a dotted host name, a description, type `stdio`, a five-token relative path to the host executable (no `key` field), and a two-entry allowed-origins list of
+  full extension origins with trailing slash — `IDMMsgHost.json:1-7` (read as JSON).
+- Firefox host manifest has the same name/description/type/path shape, no origins list, and a one-entry allowed-extensions list holding one add-on id — `IDMMsgHostMoz.json:1-7`.
+- The two Chromium allowed-origins entries correspond exactly to extension ids derived from the shipped CRX keys: the Chrome, legacy Chrome and Opera packages all derive the same id; the Edge package
+  derives the second id. The Firefox allowed-extension id equals the WebExtension's declared browser-application id (`idmmzcc3.xpi!manifest.json` + `crx_id.py` output).
+- Host registration exists in the documented Chromium registry locations (current-user and machine, including the 32-bit view → Chromium manifest), current-user Edge (→ Chromium manifest) and
+  current-user Firefox (→ Firefox manifest); no Opera key was found (see §0).
+- Browser external-extension registration keys (Chrome machine 32-bit view + current-user, Edge current-user) point at the bundled Chrome/Edge `.crx` files with version 6.43.18 (see §0). `IDMan.exe`
+  embeds both host registry locations, both manifest filenames and the CRX/DLL deployment names next to its integrator strings (byte scan, offsets 0x30a3b8–0x30a64c).
 
-### 1.2 Extension manifests / permissions
-- Chrome & Edge MV3 (`IDMGCExt.crx`, `IDMEdgeExt.crx`): `background.service_worker`, `action` (no popup), content script `content.js` at `document_start`, `all_frames`, matches `*://*/*`; permissions `scripting,tabs,cookies,contextMenus,webNavigation,webRequest,declarativeNetRequest,downloads,downloads.shelf,downloads.ui,management,storage,proxy,nativeMessaging`; `host_permissions: <all_urls>`; `web_accessible_resources: document.js, debug.js, captured.js, captured.html`; Chrome build requires 109+; store `update_url` in both.
-- Chrome-59 MV2 (`IDMGCExt59.crx`) & Opera MV2 (`IDMOpExt.nex`): persistent background page, `browser_action`, `webRequestBlocking` + `<all_urls>` in `permissions`, content script on `http/https/ftp/file`, only `captured.html` web-accessible, CSP with one inline-script hash.
-- Firefox WebExtension (`idmmzcc3.xpi`, MV2, gecko id `mozilla_cc3@…`, min 79): content script on http/https/ftp/file; permissions `webRequest,webRequestBlocking,nativeMessaging,cookies,contextMenus,webNavigation,tabs,management,storage,privacy,idle` (no downloads/proxy/DNR).
-- Legacy Firefox `idmmzcc.xpi` (`mozilla_cc@…`, FF 1.5–26) and `idmmzcc2.xpi` (`mozilla_cc2@…`, FF 27–52): XUL overlays + binary XPCOM components (`idmmzcc.dll`, `idmcchandler2.dll`, helper `.js`); no nativeMessaging.
+### 1.2 Extension packages (capabilities requested, not literal arrays)
+- Chrome and Edge MV3: service-worker background, toolbar action without popup, content script at `document_start` in all frames; capabilities: scripting, tabs, cookies, context menus, web navigation,
+  request observation (non-blocking), declarative session rules, downloads (+shelf/UI), extension management, storage, proxy, native messaging; all-site host permission; four package scripts/page
+  web-accessible (incl. the page-world helper); Chrome build requires 109+.
+- Chrome-59 and Opera MV2: persistent background page, toolbar button, blocking request observation and all-site host permission, content script on http/https/ftp/file, one web-accessible landing
+  page, one inline-script hash in CSP.
+- Firefox WebExtension (MV2, min 79): content script on http/https/ftp/file; blocking request observation, native messaging, cookies, context menus, navigation, tabs, management, storage, privacy,
+  idle; no downloads, proxy or declarative rules.
+- Legacy Firefox XPIs (`idmmzcc.xpi`, `idmmzcc2.xpi`): XUL overlays + binary XPCOM components and helper scripts; no native messaging.
 
-### 1.3 Connection & transport (extension side)
-- Connection order, cycled on disconnect: `ws://127.0.0.1:1001/?cid=<clientId>&rnd=<rand>` with WS sub-protocol `plugin.v3.internetdownloadmanager.com` → `ws://0.1.0.1:1001/…` → `runtime.connectNative("com.tonec.idm")`; retries every 5 s × cycle counter (stops after ~120 cycles; a successful IDM handshake resets the counter) — `IDMGCExt.crx!background.js` bytes ≈4796 (`La`), 15435 (`Ba`), 16611 (`oa`).
-- On connect the extension sends a hello record (type-2): version/OS constants, a fixed build date-like constant, client id (cookie `idmwebext_cid`, mirrored in `storage.local`), a protocol constant, manifest version; named fields: browser UA-version string, brand/version, JSON install/consent info, UI language — `background.js` ≈15856 (`Na`).
-- Idle keepalive every 15 s (type-0) — `background.js` ≈16864 (`Ma`).
-- Wire record grammar (shared by all WebExtension builds; also present in `idmmzcc3.xpi`): 4 header fields `#`-separated (sequence, type, arg1, arg2) then positional values as `:<v>`, named values as `,<id>=<num>` / `,<id>=<len>:<text>` / binary blobs (`len`+delimiter+base64 or raw), record terminated by `;`. Parser accepts records split across chunks — `background.js` ≈6444 (`rb`), ≈7716 (`xb`).
-- Native-port messages are sent as a **JS string** (`port.postMessage(joinedRecord)`), WebSocket path sends the same bytes as Blob (`background.js` ≈16900 `S`). "Hello/connect", "download request", "media found", "batch", "status reply" are distinct type numbers and flag bits; ids are internal and intentionally not listed here.
-- Proxy mirroring: browser `proxy.settings` mode maps to a text proxy descriptor (direct/auto-detect/system/PAC/fixed-servers; PAC source or URL; bypass list; SOCKS5 with DNS flag) sent in handshake/replies — `background.js` ≈13500–14600 (`bb`, `Tb`, `Sb`).
+### 1.3 Connection and transport (extension side)
+- Connection attempts cycle on disconnect: two loopback WebSocket endpoints on TCP port 1001 (IPv4 loopback plus a 0.x loopback alias), then `runtime.connectNative` with the manifest host name; the
+  WebSocket handshake carries a fixed sub-protocol identifier (the one the monitor's upgrade validates) plus client-id and random-nonce query values; retry delay grows 5 s × cycle counter and stops
+  after ~120 cycles; a successful handshake resets the counter — `background.js` bytes ≈4796, 15435, 16611.
+- First record after connect is a hello: protocol/OS constants, a fixed date-like constant, client id (also kept in a vendor-named cookie and local storage), manifest version; named fields carry
+  browser UA/version, brand/version, JSON install/consent info and UI language — `background.js` ≈15856.
+- Idle keepalive record every 15 s — `background.js` ≈16864.
+- Record grammar (same in all WebExtension builds incl. Firefox): four `#`-separated header fields (sequence, kind, arg1, arg2); positional values as `:`-prefixed tokens; named values as `,`-prefixed
+  id=value items — numeric, length-prefixed text, or binary blobs (length + delimiter + encoded bytes); `;` terminates. Parser handles records split across chunks — `background.js` ≈6444, ≈7716.
+- Native port posts the record as a JS string (browser serialises it as a JSON string literal); the WebSocket path sends the same bytes as a Blob (`background.js` ≈16900). Kind ids are internal and
+  not listed here (§1.4/§2 give the semantics).
+- Proxy mirroring: browser proxy mode maps to a text proxy descriptor (direct/auto-detect/system/PAC/fixed servers; PAC source or URL; bypass list; SOCKS5 with DNS flag) carried in handshake/replies —
+  `background.js` ≈13500–14600.
 
-### 1.4 What the extension observes and intercepts
-- Event listeners are registered only while IDM is connected (`Ob`): `downloads.onCreated`, `downloads.onDeterminingFilename` (Chromium), `webRequest.onBeforeRequest` for `*://*/*` all types incl. `object,image,xmlhttprequest,media,other,main_frame,sub_frame` with `["requestBody"]`, same for `ftp://*/*` (main/sub-frame), `onBeforeSendHeaders` (`requestHeaders` + `extraHeaders`), `onHeadersReceived`, `onResponseStarted`, `onErrorOccurred`, `onCompleted` (non-Firefox), `onBeforeRedirect` (Firefox); `downloads.setShelfEnabled/setUiOptions` disabled while active — `background.js` ≈12100–12450.
-- Request classifier: URL scheme class map (http, https, ftp, ftps, special `idmreg` and `idmdwnlmfva` classes); fragment stripped from request URLs; POST bodies (raw bytes / form data) captured; response decision uses status 200/206/304, `Content-Type`, `Content-Disposition` (attachment + filename), content-type→extension table, and per-site rules; outcomes: allow, cancel+hand-off to IDM, rewrite/suppress headers, capture-redirect — `background.js` ≈50708 (`T`), 39396 (`Ic`), 38134 (`Gc`), 38433 (`Hc`), 41580 (`X`), ≈5200 (`Aa`).
-- Header hook: headers with internal `x-idm-` prefix are renamed in place and the matching plain header is removed (internal value overrides page value, marker never leaves the browser); `Origin` equal to the extension origin is treated the same way — `background.js` ≈45600 (`Rb`).
-- Browser-initiated download hand-off: `onCreated` pauses the browser download and remembers it; `onDeterminingFilename` builds a takeover request (download id, timestamps, filename, total bytes, MIME, flags, referrer, cookies, UA, proxy; non-HTTP URLs omit cookies) and sends it to IDM; IDM's reply cancels the browser download (`downloads.cancel`) or the extension resumes it (`downloads.resume`) — `background.js` ≈21280–22900 (`qb`,`rb`,`mc`,`lc`).
-- MV3 (Chrome/Edge) has no blocking `webRequest`: it uses `declarativeNetRequest.updateSessionRules` to install `main_frame` redirect rules (`regexFilter` → extension-relative `captured.html?register=1#\0`) from a regex list supplied by IDM and replaces them whenever IDM's config changes — `background.js` ≈12900 (`Nb`).
-- MV2 builds (Chrome 59, Opera, Firefox) use blocking `webRequest` returns: `{cancel:true}`, `{redirectUrl:"javascript:void(0)"}` or redirect to the same internal capture page (registration flow) — `IDMGCExt59.crx!background.js` ≈41354, 43256.
-- Context menus (created from IDM's config, localized titles not reproduced): 5 entries — link/image/video; page/frame/editable (download target); selection; page/frame/editable (download all on page); plus an entry valid only on the browser downloads page — `background.js` ≈55247 (`Db`), handlers ≈19500–20400 (`Xa`,`Ea`,`Qa`,`nb`).
-- "Download with IDM" on a link/image/video or a browser-download item sends a download-request record: positional scheme class; named fields = URL (optionally re-encoded with the internal `idmdwnlmfva://` prefix when cookies are attached), page/referrer URL, frame URL, invocation mode, suggested name, extra, cookies (`name=value; …`), User-Agent, proxy descriptor — `background.js` ≈18651 (`pa`), 50543 (`ec`), 50964 (`V`).
-- "Download all / selected" link-grabber: background asks the content script to collect links; content script enumerates `a`, `area`, `img` in the document and same-origin/about:blank iframes, dedupes by URL, filters by a regex, optionally restricts to nodes inside the selection, returns `[url, kind(link|image), download attr, text/alt]`; background then sends **one batch-header record carrying the item count followed by one download-request record per item** — `content.js` ≈16721 (`Xb`), `background.js` ≈20663 (`Zb`), 23189 / 18000 (`fc`).
-- Page media tracking (`content.js`): `MutationObserver`/`IntersectionObserver`/`ResizeObserver` track `<video>`/`<audio>`/source candidates in all frames; sends element id, tag, current src/data, bounding rect, visibility, page URL/title to background; background converts to screen coordinates using device pixel ratio, window bounds/borders/zoom (`windows.onBoundsChanged`, `tabs`, `webNavigation.getFrame`) and reports them (element-rect and window-bounds message kinds) — `content.js` ≈9438–20000, `background.js` ≈14100–15400 (`U`), 26200–27200 (`oc`, `qc`).
-- No DOM overlay/panel is created by `content.js` or the injected `document.js` (no innerHTML/shadow/created UI nodes; only attribute markers). `document.js` (page-world, loaded from `web_accessible_resources`) hooks `XMLHttpRequest` and `fetch`/`Headers`/`Response` methods to observe media request URLs, and exchanges messages with `content.js` via `window.postMessage` with numeric tokens — `content.js` ≈7852, ≈4478; `document.js`.
-- Site profiles: IDM sends per-site integration rules (URL regex + per-feature flags/regexes; content script picks mode 1–5, e.g. index 1 is the YouTube profile) and whether the page-world hook script is injected — `background.js` ≈30850 (type-18 handler), `content.js` ≈4898 (`Gc`).
-- Toolbar/action: per-tab enable/disable, title, icon and badge text are driven by IDM's flags; clicking focuses IDM's window if open, otherwise toggles capture for the active tab; window/tab/navigation events (`webNavigation.onCommitted/onHistoryStateUpdated/onCreatedNavigationTarget`, `tabs.*`, `windows.*`) are forwarded — `background.js` ≈10982–11900 (`Xa`,`pb`,`R`,`Hb`), ≈10050–10450 (listener table).
-- IDM→extension request kinds seen in the dispatcher: initial handshake/config (protocol version, feature bit masks), per-site rule tables, "give me links on this tab" (link-grabber query), "media info for element" query, ping/status, show browser notification, "start/stop panel on frame", echo/ack; unknown/unsolicited request kinds get a generic status reply — `background.js` ≈30300–32700 (`$a`).
-- Extension→IDM kinds: handshake, keepalive, download request, browser-download takeover request, batch header, media-element found/update/geometry, page/frame navigation info, window-bounds update, page/tab lifecycle, generic ack — `background.js` `S(this,N,…)` call sites (bytes 16864, 18960, 20928, 22887, 23168, 26891, 32559, 35797, 37596, 37700, 37855, 38027).
+### 1.4 What the extension observes and intercepts (`background.js`, `content.js`, `document.js`)
+- Listeners are registered only while IDM is connected: download-created and filename-determination; request observation for all `*://*/*` types incl. object/image/xhr/media/other/main/sub-frame with
+  request-body capture, same for ftp main/sub frames, request-headers (incl. extra headers where supported), response-headers, response-started, error, completed (non-Firefox), before-redirect
+  (Firefox); browser download shelf/UI disabled while active — `background.js` ≈12100–12450.
+- Request classifier: URL scheme classes (http/https/ftp/ftps plus two vendor pseudo-schemes, one for registration capture and one marking cookie-bearing targets); fragment stripped from request URLs;
+  POST bodies (raw bytes/form) kept; response decision uses status 200/206/304, Content-Type, Content-Disposition attachment/filename, a content-type→extension table and per-site rules; outcomes:
+  allow, cancel+hand-off, header rewrite/suppress, capture-redirect — `background.js` ≈50708, 39396, 38134, 38433, 41580, ≈5200.
+- Header hook: headers carrying a fixed vendor marker prefix override the matching plain header (the plain one is removed and the marker prefix is stripped before the request leaves the browser); an
+  Origin equal to the extension origin is treated the same way — `background.js` ≈45600.
+- Browser-download hand-off: creation pauses the browser download and remembers it; filename determination builds a takeover record (download id, timestamps, filename, total bytes, MIME, flags,
+  referrer, cookies, UA, proxy descriptor; non-HTTP URLs omit cookies) and sends it to IDM; IDM's reply cancels the browser download or the extension resumes it — `background.js` ≈21280–22900.
+- MV3 builds cannot block request observation; they install declarativeNetRequest session rules redirecting main-frame navigations matching a regex list from IDM to the package's internal capture page
+  (flag in query, matched URL in fragment) and replace those rules whenever IDM's config changes — `background.js` ≈12900.
+- MV2 builds (Chrome 59, Opera, Firefox) use blocking returns: cancel the request, cancel via a script-URL redirect, or redirect to the same internal capture page — `IDMGCExt59.crx!background.js`
+  ≈41354, 43256.
+- Context menus (from IDM's config, localized titles not reproduced): five entries — link/image/video; page/frame/editable; selection; page/frame/editable (all on page); and one valid only on the
+  browser downloads page — `background.js` ≈55247, handlers ≈19500–20400.
+- Link/image/video or downloads-page item action sends a download-request record: positional URL scheme class; named fields URL (for http(s) optionally re-encoded into the cookie-bearing pseudo-scheme
+  form), page/referrer URL, frame URL, invocation mode, suggested name, extra, cookie list (`name=value; …`), User-Agent, proxy descriptor — `background.js` ≈18651, 50543, 50964.
+- "Download all / selected": background asks the content script to enumerate `a`, `area`, `img` in the document and same-origin/about:blank iframes, dedupe by URL, filter by regex, optionally restrict
+  to nodes inside the selection and return `[url, kind(link|image), download attr, text/alt]`; background then sends **one batch-header record with the item count followed by one download-request
+  record per item** — `content.js` ≈16721, `background.js` ≈20663, 23189, 18000.
+- Page media tracking: content script uses mutation/intersection/resize observers for `<video>`, `<audio>` and source candidates in all frames and reports element id, tag, current src/data, rect,
+  visibility and page URL/title; background converts to screen coordinates using device pixel ratio, window bounds/borders/zoom (window, tab and navigation events) and reports element-rect and
+  window-bounds kinds — `content.js` ≈9438–20000, `background.js` ≈14100–15400, 26200–27200.
+- No page DOM panel is built by `content.js` or the injected page-world helper; the helper only patches network APIs (XHR and fetch/Headers/Response methods, to observe media request URLs) and talks
+  to the content script via window postMessage with numeric tokens — `content.js` ≈7852, ≈4478; `document.js`. (Panel ownership is INFERENCE, §2.)
+- Site profiles: IDM sends per-site integration rules (URL regex + per-feature flags/regexes; content script selects one of five modes, one well-known video site is profile 1) and whether the
+  page-world hook is injected — `background.js` ≈30850, `content.js` ≈4898.
+- Toolbar: per-tab enable/disable, title, icon and badge reflect IDM flags; clicking focuses IDM's window if open, otherwise toggles capture for the active tab; window/tab/navigation events are
+  forwarded — `background.js` ≈10982–11900, ≈10050–10450.
+- IDM→extension request kinds (dispatcher ≈30300–32700): handshake/config (protocol version, feature bit masks), site-rule table, link-grabber query for a tab, media-info query for an element,
+  ping/status, browser notification, start/stop page panel per frame, echo/ack; unknown kinds get a generic status reply.
+- Extension→IDM kinds (`S(this,N,…)` call sites, bytes 16864, 18960, 20928, 22887, 23168, 26891, 32559, 35797, 37596, 37700, 37855, 38027): handshake, keepalive, download request, browser-download
+  takeover, batch header, media found/update/geometry, page/frame navigation info, window-bounds update, page/tab lifecycle, generic ack.
 
-### 1.5 Host process (`IDMMsgHost.exe`) and host ↔ app IPC
-- Startup: creates two length-framed buffers (1 MiB browser→app, 64 KiB app→browser), opens `\\.\pipe\IDMNetworkMonitor.<sessionId>` (`CreateFileW`, read+write, `OPEN_EXISTING`, overlapped; session id from `ProcessIdToSessionId`), starts two stdio threads and runs an overlapped-I/O loop over stdin, stdout and the pipe (`FUN_00402830`, REA decompile-all `ev_d1a7aa57…`, file `0x402830.c` lines 144–154, 233–296; strings `ev_1fe9f6da…` @0x40471c).
-- Framing on stdio: 4-byte little-endian length + payload. Inbound payload that is a JSON string literal (first and last byte `"`) is un-escaped in place (supports `\uXXXX`→UTF-8, `\xHH`, octal, `\n` etc.) and forwarded to the pipe as 4-byte length + raw record text; app→browser payload is escaped and wrapped in `"…"` (control chars `\u00XX`/short escapes, `"` and `\` backslash-escaped via a 256-byte class table) then written as 4-byte length + JSON string — `0x402550.c`, `0x402420.c`, `0x402780.c`; instructions 0x403032 (`len+4`), 0x4030fb–0x403132 (string unescape, write offset 1), 0x402ef0–0x402f8f (quote/escape wrap); table bytes at RVA 0x4420.
-- Frames declaring a payload shorter than 3 bytes are discarded (`0x4030d7`).
-- First record written to the pipe is synthesised by the host: type 17 with positional args `[9, browserPid]` (4-byte length + text) — `0x403530.c` (constant bytes 0x2347534d, 0x37312330, 0x30233123, 0x393a, 0x3a).
-- Browser PID resolution: `GetNamedPipeClientProcessId`/`GetNamedPipeServerProcessId` on the stdio handle — if the client pid equals the host's own pid, the server pid (the browser) is reported; fallback on old Windows: `GetProcessImageFileNameW`; if the image ends in `\cmd.exe`, parent pid via `NtQueryInformationProcess(ProcessBasicInformation)` plus creation-time sanity check — `0x403530.c`, `0x402300.c`.
-- Auto-start of IDM: if mutex `Local\IDMEventMonitor` is absent, the host reads `HKLM\Software\Internet Download Manager\InstallStatus`; when the value is 0 or 3 it calls `CoCreateInstance` for `IDMan.CIDMLinkTransmitter` (CLSID `{AC746233-E9D3-49CD-862F-068F7B7CCCA4}`, LocalServer32 = `IDMan.exe`; registry lookup) and invokes it with `idmcmd://startnetmon/`, then aborts with a "launched manager via COM" error — `0x402830.c` lines 207–227, `0x403750.c`, strings @0x4047c8/0x4047e4/0x404938.
-- Fatal errors abort the host with short diagnostic messages ("cannot open pipe", "cannot create input/output thread", "read/write operation failed", …) — strings `ev_1fe9f6da…` @0x404800–0x404910. No GUI imports (no User32).
-- App side of the pipe: `IDMNetMon64.dll` is the **server** — it builds `\\.\pipe\IDMNetworkMonitor.%u` from the current session id and starts Winsock (`FUN_180016e90`, REA decompile `ev_f4d03c34…`; imports `CreateNamedPipeW`, `ConnectNamedPipe`, `WS2_32`), speaks the same record grammar (`MSG#%u#%u#%u#%u` string @0x1800827b0, `ev_3005c685…`), and also implements the local HTTP/WebSocket upgrade returning sub-protocol `plugin.v3.internetdownloadmanager.com` (string @0x180082260) with the frame writer `FUN_18003ac30` (4-byte length + payload, optional surrounding quotes) — decompile `ev_b06add71…`.
-- Same record format string is present in `IDMan.exe` (byte scan 0x39a884…) next to `\\.\pipe\IDMNetworkMonitor` — consistent with IDM core consuming the same pipe/grammar.
+### 1.5 Host process and host ↔ app IPC
+- Host startup (decompiled main, `0x402830.c` lines 144–154, 233–296): allocates two length-framed buffers (1 MiB browser→app, 64 KiB app→browser), connects as client to a per-session named pipe
+  (fixed self-descriptive pipe prefix + decimal logon-session id; read/write, open-existing, overlapped), starts two stdio threads and runs an overlapped loop over stdin, stdout and the pipe. The
+  prefix is the one `IDMNetMon64.dll` builds from the session.
+- stdio framing: 4-byte little-endian length + payload. A payload that is a JSON string literal (quote at both ends) is un-escaped in place (unicode/hex/octal/short escapes, UTF-8 re-encode) and
+  forwarded to the pipe as 4-byte length + raw text; the reverse direction escapes control characters, quotes and backslashes from a 256-byte class table, wraps the text in quotes and writes 4-byte
+  length + JSON string — `0x402550.c`, `0x402420.c`, `0x402780.c`; instructions 0x403032 (length+4), 0x4030fb–0x403132 (unwrap, write offset 1), 0x402ef0–0x402f8f (wrap); table RVA 0x4420.
+- Frames declaring a payload shorter than 3 bytes are discarded (0x4030d7).
+- First app-bound record is host-synthesised: a dedicated "process announce" kind carrying a fixed tag and the browser process id as two positional values, 4-byte length + text — `0x403530.c`.
+- Browser PID: named-pipe server/client process-id queries on the stdio handle (if the client end is the host itself, the server pid = browser); old-Windows fallback reads the image name and, when
+  launched through a shell wrapper, the parent pid via process-basic-info query plus a creation-time sanity check — `0x403530.c`, `0x402300.c`.
+- Auto-start of IDM: if a fixed-name session-wide kernel object (running-IDM indicator) is absent, the host reads IDM's installer-owned status value from its settings key; two of its values mean
+  "needs start" and make the host create a COM automation object whose local server is `IDMan.exe` (class found in the 32-bit machine registry view) and call it with a single internal "start network
+  monitor" command URI, then abort — `0x402830.c` 207–227, `0x403750.c`, strings ev_1fe9f6da….
+- Fatal conditions (stdio/pipe unavailable, event/semaphore/thread creation, overlapped I/O, read, write, session-id lookup) abort the host after a short diagnostic; no GUI imports — strings
+  ev_1fe9f6da… @0x404800–0x404910; PE imports.
+- App side of the pipe is `IDMNetMon64.dll` (server): builds the pipe name with the session id and starts Winsock (`FUN_180016e90`, ev_f4d03c34…; imports CreateNamedPipeW, ConnectNamedPipe, WS2_32),
+  formats the same record grammar (format string @0x1800827b0, ev_3005c685…) and implements the local HTTP/WebSocket upgrade echoing the extension's sub-protocol identifier with a length-prefixed
+  (optionally quote-wrapped) frame writer `FUN_18003ac30` (ev_b06add71…).
+- `IDMan.exe` carries the same record format string next to the pipe prefix and the host registry paths (byte scan 0x39a884…, 0x30a3b8…), i.e. the app core consumes the same pipe grammar.
 
 ## 2. Inferred behaviors
 
-- INFERENCE: the floating "Download this video" panel is a window drawn by the IDM desktop app, not page content. Reason: neither `content.js` nor `document.js` builds any UI; they only measure element rects/visibility and stream window bounds + pixel ratio to IDM (element-rect/window-bounds and screen-position message kinds, `oc`/`qc`).
-- INFERENCE: the extension's primary transport is the legacy local WebSocket endpoint (`127.0.0.1:1001`, sub-protocol `plugin.v3…`), with native messaging as the third fallback. Reason: the connection cycle tries both WebSocket hosts before `connectNative`, and `IDMNetMon64.dll` implements exactly that WebSocket server.
-- INFERENCE: Opera relies on the Chrome native-host registry path (no Opera-specific key exists here); the bundled `IDMOpExt.nex` uses the same Chrome extension ID. Reason: registry query + same `crx_id`.
-- INFERENCE: `idmdwnlmfva://<url>` encodes "download this URL and attach the cookies in the cookie field" (used only when the URL class is http(s) and cookies are being attached). Reason: `ec()` adds the prefix only when the cookie-bearing flag is set.
-- INFERENCE: `InstallStatus` values 0 and 3 mean "IDM needs to be started"; other values suppress the COM launch. Reason: only those two values trigger the launch branch (`0x402830.c` line 219).
-- INFERENCE: the 32-bit host binary exists so Chrome's 32-bit-first registry lookup finds the same host for 32-bit and 64-bit browsers. Reason: PE32 x86 image + installer registers both WoW and native registry views.
-- INFERENCE: the per-site rule messages exist to drive site-specific extraction (e.g. media/stream capture on video sites) from the page-world hook; unknown sites get the generic capture path. Reason: rule table index maps to site domains and only flagged sites inject `document.js`.
+- INFERENCE: the floating page "download this video" panel is an IDM-owned window, not page content — neither `content.js` nor the page-world helper builds UI; they only measure element
+  rects/visibility and stream window bounds + pixel ratio to IDM.
+- INFERENCE: the legacy loopback WebSocket endpoint is tried before native messaging; native messaging is the third fallback — connection cycle order + `IDMNetMon64.dll` implementing exactly that
+  WebSocket upgrade.
+- INFERENCE: Opera uses the Chromium native-host registry location (no Opera key exists here) and shares the Chrome extension id — registry query + CRX `crx_id`.
+- INFERENCE: the cookie-bearing pseudo-scheme tells IDM "attach the cookie field to this http(s) URL" — the extension adds it only when cookies are attached.
+- INFERENCE: the two "needs start" status codes mean "not installed/not running"; other values suppress the COM launch — only those two values take the launch branch.
+- INFERENCE: the 32-bit host binary exists so Chromium's 32-bit-first registry lookup finds the same host for 32- and 64-bit browsers — PE32 x86 image + installer registers WoW and native registry
+  views.
+- INFERENCE: per-site rule messages drive site-specific media extraction from the page-world hook; unflagged sites use the generic capture path — profile table + selective helper injection.
+- INFERENCE: the optional quote-wrapping of the app-side pipe payload suggests the app can talk to both a quoting client (the host) and a non-quoting one (WebSocket path); confirmed only at
+  format-string level.
 
 ## 3. Public standard mapping
 
-- Chromium native messaging: host manifest fields `name`, `description`, `path` (Windows relative allowed), `type: "stdio"`, `allowed_origins`; registry lookup `HKCU/HKLM\Software\Google\Chrome\NativeMessagingHosts\<name>` (32-bit view first); stdio protocol = 32-bit native-order length prefix + UTF-8 JSON; 1 MB host→browser limit, `connectNative` long-lived port — Chrome docs "Native messaging" §*Native messaging host*, *Native messaging host location*, *Native messaging protocol*, *Common errors*. Matches §1.1, §1.3, §1.5 (host stdio).
-- Firefox native messaging: `allowed_extensions`, registry `HKCU/HKLM\Software\Mozilla\NativeMessagingHosts\<name>`, unsigned 32-bit native-order length + UTF-8 JSON — MDN "Native messaging" §*App manifest*, §*Registry*, §*App side*. Matches §1.1.
-- WebExtension APIs: `runtime.connectNative/onMessage/onConnect/sendMessage`, `webRequest.*` + blocking returns (MV2/Firefox only), `declarativeNetRequest.getSessionRules/updateSessionRules` (MV3), `downloads.onCreated/onDeterminingFilename/pause/resume/cancel/search/erase`, `contextMenus.*`, `webNavigation.*`, `cookies.getAll/set`, `proxy.settings`, `scripting.executeScript` (MV3) vs `tabs.executeScript` (MV2), `action.*`/`browserAction.*`, `storage.local` — MDN "WebExtensions API" and Chrome "Extensions API reference". Matches §1.2–§1.4.
-- CRX3 packaging & extension-ID derivation (`crx_id` → a–p alphabet), external-extension registry keys `…\Extensions\<id>` (`path`, `version`) — Chromium "CRX3" / "Alternative extension installation" docs. Matches §1.1.
-- HTTP semantics: RFC 9110 §8.3 Content-Type, §8.6 Content-Length, §10.1.3 Referer, §10.1.5 User-Agent, §14.2 Range, §15.3.7 206 Partial Content, §15.3.8 304 Not Modified; RFC 6266 §4.1/§4.3 Content-Disposition `filename`; RFC 6265 §4.2.1/§5.4 Cookie header; RFC 3986 §3.5 fragment (stripped). Matches §1.4 classifier/hand-off payloads.
-- WebSocket fallback channel: RFC 6455 (101 Switching Protocols, `Sec-WebSocket-Protocol`). Matches §1.3 / §1.5.
-- Windows named-pipe IPC (`CreateNamedPipeW`/`ConnectNamedPipe`/overlapped I/O) — MSDN named-pipe documentation (no RFC). Matches §1.5.
+- Chromium native messaging: manifest fields name/description/path (Windows relative allowed)/type `stdio`/`allowed_origins`; native-host registry lookup (32-bit view first); stdio = 32-bit
+  native-order length + UTF-8 JSON; 1 MB host→browser; one long-lived process per `connectNative` — Chrome docs "Native messaging", sections *Native messaging host*, *Native messaging host location*,
+  *Native messaging protocol*, *Common errors*. Applies to §1.1, §1.3, §1.5.
+- Firefox native messaging: allowed_extensions, Mozilla registry key, unsigned 32-bit native-order length + UTF-8 JSON — MDN "Native messaging", *App manifest*, *Registry*, *App side*. Applies to
+  §1.1.
+- WebExtensions APIs: runtime.connectNative/onMessage/onConnect, webRequest.* + blocking returns (MV2/Firefox only), declarativeNetRequest session rules (MV3),
+  downloads.onCreated/onDeterminingFilename/pause/resume/cancel/search/erase, contextMenus.*, webNavigation.*, cookies.getAll/set, proxy.settings, scripting.executeScript (MV3) vs tabs.executeScript,
+  action/browserAction, storage.local — MDN "WebExtensions API" and Chrome "Extensions API reference". Applies to §1.2–§1.4.
+- CRX3 packaging & extension-id derivation; external-extension registry keys (`path`, `version`) — Chromium CRX3 / alternative-extension-installation docs. Applies to §1.1.
+- HTTP: RFC 9110 §8.3 Content-Type, §8.6 Content-Length, §10.1.3 Referer, §10.1.5 User-Agent, §14.2 Range, §15.3.7 206, §15.3.8 304; RFC 6266 §4.1/§4.3 Content-Disposition filename; RFC 6265
+  §4.2.1/§5.4 Cookie; RFC 3986 §3.5 fragment. Applies to §1.4 classifier and payloads.
+- WebSocket fallback channel: RFC 6455 (101 Switching Protocols, sub-protocol negotiation). Applies to §1.3/§1.5.
+- Windows named pipes (CreateNamedPipe/ConnectNamedPipe, overlapped I/O) — MSDN named-pipe docs (no RFC). Applies to §1.5.
 
 ## 4. Open questions
 
-- Exact semantics of the host→app record type 17 and its constant `9` (why 9; what the app does with the browser PID) — needs IDMan.exe-side analysis.
-- Meaning of the hello constants (`114`, `95`, `1028|1031`, `16845059`) and the full type/flags table; only observed at call sites.
-- In the app→browser wrap, the host's escape source starts one byte after the frame start (offset +5). Whether the app writes a 1-byte prefix on this pipe path could not be settled statically; runtime capture of the pipe is needed (not run: host must not be launched here).
-- What `IDMan.exe` does with each inbound message type (takeover accept/reject reply shapes, batch dialog behavior, link-grabber dialog) — outside this area's static scope.
-- `InstallStatus` enum values other than 0/3 (installer code not analysed).
-- Whether Firefox's legacy XUL add-ons (`idmmzcc*.xpi`) still talk to the same pipe/record format through `idmmzcc.dll` (binary components not decompiled here).
-- Behaviour of `captured.html` registration flow end-to-end (we only saw its messages and that it strips the hash and goes back).
+- Real semantics of the host "process announce" record kind/tag and of hello constants; full kind/flag table lives in `IDMan.exe` (not analysed).
+- In the app→browser wrap the host escapes starting one byte after the frame payload start; whether the app writes a 1-byte prefix on the pipe path could not be settled statically — needs runtime pipe
+  capture (not run, §0).
+- What `IDMan.exe` does per inbound kind (takeover accept/reject reply shapes, batch dialog, link-grabber dialog) — outside this area's static scope.
+- Status-value enum beyond the two "needs start" codes (installer code not analysed); Opera native-host lookup unverified on a machine with Opera installed.
+- Whether legacy Firefox XUL add-ons (`idmmzcc*.xpi` via their XPCOM DLLs) use the same pipe/record format — DLLs not decompiled here.
+- End-to-end behaviour of the internal capture-page registration flow (only its two messages and hash stripping observed).
