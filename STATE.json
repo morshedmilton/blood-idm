@@ -1,1 +1,10 @@
-{"project":"blood-idm","phase":"P0","currentTask":"setup","gates":{"P0":"in_progress"},"lastGreenCommit":"","updated":""}
+{
+  "project": "blood-idm",
+  "phase": "P0",
+  "currentTask": "setup",
+  "gates": {
+    "P0": "blocked"
+  },
+  "lastGreenCommit": "",
+  "updated": ""
+}
