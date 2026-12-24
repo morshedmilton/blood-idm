@@ -1,0 +1,22 @@
+# CI skeleton (P0 placeholder).
+# Installs the Blood toolchain on Ubuntu, typechecks and runs tests in the VM engine.
+# TODO(P0): replace the placeholder install step with the real Blood install command once confirmed.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blood (placeholder)
+        run: |
+          echo "TODO: install Blood toolchain on Ubuntu runner"
+          exit 0
+      - name: Typecheck
+        run: blood check
+      - name: Test (VM engine)
+        run: blood test --engine vm

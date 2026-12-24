@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "rea":        { "command": "npx", "args": ["-y", "rea@0.0.1", "mcp"] },
+    "ghidra-bridge": { "command": "python", "args": ["scripts/ghidra_mcp.py"] },
+    "playwright": { "command": "npx", "args": ["-y", "@playwright/mcp@0.0.88"] },
+    "filesystem": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem@2.5.0", "."] }
+  }
+}

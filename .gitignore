@@ -1,0 +1,11 @@
+.mimosa/
+.blood/
+*.exe
+*.dll
+*.pdb
+*.lib
+*.exp
+*.o
+*.obj
+node_modules/
+logs/mcp_server.log
