@@ -2,9 +2,8 @@
 
 Scope: static analysis of the installed licensed copy only; IDMan.exe was never executed and no
 download was started. Target SHA-256 `2b73d262c841d23bf33633b84891288ad180b59e1efa75451db7fb65b39bbc02`
-(32-bit PE, image base 0x400000). Citations: VA in that binary + Ghidra 12.2 function read (headless
-project, JDK 25). REA overview hit its 330 s startup limit, so the analyzed project was used. No
-code, strings or assets copied.
+(32-bit PE, image base 0x400000). Citations: VA in that binary + Ghidra 12.2 function read; REA
+overview hit its 330 s startup limit, so the analyzed project was used. No code/strings/assets copied.
 
 ## 1. Observed behaviors
 Connection setup and connection count
@@ -17,10 +16,11 @@ Connection setup and connection count
 - A download starts with 1 active connection and 1 chunk covering the whole file (start 0, end =
   size-1); session active and max counters are initialised. — `FUN_005bd630` @0x5bd630 (fields
   +0x1c8, +0x1c0), `FUN_00561280` @0x561280.
-- Dynamic growth (`TryStartNewOptionalConnections`): only when activeCount < maxCount, download not
-  paused, and in-progress count >= active count. Target count becomes 2x active (or 2->3, 4->6,
-  6->8 when option flag +0x268 is set), capped by maxCount; new slots start at 0 progress and get
-  the session's remaining range before start. Requires wall-clock difference > 1 s since last
+- Dynamic growth (the periodic connection-growth check): only while active connections are fewer
+  than the maximum, the download is not paused, and the in-progress count is at least the active
+  count. Target count becomes 2x active (or 2->3, 4->6, 6->8 when option flag +0x268 is set),
+  capped by the maximum; new slots start at 0 progress and get the session's remaining range
+  before start. Requires wall-clock difference > 1 s since last
   growth (`_ftime32` seconds). — `FUN_0059a330` @0x59a330, time gate +0x1cc, `FUN_006aae41`.
 - The growth gate also has a percentage test (value * 85 / 100 compared with session counter
   +0x1e4) when `FUN_005bdae0`/`FUN_005bdab0` mode returns true; exact meaning unresolved.
@@ -121,7 +121,7 @@ Temp files, assembly and error states
   (VAs 0x73b450, 0x73c2c4); the single-chunk path renames its part file to final, and the
   leading-bytes skip path uses an intermediate file. — `FUN_00562870` @0x562870 (VAs 0x73c2c4,
   0x73c268, 0x73c354).
-- Final assembly (`JoinFile`) walks the chunk chain in order, appends each completed part to the
+- Final assembly walks the chunk chain in order, appends each completed part to the
   target with a buffered copy capped at 6 MiB per buffer (0x600000), checks free disk space before
   adding work, deletes each part after copy, handles replacing existing target and restore-on-
   failure, and reports assemble/rename/delete/disk-full errors. — `FUN_00562870` @0x562870,
@@ -140,8 +140,8 @@ Temp files, assembly and error states
 
 - INFERENCE: The initial request learns size/range support (Content-Length, Content-Range,
   Accept-Ranges) before splitting; the whole-file chunk exists first and extra connections come
-  only from the growth check. Reason: InitFirst creates the whole-file chunk first; SendGet omits
-  Range for 0/0; ProcessHeader parses totals/accept-ranges.
+  only from the growth check. Reason: initial chunk setup creates the whole-file chunk first; the
+  request builder omits Range for 0/0; the header parser reads totals/accept-ranges.
 - INFERENCE: Growth is gated on "enough remaining work / slowest connection healthy": the 85%
   comparison and slowest-connection selector imply extra connections are added only when current
   connections can usefully be split. Reason: `FUN_0059a330` percentage gate and `FUN_0059a930`.
@@ -159,7 +159,7 @@ Temp files, assembly and error states
   and restart-type branches.
 - INFERENCE: one temp-file pattern likely covers a single per-download container while the
   base+id pattern names per-chunk parts; base-path construction was not traced. Reason:
-  CreateNewItem/Insert vs JoinFile naming.
+  chunk creation/insertion vs final assembly naming.
 - INFERENCE: The CRC notice likely applies to embedded-format checks or part validation, not a
   final digest; no whole-file hash code/strings exist. Reason: exhaustive string scan found only
   auth/TLS/certificate hashes.

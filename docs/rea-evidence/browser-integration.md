@@ -81,7 +81,7 @@ Artifacts examined (identity from PE/CRX parsing; static read-only):
 - Link/image/video or downloads-page item action sends a download-request record: positional URL scheme class; named fields URL (for http(s) optionally re-encoded into the cookie-bearing pseudo-scheme
   form), page/referrer URL, frame URL, invocation mode, suggested name, extra, cookie list (`name=value; …`), User-Agent, proxy descriptor — `background.js` ≈18651, 50543, 50964.
 - "Download all / selected": background asks the content script to enumerate `a`, `area`, `img` in the document and same-origin/about:blank iframes, dedupe by URL, filter by regex, optionally restrict
-  to nodes inside the selection and return `[url, kind(link|image), download attr, text/alt]`; background then sends **one batch-header record with the item count followed by one download-request
+  to nodes inside the selection and return each match as a tuple (URL, kind link/image, download attribute, text/alt); background then sends **one batch-header record with the item count followed by one download-request
   record per item** — `content.js` ≈16721, `background.js` ≈20663, 23189, 18000.
 - Page media tracking: content script uses mutation/intersection/resize observers for `<video>`, `<audio>` and source candidates in all frames and reports element id, tag, current src/data, rect,
   visibility and page URL/title; background converts to screen coordinates using device pixel ratio, window bounds/borders/zoom (window, tab and navigation events) and reports element-rect and
@@ -94,7 +94,7 @@ Artifacts examined (identity from PE/CRX parsing; static read-only):
   forwarded — `background.js` ≈10982–11900, ≈10050–10450.
 - IDM→extension request kinds (dispatcher ≈30300–32700): handshake/config (protocol version, feature bit masks), site-rule table, link-grabber query for a tab, media-info query for an element,
   ping/status, browser notification, start/stop page panel per frame, echo/ack; unknown kinds get a generic status reply.
-- Extension→IDM kinds (`S(this,N,…)` call sites, bytes 16864, 18960, 20928, 22887, 23168, 26891, 32559, 35797, 37596, 37700, 37855, 38027): handshake, keepalive, download request, browser-download
+- Extension→IDM kinds (outbound send sites in `background.js`): handshake, keepalive, download request, browser-download
   takeover, batch header, media found/update/geometry, page/frame navigation info, window-bounds update, page/tab lifecycle, generic ack.
 
 ### 1.5 Host process and host ↔ app IPC

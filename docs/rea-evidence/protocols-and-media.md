@@ -80,7 +80,7 @@ Read-only study only: no IDMan.exe execution, no download, no network capture. E
 - **INFERENCE** — Native messaging host is a thin stdio↔IDM relay (likely named-pipe/window IPC), not a network component. *Reason:* imports limited to stdio/pipe/mutex/semaphore APIs.
 - **INFERENCE** — IDMNetMon64 observes browser traffic by hooking/injecting into named browser processes (hooks, named pipe, WS2_32). *Reason:* browser process allowlist, hook API strings and imports; exact hook mechanism not disassembled.
 - **INFERENCE** — HTTP/2 is used when negotiated via ALPN, with HTTP/1.1 fallback. *Reason:* bundled nghttp2-like error strings and ALPN symbols; no HTTP/2 runtime trace.
-- **INFERENCE** — Proxies: automatic PAC/WPAD lookup via WinHTTP/IE APIs with cached PAC files; FTP tries PASV then active PORT fallback. *Reason:* capability helpers `try_set_pasv_cpbl`/`set_pasv_cpbl` and `SendPort` strings plus PAC paths.
+- **INFERENCE** — Proxies: automatic PAC/WPAD lookup via WinHTTP/IE APIs with cached PAC files; FTP negotiates passive mode with an active-mode fallback. *Reason:* FTP session state messages mention capability probing, passive-mode setup and active PORT sending; plus PAC paths observed in the automatic-proxy code.
 - **INFERENCE** — Content sniffing uses Windows `FindMimeFromData`/registry plus the `IDMFType.dat` magic database when MIME/extension are inconclusive. *Reason:* dynamic string presence and IDMFType export; invocation point not decompiled.
 
 ## 3. Public standard mapping
