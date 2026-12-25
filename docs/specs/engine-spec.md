@@ -135,6 +135,10 @@ the FFI entry is deleted (ponytail). Until then these are the only foreign calls
 | `MEDIA_TABLE_MAX` | `512` | [choice]; nmh-protocol.md §6.6 says in-memory, bounded |
 | `API_MAX_BODY_BYTES` | `2_097_152` | [choice]; nmh native frame ≤ 1 MiB |
 | `API_IDLE_TIMEOUT_NS` | `60_000_000_000` | [choice] |
+| `EXIT_ALREADY_RUNNING` | `3` | [choice]; FR-31 AC4 requires a non-zero exit |
+| `UI_PATH_PREFIX` | `"/ui/"` | FR-04 (`GET /ui/…` static UI, §6.1) |
+| `ENGINE_LOG_FILE` | `"engine.log"` under `data_dir` | FR-32 AC4 (`orphan <path>` lines), §5.3.8 |
+| `API_REQUEST_LINE_MAX` | `8192` | [choice] |
 
 ### 0.6 Scope deferred (explicitly not in v1)
 
@@ -147,6 +151,10 @@ the FFI entry is deleted (ponytail). Until then these are the only foreign calls
   shutdown, hibernation) — those belong to UI/settings, not the engine contract.
 - **Out of engine:** categories' `remember-last-path` presentation, browser extension capture rules UX,
   per-job connection overrides set outside `job.set_limits`, site-credential management UI.
+- **v1.1 job-model extensions (not modelled in v1.0, FR-30/FR-23/FR-24 v1.1):** the file conflict policy
+  (numbered copy / Ask / per-add choice — v1.0 replaces the destination only at the final rename,
+  §5.3.5); multi-output jobs for DASH video + audio (a v1.0 `Job` has exactly one destination path);
+  per-job HLS variant selection (none in v1.1; highest `BANDWIDTH` only).
 
 ---
 
@@ -262,6 +270,14 @@ pub enum StopReason {
     Quota
 }
 
+/// Why a job is `Paused`; meaningful only in `Paused` (cleared on any transition out).
+@derive(Copy, Eq, Show)
+pub enum PauseOrigin {
+    User
+    QueueStop
+    Quota
+}
+
 pub struct Validator { pub etag: Option<str>, pub last_modified: Option<str> }
 
 /// Normalized job. Not Copy: owns strings and vectors.
@@ -287,6 +303,7 @@ pub struct Job {
     pub attempts: u32                // failed runs counted against the queue retry cap
     pub retry_at_s: u64              // 0 = now; else auto-retry not before this unix second
     pub stop_requested: Option<StopReason>
+    pub pause_origin: Option<PauseOrigin>   // meaningful only in Paused; None otherwise
     pub fail: Option<JobFail>        // set exactly when state is .Error
     pub created_at_s: u64
     pub updated_at_s: u64
@@ -335,8 +352,8 @@ pub fn default_user_agent() -> str
 | `JobState.wire` | `"queued"`, `"connecting"`, `"downloading"`, `"paused"`, `"assembling"`, `"complete"`, `"error"`, `"cancelled"` — exactly the nmh-protocol.md §7 state set. |
 | `JobState.is_terminal` | true for `Complete`, `Cancelled`; and `Error` is terminal *for the queue* (it is not picked by the pump except through auto-retry, §4.3.4). Note `Error` can still be resumed (nmh-protocol.md §6.8). |
 | `can_transition` | Exactly the edges in the table below; everything else is false. |
-| `Job.transition` | If `can_transition(j.state, to)` is false → `fail JobError.IllegalTransition { from, to }`. Otherwise set `state = to`, `updated_at_s = now_s`; on entering `Complete`, set `downloaded = total_size ?? downloaded` and `retry_at_s = 0`; on entering `Queued` clear `fail`; on entering any state other than `Error` clear `fail`; on entering `Error` require `fail` already set by the caller. |
-| `begin_job` | Builds a `Job` in `Queued` with `total_size = .None`, `downloaded = 0`, `ranges_supported = false`, `connections = 0`, `speed_bps = 0`, `attempts = 0`, `retry_at_s = 0`, `next_segment_id = 0`, `filename = .None`, `suggested_filename = spec.filename`, `origin_url = url`, `headers = sanitize_headers(spec.headers) + Cookie + Referer` (see §1.6), timestamps = `now_s`. |
+| `Job.transition` | If `can_transition(j.state, to)` is false → `fail JobError.IllegalTransition { from, to }`. Otherwise set `state = to`, `updated_at_s = now_s`; on entering `Complete`, set `downloaded = total_size ?? downloaded` and `retry_at_s = 0`; on entering `Queued` clear `fail`; on entering any state other than `Error` clear `fail`; on entering `Error` require `fail` already set by the caller; on leaving `Paused` clear `pause_origin` (the caller sets `pause_origin` when entering `Paused`, §4.3.4). |
+| `begin_job` | Builds a `Job` in `Queued` with `total_size = .None`, `downloaded = 0`, `ranges_supported = false`, `connections = 0`, `speed_bps = 0`, `attempts = 0`, `retry_at_s = 0`, `pause_origin = .None`, `next_segment_id = 0`, `filename = .None`, `suggested_filename = spec.filename`, `origin_url = url`, `headers = sanitize_headers(spec.headers) + Cookie + Referer` (see §1.6), timestamps = `now_s`. |
 | `Job.dest_path` | `.Some(std.path.join(j.dest_dir, name))` when `filename` is resolved, else `.None`. `join` is only ever called with the sanitized basename, so the result cannot leave `dest_dir`. |
 | `sanitize_filename` | Total. Replace any of `< > : " / \ \| ? *`, C0 controls and DEL with `_`; trim trailing spaces and dots; if the result is empty, `.` or `..` → `"download"`. If the stem before the first `.` is a Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, case-insensitive) prefix `_`. Truncate to ≤ 255 UTF-8 bytes at a char boundary, keeping a trailing extension of ≤ 16 bytes when one exists. |
 | `filename_from_url` | Last path segment, percent-decoded (UTF-8, replacement on bad bytes), then `sanitize_filename`; empty → `"download"`. |
@@ -396,6 +413,9 @@ file keyed by `site_key` (ADR 0002:39-41; §5.2). The request-line headers `Host
 9. `headers` in memory are `sanitize_headers`-clean; `Cookie`/`Referer` appear at most once each; a
    header from the engine-managed set can never reach the wire.
 10. `max_connections` is clamped to `1..=16` by the caller before `begin_job`.
+11. `pause_origin` is `.Some` exactly when `state` is `Paused` (`.User` after `job.pause`, `.QueueStop`
+    after a queue stop or for a job loaded as interrupted at boot, `.Quota` after a quota stop); any
+    transition out of `Paused` clears it.
 
 ### 1.9 Test seams
 
@@ -661,6 +681,12 @@ into an ordered list of segment URLs, each fetched with `bloodidm.http`, and fee
 protocol exists, its scheme is rejected at `download.add` with `E_INVALID_PARAM` (`field: "url"`).
 Ponytail: no protocol trait/interface with one implementation in v1.
 
+v1.1 notes carried by this seam (FR-22 – FR-24): an FTP `SIZE` smaller than the bytes received fails
+the job with `FailCode.Protocol` (message `"size mismatch"`, FR-22 AC4); HLS picks the highest-
+`BANDWIDTH` variant only (no variant input exists); DASH with separate audio needs two outputs — a
+v1.0 `Job` has one destination path, so the multi-output job model (output list in the job record,
+`.bloodpart` and the `Job` view) is added with the DASH module, not in v1.0.
+
 ### 2.7 Test seams
 
 Pure: `encode_request`, `parse_head`, `classify`, `parse_content_disposition`. `open`/`read` are tested
@@ -802,7 +828,7 @@ pub fn run(
 | `grow(p, new_id, min_split_remaining)` | Uses `split_candidate`; `cur = start + done`, `remaining = end + 1 - cur`, `split_at = cur + remaining / 2`. Original segment keeps `id`, `start`, `done`, and `end` becomes `split_at - 1`; new segment `{ id: new_id, start: split_at, end: old_end, done: 0, state: Pending }` is appended. Returns `(plan, new_id)`. `.None` when no candidate. The new segment starts at 0 progress and gets the tail of the remaining range — the observed "new slots start at 0 progress and get the remaining range" (engine-segmentation.md:19-24) — and its `done = 0` means the first request starts at `split_at`. |
 | `can_grow` | `active < g.max_connections && since_last_growth_ns > g.interval_ns && split_candidate(p, g.min_split_remaining) is .Some(_)`. Time gate `> 1 s` is the observed growth gate (engine-segmentation.md:22-23). `[choice]`: target stays `min(max, active + 1)` per split; the evidence's "2× active" doubling bound is reached by repeated splits on successive ticks and needs no separate counter. The product's 2→3→4→6→8 ladder and 85 % gate are not adopted (evidence open questions, engine-segmentation.md:181-186). |
 | `retry_delay_ns` | `failures` is the 1-based count of consecutive failures of this connection: `exp = min(failures - 1, 16)`; `backoff = min(p.base_delay_ns << exp, p.max_delay_ns)` (saturating); `ra = min((retry_after_s ?? 0) * 1_000_000_000, p.max_retry_after_ns)` (saturating); result `min(max(backoff, ra), p.max_retry_after_ns)`. With defaults: 1→1 s, 2→2 s, 3→4 s … 7+→60 s; `Retry-After: 5` at failure 1 → 5 s; `Retry-After: 600` → 300 s. RFC 9110 §10.2.3, §9.2.2 (GET is idempotent, safe to retry). `[choice]`: the evidence found no uniform backoff (engine-segmentation.md:86-88). |
-| `effective_cap_bps` | Leave-one-out minimum: both `.Some` → `.Some(min(a, b))`; one `.Some` → that; both `.None` → `.None`. A cap is always ≥ 1 (validated at the API). |
+| `effective_cap_bps` | Leave-one-out minimum: both `.Some` → `.Some(min(a, b))`; one `.Some` → that; both `.None` → `.None`. A cap is always ≥ 1 (validated at the API). The global cap is a **per-job ceiling, not a shared pool**: three jobs under a 512 000 B/s global cap may together reach 3 × 512 000 B/s, and pausing one changes no other job's pacing (FR-13). |
 | `Limiter.new` | Builds the bucket table with the global cap. |
 | `Limiter.pace` | Consumes `bytes` from job `job`'s budget at rate `effective_cap_bps(job_cap_bps, global_cap_bps)`, given `now_ns`; returns the nanoseconds the caller must wait **before** the next read of `bytes` (0 when uncapped or within budget). Per-job virtual clock: `t[job] = max(t[job], now_ns) + bytes * 1_000_000_000 / cap`; return `max(0, t[job] - now_ns)`. Initial budget: one `READ_CHUNK_BYTES` of credit (burst ≤ one chunk). Pure in `(l, job, caps, bytes, now_ns)` so tests pin the clock. `[choice]`: evidence only shows the limiter config (engine-segmentation.md:112-114), not the enforcement point. |
 | `resume_verdict` | See §3.3.3 rules 1–7. Pure. |
@@ -940,7 +966,10 @@ evidence open question engine-segmentation.md:190-191).
   - Stop: `ctl.stop.is_cancelled()` → tell connection tasks to stop (they observe the same token), join
     them through the scope, emit a final `Progress` with the current state, return
     `Stopped { committed: total_done(plan) }`. Committed bytes stay in the part files; the state file
-    records the segment table so a later run resumes. `[choice]`: pause latency ≤ 250 ms + one chunk write.
+    records the segment table so a later run resumes. **Pause bound (FR-15 AC2):** the state becomes
+    `Paused` within 250 ms plus at most one in-flight chunk write (`≤ READ_CHUNK_BYTES` = 64 KiB); after
+    that no byte is read or written. A stop while a retry delay is pending takes effect at once
+    (`CancelToken.wait_timeout` wakes immediately; FR-12 AC4).
 - **Pacing:** each job has one `Limiter` entry; the per-job rate is `effective_cap_bps(job.speed_cap_bps,
   cfg.global_speed_cap_bps)`. `Limiter.pace` is called for every read; with no cap it returns 0 and no
   sleep happens.
@@ -962,10 +991,21 @@ evidence open question engine-segmentation.md:190-191).
 
 #### 3.3.7 Disk-space preflight
 
-Before the first part byte of a run: if `total` is known, require `bloodidm.os.free_space(temp_root) >= total - total_done` when the temp root and `dest_dir` are on different volumes, or `>= total - total_done` on the shared volume; else `fail EngineError.NoSpace { needed, free }` (parts are kept). Before
-assembly at the destination: require `free_space(dest_dir's volume) >= total` when the destination is not the temp volume (the staging file is a full copy); `[choice]` on same-volume staging (rename in place) no extra check. Unknown totals skip preflight and rely on write errors (mapped to `NoSpace` when
+Runs **before any part byte is written and before any part file or `<temp>/<job-id>/` folder is
+created**: a fresh job fails before creating anything; a resumed job keeps its existing parts untouched.
+With `total` known, the bytes required at that moment are:
+
+- temp volume only (destination on another volume): `total - total_done`;
+- destination volume when it differs from the temp volume: `total` (the staging copy);
+- temp and destination on the **same** volume: `total - total_done` when the plan is a single segment
+  (the fast-path rename of §5.3.5 step 5 copies nothing), else `2 * total - total_done` (parts plus the
+  staging copy share the volume).
+
+If `bloodidm.os.free_space` is short on any required volume → `fail EngineError.NoSpace { needed, free }`.
+The destination-volume check is repeated before assembly (skip it when the single-segment rename
+applies). Unknown totals skip preflight and rely on write errors (mapped to `NoSpace` when
 `std.sys.IoError.kind` names `NoSpace`, else `FailCode.Storage`). Evidence: free-space preflight and
-disk-full errors (engine-segmentation.md:124-132).
+disk-full errors (engine-segmentation.md:124-132); FR-14 AC3/AC5.
 
 ### 3.4 Failure cases (`fails { E }`)
 
@@ -1007,8 +1047,9 @@ disk-full errors (engine-segmentation.md:124-132).
    assembly's atomic rename.
 9. **Retry.** Every retry is preceded by `retry_delay_ns(...)`; no retry without a delay ≥ `base_delay_ns`;
    `Retry-After` larger than backoff wins up to `max_retry_after_ns`.
-10. **Pacing.** With effective cap `C`, a job commits at most `C * 1 s + READ_CHUNK_BYTES` in any 1 s
-    interval after its first read.
+10. **Pacing.** With effective cap `C = effective_cap_bps(job, global)`, a job commits at most
+    `C * 1 s + READ_CHUNK_BYTES` in any 1 s interval after its first read. The global cap applies to each
+    job on its own (no shared bucket; N capped jobs may reach N × global, FR-13).
 11. **No leaks / no detached work.** Every `Conn` is closed (linear), every fork is joined by the scope,
     the progress sink is closed, and the state file is saved before `run` returns.
 12. **Redirect safety.** `job.url` changes only via `url.resolve`; crossing origin drops `Authorization`
@@ -1023,6 +1064,15 @@ Pure: `plan_new`, `split_candidate`, `grow`, `can_grow`, `total_done`, `Segment.
 scripted fixture HTTP server (Range/200/206/416/redirect/retry/chunked cases) plus `std.test.TempDir`,
 `std.sys.Clock.Fixed`, `std.tasks.Tasks.Deterministic`; the PD gate scenario ("1 GB HTTPS, 16 parts,
 resume mid-transfer, pause/resume, speed cap holds", AGENT.md:107-109) is the integration check.
+
+**Progress seam (FR-37 AC2).** The engine's Progress stream is the `move progress: Sink<Progress>`
+parameter of `transfer.run` (§3.3): `transfer.run` sends one `Progress` on every state change and at
+most every `PROGRESS_INTERVAL_NS` (250 ms) while bytes land, with `downloaded = Σ done`, `connections`
+and `rate_bps`; its monitor folds each item with `apply_progress` under the registry lock, so
+`job.list` / `job.details` (which read the registry) never return a value older than the last sent
+item. Tests capture the stream with `std.sync.Channel<Progress>.sink()` and a fixed clock
+(`std.sys.Clock.Fixed`, `Tasks.Deterministic`): while bytes are landing, polling at 10 Hz sees ≥ 4
+distinct `bytesDone` values per second and never a decreasing value.
 
 ---
 
@@ -1155,6 +1205,9 @@ pub struct BootConfig {
 
 /// Opaque engine handle: shared registry (Shared<Mutex<Registry>>), runner wake sink, store handle.
 pub struct EngineHandle { }
+
+/// boot found a live engine: the descriptor is valid, its pid is alive and `ping` answered (§4.3, FR-31).
+pub struct AlreadyRunning { pub pid: u32 }
 ```
 
 ### 4.3 Functions — `bloodidm.queue`
@@ -1165,7 +1218,7 @@ so the whole engine has one logical-error vocabulary; the API layer turns it int
 
 ```blood
 // lifecycle
-pub fn boot(cfg: BootConfig) -> EngineHandle needs { std.sys.Fs, std.sys.Random, std.sys.Clock } fails { StoreError, std.sys.IoError }
+pub fn boot(cfg: BootConfig) -> EngineHandle needs { std.sys.Fs, std.sys.Net, std.sys.Clock, bloodidm.os } fails { AlreadyRunning, StoreError, std.sys.IoError }
 pub fn run_engine(h: EngineHandle, ctl: Control) -> () needs { std.sys.Net, std.sys.Fs, std.sys.Clock, std.tasks.Tasks } fails { StoreError, std.sys.IoError }
 pub fn EngineHandle.wake(h: EngineHandle) -> ()
 
@@ -1213,6 +1266,7 @@ pub fn QuotaMeter.exceeded(m: QuotaMeter, now_min: u64, q: Quota) -> bool
 pub fn pump(mut reg: Registry, now_s: u64) -> Vec<JobId>
 pub fn record(mut reg: Registry, rec: RunRecord, now_s: u64) -> RecordEffect
 pub fn apply_progress(mut reg: Registry, p: Progress, now_s: u64) -> ()
+pub fn enforce_quota(mut reg: Registry, now_s: u64) -> () needs { std.tasks.Tasks }
 pub fn effective_max_connections(reg: Registry, job: Job) -> u32
 pub fn fail_message(code: FailCode, detail: u16) -> str
 ```
@@ -1226,19 +1280,20 @@ pub enum BatchItem {
 
 | Function | Behaviour |
 |---|---|
-| `boot` | Resolve `data_dir` / `downloads_dir` / `temp_dir`; load `state.json` + `jobs/*/job.bloodpart` via the store (§5), seeding defaults on first boot (§4.4, §4.8). Jobs saved in a running state (`Connecting`, `Downloading`, `Assembling`) are loaded as `Paused` (interrupted by process exit) `[choice]`; the user or `queue.start` resumes them. Open the runner event channel; return the handle. |
+| `boot` | **Single instance first (FR-31, FRD §5 #7):** read `<data_dir>/api.json`; if it is a valid descriptor (`version` 1, port 1–65535, 64-hex token) and its `pid` is alive (OS process check via `bloodidm.os`) and a loopback `ping` to it with that token answers within 1 s → `fail AlreadyRunning { pid }` — no port is bound, no file is written, `state.json` is not touched. A stale descriptor (missing, invalid, dead pid or no answer) is ignored and later replaced by `serve`. `main` maps `AlreadyRunning { pid }` to: one line `Blood IDM is already running (pid <pid>)` + newline on **stderr**, empty stdout, exit status `EXIT_ALREADY_RUNNING` (3). **Load:** resolve `data_dir` / `downloads_dir` / `temp_root`; read `state.json` (`Store.read_state`); a corrupt or unsupported-version index is quarantined (`state.json.corrupt-<unix>`, log line `quarantined <path> -> <new-path>`) and the engine continues with defaults. Seed defaults on first boot (§4.4, §4.5). **Re-derive from the temp root:** scan `<temp_root>/<job-id>/` directories; a valid `job.bloodpart` whose id is not in the loaded index becomes a job record (id = directory name; URL, filename, dest_dir, validators, total_size, ranges_supported, queue from the record; `category = CATCH_ALL_CATEGORY`; `state = Paused`; `pause_origin = .QueueStop`; `attempts = 0`), attached to the record's queue when it exists, else Main (appended in id order). Index jobs saved in `Connecting`/`Downloading`/`Assembling` load as `Paused` with `pause_origin = .QueueStop` ("interrupted"); `job.resume` or `queue.start` resumes them. `next_job_id = max(nextJobId_loaded - 1, every loaded id, every temp-root job id) + 1` (with `nextJobId_loaded` = 1 when there is no index), so ids are never reused after a quarantine. **Orphan sweep (FR-32 AC4):** `Store.sweep_orphans(s, live_ids)`; for each orphan append the log line `orphan <path>` (`<temp_root>\<name>`) to `engine.log` (§5.3.8); nothing is deleted and there is no API/UI removal method in v1.0. Open the runner event channel; return the handle. |
 | `add_job` | Resolve `category` (given → case-insensitive match, unknown → `InvalidParam { field: "category" }`; absent → `assign_category`) → `dest_dir` = category folder. Resolve `queue` (given → match, unknown → `InvalidParam { field: "queue" }`; absent → Main). **Duplicate check:** any existing job whose `to_text(origin_url) == to_text(spec.url)` and whose state is not in `{Complete, Error, Cancelled}` → `Duplicate { job_id: <existing wire id> }` (nmh-protocol.md §6.4). `id = next_job_id`; `next_job_id += 1`. `max_connections = min(settings.max_connections, cap_for(settings, url))`, clamped `1..=16`; `speed_cap_bps = .None` (the global cap applies through `effective_cap_bps`). `begin_job(...)` with state `Queued`. Placement: `spec.start` true → insert at index 0 of the queue and set `queue.active = true`; false → append to the end, queue flag unchanged (nmh-protocol.md §6.1 `start`). Wake the runner. |
 | `batch_add` | `specs.len() > 200` → the API returned `TooLarge { field: "items", limit: 200 }` before calling; here each spec is added in order; an item that fails becomes `BatchItem.Err { code, message }` and the others continue (nmh-protocol.md §6.5). |
 | `job_status` | Find id → copy of the job, else `NotFound { field: "jobId" }`. |
 | `job_list` | Jobs in id order; optional `queue` (name, case-insensitive) and `state` (wire name, §1.5) filters; unknown filter values → empty list (not an error) `[choice]`. |
-| `pause` | `NotFound` if absent. `Queued` → `transition(Paused)`. `Connecting`/`Downloading` → `stop_requested = .Some(.Pause)` and cancel the run slot token (the runner applies the `Paused` transition on the `Stopped` record). `Paused` → unchanged, ok. `Assembling`/`Complete`/`Error`/`Cancelled` → `BadState { state }`. Returns the job. (nmh-protocol.md §6.8) |
-| `resume` | `Paused` → `transition(Queued)`, `retry_at_s = 0`. `Error` → `transition(Queued)`, `attempts = 0`, `retry_at_s = 0`. `Queued`/`Connecting`/`Downloading` → unchanged, ok. `Assembling`/`Complete`/`Cancelled` → `BadState`. Does not change `queue.active`: a job whose queue is inactive waits in `Queued` until the queue starts. Wake. (nmh-protocol.md §6.8) |
+| `pause` | `NotFound` if absent. `Queued` → `transition(Paused)`, `pause_origin = .Some(.User)`. `Connecting`/`Downloading` → `stop_requested = .Some(.Pause)` and cancel the run slot token (the runner applies the `Paused` transition with `pause_origin = .User` on the `Stopped` record). `Paused` → unchanged, ok. `Assembling`/`Complete`/`Error`/`Cancelled` → `BadState { state }`. Returns the job. (nmh-protocol.md §6.8) |
+| `resume` | `Paused` → `transition(Queued)`, `retry_at_s = 0`, `pause_origin = .None`. `Error` → `transition(Queued)`, `attempts = 0`, `retry_at_s = 0`. `Queued`/`Connecting`/`Downloading` → unchanged, ok. `Assembling`/`Complete`/`Cancelled` → `BadState`. Does not change `queue.active`: a job whose queue is inactive waits in `Queued` until the queue starts. Wake. (nmh-protocol.md §6.8) |
 | `cancel` | `Queued`/`Paused` → `transition(Cancelled)`, remove id from queue items; caller deletes parts (§4.6 step 2). `Connecting`/`Downloading` → `stop_requested = .Some(.Cancel)`, cancel token; the runner transitions on the `Stopped` record and deletes parts. `Cancelled` → unchanged, ok. `Assembling`/`Complete`/`Error` → `BadState`. (nmh-protocol.md §6.8) |
 | `set_limits` | Validate `speed_cap_bps`: `.None` or `1..=1_000_000_000_000`; `max_connections`: `.None` (→ `min(settings.max_connections, cap_for)`) or `1..=16`; else `InvalidParam { field }`. Sets the fields; a running job reads the new speed cap on its next read and the new connection cap on its next growth decision. Returns the job. |
 | `remove_job` | Only `Complete`/`Cancelled`/`Error` → otherwise `BadState`. Remove from `jobs` and from any queue items; `store.remove_job_data(id)` (removes `<temp>/<id>/`); when `delete_file` and state is `Complete` and `dest_path` is `.Some`, delete the destination file (missing file is ignored) `[choice]`. |
 | `queue_create` | Validate `name` (1–64 chars, no control chars, case-insensitive unique) else `InvalidParam { field: "name" }`. `id = next_queue_id`; `next_queue_id += 1`; `concurrency = 1`; `active = false`; schedule defaults. |
 | `queue_remove` | Main cannot be removed → `InvalidParam { field: "queue" }`; unknown → `NotFound`. Non-terminal or `Error` jobs in the queue move to Main (appended in order, `queue_id` updated); running jobs are unaffected apart from their `queue_id`. Remove the queue and its `fire_logs` entry. |
-| `queue_start` / `queue_stop` | `active = true` / `false`; start wakes the runner. Stop then sets `stop_requested = .Some(.StopQueue)` and cancels the token for every job in that queue in `Connecting`/`Downloading` (→ `Paused` on the record). `Assembling` runs finish (cannot be paused, §1.5). (queue-and-state.md:73; ui-behavior.md:65) |
+| `queue_start` | `active = true`; then, in `items` order, every job in this queue that is `Paused` with `pause_origin` `.QueueStop` or `.Quota` transitions `Queued` (`retry_at_s = 0`, `pause_origin = .None`) — the queue-paused jobs resume; a job with `pause_origin == .User` (paused by the user) stays `Paused` (FR-26 AC3). Wake the runner; return the queue. |
+| `queue_stop` | `active = false`; for every job in this queue in `Connecting` or `Downloading`: `stop_requested = .Some(.StopQueue)` and cancel its token → `Paused` with `pause_origin = .QueueStop` on the `Stopped` record. `Assembling` runs finish (they cannot be paused, FR-26 AC3); `Queued`/`Paused` items are untouched. Returns the queue. (queue-and-state.md:73; ui-behavior.md:65) |
 | `queue_add_job` / `queue_remove_job` | Target must exist (`NotFound { field: "queue" }`). Job must be `Queued`/`Paused` (not active, not terminal) → else `BadState`. `add_job`: remove the id from its current queue and append to the target. `remove_job`: target must not be Main (`InvalidParam { field: "queue" }`); remove from the user queue and append to Main (queue-and-state.md:57-60). `queue_id` follows. |
 | `queue_set_concurrency` | `1..=10` else `InvalidParam { field: "concurrency" }` (queue-and-state.md:72). |
 | `queue_set_schedule` | Validate: minutes `0..=1439`, `days & !0x7f == 0`, `one_time` a real calendar date, `repeat_minutes == 0` or `5..=1440`, `retry_cap` `.None` or `0..=1000`; violation → `InvalidParam { field: "schedule.<field>" }`. Replace and return the queue. |
@@ -1271,7 +1326,7 @@ Caller (runner, once per `TICK_NS` and once at boot): compute local `day`/`minut
 schedule disables itself after firing) `[choice]`. Defaults from evidence: triggers off, start 23:00,
 stop 07:30, all days (queue-and-state.md:82-84).
 
-#### 4.3.2 Quota meter (pure)
+#### 4.3.2 Quota meter and enforcement
 
 | Function | Behaviour |
 |---|---|
@@ -1285,11 +1340,16 @@ The meter is fed from `apply_progress`: `delta = p.downloaded - job.downloaded` 
 (evidence: a state file holds the per-minute counters, queue-and-state.md:93-97). Changing
 `limits.quota_window_hours` resets it.
 
-**Quota enforcement** (runner, before each pump): if `exceeded(now_min)` → for every job in `runs`
-whose state is `Connecting` or `Downloading`: `stop_requested = .Some(.Quota)` and cancel its token;
-`pump` starts nothing while exceeded. On the `Stopped` record the job returns to `Queued` (queue active)
-and the pump restarts it once the window rolls past the limit — the automatic resume the evidence
-describes (queue-and-state.md:93-97; ui-behavior.md:67).
+**Quota enforcement** (`enforce_quota`): run under the registry lock after **every** folded `Progress`
+(§4.3.5), by the runner before each pump and after each `record`. If `exceeded(now_s / 60, meter, quota)`
+is true → for every job in `runs` whose state is `Connecting` or `Downloading` (with `stop_requested`
+`.None`): set `stop_requested = .Some(.Quota)` and cancel its token (`Assembling` finishes — it cannot
+be paused, FR-26); `pump` starts nothing while exceeded. On the `Stopped` record the job becomes `Queued`
+when its queue is active (else `Paused` with `pause_origin = .Quota`) and the pump restarts it once the
+window rolls past the limit — the automatic resume the evidence describes (queue-and-state.md:93-97;
+ui-behavior.md:67). **Overshoot bound (FR-28 AC1):** because the check runs in the same fold that
+crosses the limit and cancellation wakes the connection waits, a running job commits at most one
+further read chunk (`≤ READ_CHUNK_BYTES` = 64 KiB) after the crossing.
 
 #### 4.3.3 Pump (`pump`, pure over `Registry`)
 
@@ -1316,9 +1376,9 @@ Remove the job's `RunSlot`; read `reason = job.stop_requested` (clear it). `None
 | `rec.outcome` | `reason` | Transition | Side effects | Effect |
 |---|---|---|---|---|
 | `Complete` | — | → `Complete` | `attempts = 0`, `retry_at_s = 0`, remove id from queue items | `None` (transfer/store already assembled and removed parts) |
-| `Stopped` | `Pause` | → `Paused` | — | `None` |
-| `Stopped` | `StopQueue` | → `Paused` | — | `None` |
-| `Stopped` | `Quota` | → `Queued` when the queue is active, else `Paused` | `retry_at_s = 0` | `None` |
+| `Stopped` | `Pause` | → `Paused`, `pause_origin = .Some(.User)` | — | `None` |
+| `Stopped` | `StopQueue` | → `Paused`, `pause_origin = .Some(.QueueStop)` | — | `None` |
+| `Stopped` | `Quota` | → `Queued` when the queue is active; else `Paused`, `pause_origin = .Some(.Quota)` | `retry_at_s = 0` | `None` |
 | `Stopped` | `Cancel` (or `None`) | → `Cancelled` | remove id from queue items | `DeleteParts { job }` |
 | `Failed` | — | → `Error` with `fail = .Some(JobFail { code: rec.fail, message: fail_message(rec.fail, rec.detail) })` | `attempts += 1`; if the queue is active and retry is allowed (`retry_cap == .None` or `attempts < cap`) → `retry_at_s = now_s + QUEUE_RETRY_DELAY_S` and move the id to the end of its queue's items; else `retry_at_s = 0` | `None` |
 
@@ -1344,7 +1404,7 @@ that are transient at the connection level never reach `record` — they stay in
 `Storage` → `"storage error"`, `Protocol` → `"protocol error"`, `Network` → `"network error"`,
 `Unsupported` → `"unsupported"`, `Internal` → `"internal error"`.
 
-#### 4.3.5 Progress folding (`apply_progress`, pure over `Registry`)
+#### 4.3.5 Progress folding (`apply_progress`, then `enforce_quota`)
 
 - `delta = p.downloaded - job.downloaded` (saturating) → `meter.add(p.downloaded's minute, delta)`.
 - `job.downloaded = p.downloaded`; `job.connections = p.connections`; `job.speed_bps = p.rate_bps`;
@@ -1353,6 +1413,9 @@ that are transient at the connection level never reach `record` — they stay in
   transitions not allowed from the current state are ignored (the `RunRecord` is authoritative for
   terminal states).
 - `p.downloaded <= job.total_size` when known (assert; a violation is an engine bug and traps).
+- In the same lock section the progress monitor then calls `enforce_quota(reg, now_s)` (§4.3.2), which may
+  cancel run tokens (`needs { std.tasks.Tasks }`); the fold and the cancellation happen together so the
+  ≤ 64 KiB quota overshoot bound holds.
 
 #### 4.3.6 Effective connection cap
 
@@ -1401,18 +1464,19 @@ unknown. New keys are additive within v1. Extension-visible capture rules are co
 
 ### 4.6 Runner loop and lifecycle (`run_engine`)
 
-1. `boot` returns the handle; `main` starts `run_engine(h, ctl)` and `api.serve(h, ctl)` in one scope.
+1. `boot` returns the handle — it has already enforced the single-instance rule (§4.3); `main` maps `AlreadyRunning { pid }` to the stderr line `Blood IDM is already running (pid <pid>)` and exit status 3. `main` then starts `run_engine(h, ctl)` and `api.serve(h, ui_root, ctl)` in one scope.
 2. `run_engine` opens `scope { … }` for its lifetime and an unbounded `std.sync.Channel<RunnerEvent>`.
    Loop: `events.recv_timeout(TICK_NS)`; on `Wake`, `Record`, `Shutdown` or timeout:
    1. Lock the registry (short section): fold queued `RunRecord`s (`record`, collect `DeleteParts`
-      effects), run the quota check (§4.3.2), the scheduler `due` check (§4.3.1, once per tick minute
+      effects), run `enforce_quota` (§4.3.2), the scheduler `due` check (§4.3.1, once per tick minute
       with `now_key = now_s / 60`), and `pump`.
    2. Unlock. For each `DeleteParts { job }` effect call `store.remove_job_data(job)`. For each started
       id: create `CancelSource`, insert `RunSlot { job, stop: token }` under the lock, fork a task that
-      calls `transfer.run(job snapshot, RunConfig, Control { stop: token }, store, progress sink)`; the
-      task forwards each `Progress` to the lock (`apply_progress`) through a per-job `Channel<Progress>`
-      and, when `run` returns, sends `RunnerEvent.Record(...)` (outcome or mapped failure per §4.3.4)
-      and cancels/releases its source.
+      calls `transfer.run(job snapshot, RunConfig, Control { stop: token }, store, progress sink)`, and
+      fork one monitor per job that receives `Progress` from a per-job `Channel<Progress>` and, under the
+      lock, runs `apply_progress` then `enforce_quota` (§4.3.2, §4.3.5). When `run` returns the task
+      sends `RunnerEvent.Record(...)` (outcome or mapped failure per §4.3.4) and cancels/releases its
+      source.
    3. Persist `state.json` after any mutation of queues, jobs' states, settings, categories or queue
       order (the API handler persists its own mutation before returning; see §6.4).
 3. `Shutdown` or `ctl.stop` cancelled: set every run slot's `stop_requested = .Some(.Pause)` and cancel
@@ -1429,7 +1493,7 @@ unknown. New keys are additive within v1. Extension-visible capture rules are co
 |---|---|---|---|
 | `add_job`, `queue_*`, `category_*`, `settings_*`, `pause`, `resume`, `cancel`, `set_limits`, `job_status` | `ApiError` | see §4.3 rows | `InvalidParam`/`TooLarge`/`NotFound`/`Duplicate`/`BadState` |
 | `remove_job` | `ApiError`, `StoreError`, `std.sys.IoError` | non-terminal job; storage failure while deleting | `BadState` / `Internal` |
-| `boot` | `StoreError`, `std.sys.IoError` | state file corrupt (recovers per §5), disk failure | startup aborts with a diagnostic |
+| `boot` | `AlreadyRunning`, `StoreError`, `std.sys.IoError` | second engine start (stderr line + exit 3, §4.3); corrupt index is quarantined and recovered per §5; disk failure | aborts; exit `3` for `AlreadyRunning` |
 | `run_engine` | `StoreError`, `std.sys.IoError` | persistence failure at shutdown | logged; process exits non-zero |
 
 ### 4.8 Invariants
@@ -1446,9 +1510,11 @@ unknown. New keys are additive within v1. Extension-visible capture rules are co
    user queue ids are ≥ 2 and monotonically allocated.
 5. **Scheduler.** `due` fires at most one `Trigger` per queue per `now_key` (duplicate guard); a one-time
    schedule disables itself after firing; `due` is pure.
-6. **Quota.** While `exceeded` is true the pump starts nothing and running transfers are stopped with
-   `StopReason.Quota`; bytes counted per minute equal the committed `Progress.downloaded` deltas; the
-   meter persists across restart and only rolls off after the full window.
+6. **Quota.** While `exceeded` is true the pump starts nothing and `Connecting`/`Downloading` jobs stop
+   with `StopReason.Quota` (`enforce_quota` runs inside the `Progress` fold that crosses the limit, so
+   a job commits ≤ one further read chunk — 64 KiB — after the crossing); bytes counted per minute
+   equal the committed `Progress.downloaded` deltas; the meter persists across restart and only rolls
+   off after the full window.
 7. **Retry.** `attempts` increments once per `Failed` record; a `Failed` job is auto-retried only when its
    queue is active, `retry_at_s > 0`, `retry_at_s <= now_s` and the cap (if any) allows; the retry delay is
    exactly `QUEUE_RETRY_DELAY_S`.
@@ -1462,13 +1528,26 @@ unknown. New keys are additive within v1. Extension-visible capture rules are co
     sleeps, or channel receives; state-persisting I/O (`state.json` write) happens after the in-memory
     mutation, under the same lock in the API path only, never in the runner's fork.
 12. **No detached work.** `run_engine` joins every run task through its scope before returning.
+13. **Pause origin.** `pause_origin` is `.Some` exactly in `Paused`: `.User` from `job.pause`, `.QueueStop`
+    from `queue_stop` or a boot-interrupted job, `.Quota` from a quota stop in an inactive queue.
+    `queue_start` moves to `Queued` only this queue's `Paused` jobs with origin `.QueueStop`/`.Quota`; a
+    user-paused job stays `Paused`; `job.resume` works on any paused job.
+14. **Single instance and ids.** At most one engine per user session: a live descriptor (valid, pid alive
+    and `ping` answering) makes a second `boot` fail `AlreadyRunning` without binding, writing `api.json`
+    or touching `state.json`. After every boot (including a quarantine) `next_job_id = max(highest known
+    job id from the index and the temp-root directories) + 1`, so an id is never reused.
+15. **Engine log.** `engine.log` is append-only, one record per line; boot writes exactly one
+    `orphan <path>` line per orphan folder (FR-32 AC4) and no line ever contains a token, cookie,
+    password or `Authorization` value.
 
 ### 4.9 Test seams
 
-Pure: `due`, `QuotaMeter.*`, `pump`, `record`, `apply_progress`, `assign_category`, `effective_max_connections`,
-`settings_get`/`settings_set` validation, `fail_message`, all `queue_*`/`category_*`/`pause`/`resume`/
-`cancel`/`add_job` mutations on a hand-built `Registry`. The runner loop is tested with
-`std.tasks.Tasks.Deterministic` + `std.sys.Clock.Fixed` and a fake transfer outcome.
+Pure: `due`, `QuotaMeter.*`, `pump`, `record`, `apply_progress`, `enforce_quota` (with `Tasks.Deterministic`),
+`assign_category`, `effective_max_connections`, `settings_get`/`settings_set` validation, `fail_message`,
+all `queue_*`/`category_*`/`pause`/`resume`/`cancel`/`add_job` mutations on a hand-built `Registry`.
+The runner loop is tested with `std.tasks.Tasks.Deterministic` + `std.sys.Clock.Fixed` and a fake transfer
+outcome. Single instance: a fixture `api.json` with a live `ping` server → `boot` fails `AlreadyRunning`
+with no `state.json`/`api.json` write and no listener; a dead pid or silent port → `boot` succeeds.
 
 ### 4.10 Settings/key helper rules (shared with the API)
 
@@ -1497,6 +1576,7 @@ Pure: `due`, `QuotaMeter.*`, `pump`, `record`, `apply_progress`, `assign_categor
   api.json                           API descriptor, owner-only DACL (written by §6.1)
   state.json                         engine index (atomic, version 1)          §5.3
   credentials.json                   secret headers per host (owner-only)     §5.3.7
+  engine.log                         append-only engine log (one record/line) §5.3.8
   tmp\                               default temp_dir (setting general.temp_dir)
     <job-id>\
       job.bloodpart                  resume state for one job (atomic)        §5.2
@@ -1508,6 +1588,8 @@ Pure: `due`, `QuotaMeter.*`, `pump`, `record`, `apply_progress`, `assign_categor
   `tmp` root for jobs added afterwards.
 - Parts are on disk before `job.bloodpart` says so: the file length is the commit record (ADR
   0002:29-30).
+- `engine.log` carries the test-visible boot lines (`orphan <path>`), refusals and quarantine notices
+  (§5.3.8); it never carries secrets (FR-55 AC1).
 
 ### 5.2 Types — `bloodidm.store`
 
@@ -1571,6 +1653,7 @@ pub fn Store.sweep_orphans(s: Store, live: Vec<JobId>) -> Vec<str> needs { std.s
 // engine index: <data_dir>/state.json (JSON text; the queue owns the schema, §5.3.1)
 pub fn Store.read_state(s: Store) -> Option<str> needs { std.sys.Fs } fails { StoreError, std.sys.IoError }
 pub fn Store.write_state(s: Store, json: str) -> () needs { std.sys.Fs } fails { StoreError, std.sys.IoError }
+pub fn Store.append_log(s: Store, line: str) -> () needs { std.sys.Fs } fails { std.sys.IoError }
 
 // secret headers, per host: <data_dir>/credentials.json
 pub fn Store.load_secrets(s: Store, host: str) -> Vec<Header> needs { std.sys.Fs } fails { std.sys.IoError }
@@ -1625,8 +1708,10 @@ the wire name of §1.5.
 
 1. `job.bloodpart` absent → `.None` (caller starts fresh).
 2. JSON malformed, `version != 1`, missing/wrong-typed field, `jobId` mismatch with the directory name,
-   `destDir` not absolute, or `url`/`method` invalid → **recover**: `clear_parts`, best-effort delete
-   `job.bloodpart`, return `.None` (restart from zero).
+   `destDir` not absolute, or `url`/`method` invalid → **recover**: append one line `refused <path> <reason>`
+   to `engine.log` (e.g. `unsupported version 2`, `invalid field segments`, `segment table does not
+   tile`; the diagnostic channel for FR-31 AC5), `clear_parts`, best-effort delete `job.bloodpart`, return
+   `.None` (restart from zero).
 3. Segment table checks: ordered strictly ascending by `start`; no gaps, no overlaps; `totalSize` `.Some(n)`:
    `segments[0].start == 0`, every `end` is `.Some`, last `end + 1 == n`, and `id`s unique; `totalSize` `.None`:
    exactly one segment with `start == 0` and `end == .None`. Violation → recover as in step 2.
@@ -1668,14 +1753,18 @@ the wire name of §1.5.
    `sanitize_filename`-clean (else `BadPath`).
 4. Empty plan (`total == Some(0)`): create an empty staging file and rename it to the destination.
 5. **Single-segment fast path:** when the plan has exactly one segment with `start == 0` and its part is
-   complete, try an OS rename of `part-0` → destination (same-volume, atomic replace). If the rename
-   fails with a cross-device error, fall through to the copy path `[choice]` (evidence: single-chunk path
-   renames its part to the final file, engine-segmentation.md:120-123).
+   complete (including an unknown-size single stream that ended at EOF), rename the part file itself onto
+   the destination when the temp volume equals the destination volume — **no copy and no staging file**
+   is written (FR-14 AC5); the rename is an atomic replace if the destination exists. If the rename fails
+   with a cross-device error (different volumes), fall through to the copy path `[choice]` (evidence:
+   single-chunk path renames its part to the final file, engine-segmentation.md:120-123).
 6. **Copy path:** staging = `<dest_dir>\.<filename>.bloodpart-tmp`; for each segment in ascending `start`
    order, open `part-<id>` and append its bytes to the staging file through one bounded buffer of
    `ASSEMBLY_BUF_BYTES`; fsync the staging file; OS rename staging → destination (atomic replace of an
    existing destination). On any error: remove staging (errdefer), leave the destination untouched, keep
-   parts and `job.bloodpart`, and fail.
+   parts and `job.bloodpart`, and fail. Ascending `start` order is the physical order: segment ids are
+   allocation order and are not necessarily physical order after splits (ids 0, 1, 2 may have starts
+   0, 2 MiB, 1 MiB).
 7. On success: delete `job.bloodpart`, then all `part-*`, then the job dir if empty (ADR 0002:36-38).
    The caller records the job as `Complete` in `state.json` (the index is the only durable record of a
    finished job).
@@ -1714,7 +1803,7 @@ the wire name of §1.5.
       "suggestedFilename": null, "filename": "a.zip", "state": "downloading",
       "totalSize": 1048576, "downloaded": 655360, "rangesSupported": true,
       "etag": "\"a1b2c3\"", "lastModified": null, "maxConnections": 8, "speedCapBps": null,
-      "queueId": 1, "attempts": 0, "retryAtS": 0, "fail": null,
+      "queueId": 1, "attempts": 0, "retryAtS": 0, "pauseOrigin": null, "fail": null,
       "createdAtS": 1700000000, "updatedAtS": 1700000010 } ]
 }
 ```
@@ -1730,6 +1819,16 @@ the wire name of §1.5.
   and by the runner after record/scheduler/quota/pump changes; a write failure is reported as
   `ApiError.Internal` (the in-memory change stands; the next save retries) `[choice]`.
 - `meter.bytes` in the file is the ring of §4.3.2 with `windowMinutes + 1` entries.
+- `pauseOrigin` is `null` or `"user" | "queue_stop" | "quota"`; it is `"queue_stop"` for a job loaded as
+  interrupted at boot.
+- **Id continuity after a quarantine / missing index (FR-32 AC3, FRD §5 #18):** after loading, `nextJobId`
+  is set to `max(all known job ids) + 1`, where known = ids in the loaded index (if any) plus the job ids
+  read from the `<temp_root>/<job-id>/` directory names (and their `job.bloodpart`). A job whose
+  `job.bloodpart` exists but is absent from the index is re-listed with its original id (state `paused`,
+  `pauseOrigin = .QueueStop`, `category = CATCH_ALL_CATEGORY`, queue from the record or Main). New jobs
+  therefore never reuse an existing id (FR-32 AC3).
+- The quarantine appends the log line `quarantined <state.json path> -> <state.json.corrupt-<unix>>`
+  (§5.3.8).
 
 #### 5.3.7 Secret headers (`credentials.json`)
 
@@ -1744,6 +1843,19 @@ the wire name of §1.5.
 - `load_secrets` on a missing/corrupt file returns `[]` (the resume then simply has no secret header).
 - A dedicated credential-management API is deferred (§0.6); `download.add` is the writer in v1.
 
+#### 5.3.8 Engine log (`<data_dir>\engine.log`)
+
+- Append-only UTF-8 text, one record per line, written by `Store.append_log(line)` (append + flush; no
+  rotation in v1.0 `[choice]`). It never carries a token, cookie, password or `Authorization` value
+  (FR-55 AC1), and URLs are logged without userinfo.
+- Lines this spec fixes (test-observable):
+  - `orphan <path>` — one per orphan folder found by the boot sweep (FR-32 AC4); `<path>` is the absolute
+    folder path under the temp root; the folder is not deleted.
+  - `refused <path> <reason>` — one per `job.bloodpart` refused by `load_resume` (§5.3.3, FR-31 AC5).
+  - `quarantined <path> -> <new path>` — the `state.json` quarantine (§5.3.6, FR-32).
+- Other diagnostic lines are free text in the same one-record-per-line form `[choice]`. The single
+  stderr line `Blood IDM is already running (pid <pid>)` (§4.3) is not duplicated into the log.
+
 ### 5.4 Failure cases (`fails { E }`)
 
 | Function | `fails` | Raised when | Caller handling |
@@ -1756,6 +1868,7 @@ the wire name of §1.5.
 | `read_state` / `write_state` | `StoreError`, `std.sys.IoError` | corrupt index (recovered to quarantine); write failure | quarantine / `ApiError.Internal` |
 | `load_resume` | `std.sys.IoError` | I/O error while probing parts | run fails → `Storage`; structural problems recover to `.None`, never a failure |
 | `sweep_orphans`, `part_len`, `ensure_part`, `truncate_part`, `clear_parts`, `load_secrets` | `std.sys.IoError` | I/O | reported as `Storage`/`Internal` |
+| `append_log` | `std.sys.IoError` | the log file cannot be appended | best-effort: the line is dropped and the engine continues `[choice]` |
 
 ### 5.5 Invariants
 
@@ -1773,9 +1886,13 @@ the wire name of §1.5.
 7. After a successful `assemble`, the `part-*` files and `job.bloodpart` are gone; after
    `remove_job_data`, the job directory is gone.
 8. `sweep_orphans` only reports directories; nothing is deleted without an explicit `remove_job_data`.
-9. `state.json` `nextJobId` never decreases; a job id that appears in `jobs` is never re-issued.
+9. `state.json` `nextJobId` never decreases; after every boot `next_job_id = max(highest known job id from the
+   index and the temp-root job directories) + 1`, so a job id is never re-issued, even after a `state.json`
+   quarantine (FR-32 AC3).
 10. Secret headers only ever leave the process inside an HTTP request to their own host; they are never
     written to `.bloodpart`, `state.json`, logs or error messages.
+11. `engine.log` is append-only, one record per line, and contains no token, cookie, password or
+    `Authorization` value; boot writes exactly one `orphan <path>` line per orphan folder (FR-32 AC4).
 
 ### 5.6 Test seams
 
@@ -1799,21 +1916,39 @@ commit window (ADR 0002:81-82).
   `{ "version": 1, "port": 52134, "token": "<64 lowercase hex>", "pid": 4321 }` (nmh-protocol.md §10.1).
   The token is 32 bytes from `std.sys.Random` rendered as 64 lowercase hex characters; it is kept in
   memory only, never logged, never returned in any response.
-- **Request:** `POST http://127.0.0.1:<port>/rpc`, `Content-Type: application/json`, body = one JSON-RPC
-  2.0 request object (RFC 8259). Only `/rpc` (else `404`) and only `POST` (else `405`) are accepted.
-  Request body limit `API_MAX_BODY_BYTES` (else `413` with a `-32600` body).
-- **Auth (every request, before dispatch):** `Authorization: Bearer <token>`; compared with
+- **Two routes on the same listener:** `POST /rpc` (the JSON-RPC API, §6.5) and `GET /ui/…` (the static
+  desktop frontend, FR-04). `/ui/…` needs **no** token and accepts only `GET`; `/rpc` needs the Bearer
+  token. Any other path → `404`; any other method on either route → `405`.
+- **`POST /rpc`:** the `Content-Type` media type must be `application/json` (case-insensitive;
+  parameters allowed) — anything else → HTTP `200` with a `-32600` body and nothing dispatched
+  `[choice]`. The body is one JSON-RPC 2.0 request object (RFC 8259). Request line ≤
+  `API_REQUEST_LINE_MAX` bytes; body limit `API_MAX_BODY_BYTES` (else `413` with a `-32600` body).
+- **Auth (`/rpc` only, before dispatch):** `Authorization: Bearer <token>`; compared with
   `token_matches` in constant time; missing, malformed or different → **HTTP 401** with body
   `{"jsonrpc":"2.0","id":null,"error":{"code":-32001,"message":"unauthorized"}}` and no state change.
-- **DNS-rebinding guard:** reject a request whose `Host` header is not exactly `127.0.0.1:<port>`, or
-  whose `Origin` header, when present, is not a loopback origin (`http://127.0.0.1:<port>` or
-  `http://localhost:<port>`) → **HTTP 403** with the same JSON-RPC body wording `"forbidden"`.
+- **DNS-rebinding guard (both routes):** reject a request whose `Host` header is not exactly
+  `127.0.0.1:<port>`, or whose `Origin` header, when present on `/rpc`, is not a loopback origin
+  (`http://127.0.0.1:<port>` or `http://localhost:<port>`; `null` is not a loopback origin and is
+  rejected, FR-35 AC2) → **HTTP 403** with the same JSON-RPC body wording `"forbidden"` (`-32001`).
+  `/ui/…` is a same-origin `GET` and needs no `Origin`.
+- **`GET /ui/…` — static desktop frontend (FR-04, FRD §5 #5):** served from `ui_root` (passed to `serve`,
+  default `<exe_dir>\ui`). `/ui` or `/ui/` maps to `index.html`. The path is percent-decoded,
+  normalized and resolved inside `ui_root`; any `..` segment, backslash, NUL, leading `/` or resolved
+  path outside `ui_root` → `404` (no traversal; no directory listing). Missing file → `404`; any
+  method other than `GET` → `405`. A `200` response carries `Content-Type` from the `ui_content_type`
+  whitelist (§6.3), `Content-Length`, `Cache-Control: no-store`, and on every `.html` response
+  `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'`
+  (FR-04). No `Authorization` header is read, no token is needed, and no CORS header is ever sent.
+  The page's origin is then `http://127.0.0.1:<port>`, so its same-origin `fetch('/rpc')` sends
+  `Origin: http://127.0.0.1:<port>` and `Host: 127.0.0.1:<port>` — exactly what the guards accept.
+  `[choice]`: the header set beyond the CSP; `ui-spec §1`'s `/app/` prefix is aligned to `/ui/` at PG.
 - **JSON-RPC rules:** `"jsonrpc":"2.0"` required; `method` a string; `params` absent or a JSON object
   (else `-32602`); `id` a number or string and is echoed verbatim; arrays (batch) and requests without
   `id` (notifications) are refused with `-32600` `[choice]`. Unknown method → `-32601`. A parse error →
   `-32700` with `id: null`. Every application error → `-32000` with `data.code` from §6.3
   (nmh-protocol.md §10.4). HTTP status is `200` for every JSON-RPC response (valid or error), except
-  401/403/404/405/413 above.
+  401/403/404/405/413 above. Static `/ui/…` responses are `200`/`404`/`405` with the headers above;
+  malformed HTTP framing is answered `400` with an empty body.
 - Every method answers within 30 s; `download.add` / `download.batch` return as soon as the job is
   recorded and queued — probing and transfer happen in the runner (nmh-protocol.md §10.4).
 - One connection is served sequentially (request → response → next); connections are served concurrently
@@ -1826,17 +1961,19 @@ commit window (ADR 0002:81-82).
 namespace bloodidm.api
 
 pub struct HttpReq {
-    pub method: str                  // "POST" only
-    pub path: str                    // "/rpc"
+    pub method: str                  // "POST" (/rpc) or "GET" (/ui/…)
+    pub path: str                    // "/rpc" or "/ui/…"
     pub host: str                    // Host header value
     pub origin: Option<str>          // Origin header value
     pub authorization: Option<str>   // Authorization header value
-    pub body: str                    // request body (UTF-8 JSON)
+    pub content_type: Option<str>    // Content-Type header value (POST /rpc)
+    pub body: str                    // request body (UTF-8 JSON; empty for GET)
 }
 
 pub struct HttpReply {
     pub status: u16
-    pub body: str                    // JSON-RPC 2.0 response text
+    pub headers: Vec<Header>         // Content-Type, Content-Length, Cache-Control, CSP
+    pub body: Vec<u8>                // JSON-RPC response text, or static file bytes
 }
 
 /// Logical error shared with §4 (queue). One vocabulary for queue + API.
@@ -1882,11 +2019,13 @@ pub struct JobDetailsView {
 ### 6.3 Functions — `bloodidm.api`
 
 ```blood
-pub fn serve(h: EngineHandle, ctl: Control) -> ()
+pub fn serve(h: EngineHandle, ui_root: str, ctl: Control) -> ()
     needs { std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Random, bloodidm.os, std.tasks.Tasks }
     fails { StoreError, std.sys.IoError }
 
-pub fn handle(req: HttpReq, h: EngineHandle) -> HttpReply needs { std.sys.Clock }
+pub fn handle(req: HttpReq, h: EngineHandle, ui_root: str) -> HttpReply needs { std.sys.Clock, std.sys.Fs }
+pub fn ui_file_path(ui_root: str, req_path: str) -> Option<str>
+pub fn ui_content_type(path: str) -> str
 pub fn token_matches(given: str, expected: str) -> bool
 pub fn job_view(j: Job) -> JobView
 pub fn job_details(j: Job, segments: Vec<Segment>) -> JobDetailsView
@@ -1899,8 +2038,10 @@ pub fn ApiError.data_json(e: ApiError) -> str
 
 | Function | Behaviour |
 |---|---|
-| `serve` | Bind `127.0.0.1:0`; generate token; write `api.json` (owner-only, atomic); open `scope`; `fork` a handler per accepted connection (`serve_conn`: read request line + headers + `Content-Length` body (≤ 2 MiB), reject malformed HTTP with 400, call `handle`, write response; loop while the client keeps alive). On `ctl.stop` cancel: close listener, join all handlers, delete `api.json`, return. |
-| `handle` | Pure-ish dispatcher, no lock held across I/O except the `write_state` write of §4.8 #11: (1) method must be `POST` → 405; path `/rpc` → 404; (2) Host/Origin guard → 403; (3) `Authorization: Bearer` + `token_matches` → 401; (4) body size → 413; (5) JSON parse → `-32700`; object with `jsonrpc == "2.0"`, string `method`, `id` number/string, object-or-absent `params` → else `-32600`; (6) unknown method → `-32601`; (7) dispatch to the typed handler below: decode params (strict types; unknown fields ignored), lock registry, call the `bloodidm.queue` function, persist `state.json` (and secrets/credentials when changed) if the call mutated the index, unlock, `EngineHandle.wake`, encode result → `200`; any `ApiError` → `-32000` + `data`. A trap inside a handler is caught at the connection boundary and answered `E_INTERNAL` without dropping the connection `[choice]`. |
+| `serve` | Only reached after `boot` succeeded (a second instance never binds). Bind `127.0.0.1:0`; generate the 32-byte token; write `api.json` (owner-only, atomic, §6.1); open `scope`; `fork` a handler per accepted connection (`serve_conn`: read the request line (≤ `API_REQUEST_LINE_MAX`) + headers (≤ 64, ≤ 64 KiB) + `Content-Length` body (≤ 2 MiB); malformed HTTP → `400` empty body; call `handle`; write status + headers + body with `Content-Length`; loop while the client keeps keep-alive, honour `Connection: close`, idle timeout `API_IDLE_TIMEOUT_NS`). On `ctl.stop` cancel: close the listener, join all handlers, delete `api.json`, return. |
+| `handle` | Pure-ish dispatcher; holds no lock across I/O except the `write_state` write of §4.8 #11. Routing order: (1) `Host` guard (exactly `127.0.0.1:<port>`) → `403` `-32001` `"forbidden"` for either route; (2) path `/ui` or starting `/ui/` → only `GET` (else `405`): `ui_file_path(ui_root, path)`; `None` → `404`; read the file (`std.sys.Fs.read`) → `200` with the §6.1 headers (CSP on `.html`), no auth, no `Origin` check; (3) path `/rpc` → only `POST` (else `405`); `Origin` present and not a loopback origin (or `null`) → `403`; `Content-Type` media type not `application/json` → `200` with a `-32600` body, no dispatch; `Authorization: Bearer` + `token_matches` → `401`; body size → `413`; (4) any other path → `404`. Then on `/rpc`: JSON parse → `-32700`; object with `jsonrpc == "2.0"`, string `method`, `id` number/string, object-or-absent `params` → else `-32600`; unknown method → `-32601`; dispatch to the typed handler (§6.5): decode params (strict types; unknown fields ignored), lock the registry, call the `bloodidm.queue` function, persist `state.json` (and credentials when changed) if the call mutated the index, unlock, `EngineHandle.wake`, encode the result → `200`; any `ApiError` → `-32000` + `data`. A trap inside a handler is caught at the connection boundary and answered `E_INTERNAL` without dropping the connection `[choice]`. |
+| `ui_file_path` | Pure. `req_path` must be `/ui` or start with `/ui/`; strip the prefix; empty → `index.html`; percent-decode (bad `%` → `.None`); reject NUL, backslash, any `..` segment and a leading `/`; normalize with `std.path.normalize`; join to `ui_root`; `.None` unless the result lies inside the normalized `ui_root` (prefix + separator). No directory listing. |
+| `ui_content_type` | Extension of `path` (lowercase) → `html` `text/html; charset=utf-8`, `css` `text/css; charset=utf-8`, `js`/`mjs` `text/javascript; charset=utf-8`, `json` `application/json`, `svg` `image/svg+xml`, `png` `image/png`, `ico` `image/x-icon`, `woff2` `font/woff2`; anything else `application/octet-stream`. Pure. |
 | `token_matches` | Both inputs must be exactly 64 lowercase hex characters (else `false`); compare with `diff \|= a[i] ^ b[i]` over all 64 positions (no early exit) and equal lengths; accept only when `diff == 0` (nmh-protocol.md §10.3). |
 | `job_view` | Maps §1.4 `Job` → §7 wire `Job`: `id = JobId.to_wire`, `state = JobState.wire`, `url = url.to_text(job.url)`, `filename`, `bytes_total = total_size`, `bytes_done = downloaded`, `speed_bps = job.speed_bps`, `error = job.fail.map(\|f\| ApiFailView { code: FailCode.wire(f.code), message: f.message })`. |
 | `job_details` | UI-only view: `dest_path = Job.dest_path`, category name, queue name from `job.queue_id`, `size_known = total_size.is_some()`, caps, attempts, timestamps, segments (`state` = `"pending" \| "active" \| "done"`). |
@@ -1934,6 +2075,10 @@ pub fn ApiError.data_json(e: ApiError) -> str
 
 `data.code` values are exactly those of nmh-protocol.md §9.1 that are emitted by the engine; `E_` codes
 outside that table are never produced. Messages never carry tokens, cookies or `Authorization` values.
+
+Rows with HTTP `200` and `413` carry this JSON-RPC body. Non-JSON responses exist only outside the JSON-RPC
+path: static `/ui/…` answers `200`/`404`/`405` (§6.1), and malformed HTTP framing answers `400` with an
+empty body.
 
 ### 6.5 Methods
 
@@ -2030,13 +2175,33 @@ with `data.field` naming the parameter. `jobId` that is not a valid wire id (§1
 7. Dispatch never holds the registry mutex across socket reads/writes, sleeps or channel receives; the
    only I/O under the lock is the `state.json` write after a mutation (§4.8 #11).
 8. Connection handlers are joined when `serve` returns; the descriptor file is deleted on clean shutdown.
+9. `GET /ui/…` requires no token, never serves anything outside `ui_root` (traversal → `404`), never
+   lists a directory, and is the only route without Bearer auth; every `.html` it serves carries the CSP
+   header of §6.1. `serve` binds and writes `api.json` only after `boot` succeeded (no binding on
+   `AlreadyRunning`).
+10. `/rpc` accepts the UI's own origin: with the page served from `http://127.0.0.1:<port>`, its
+    `Origin` header is `http://127.0.0.1:<port>` and passes the guard; `Origin: null` and non-loopback
+    origins are rejected with `403`.
 
 ### 6.8 Test seams
 
 Pure: `handle` (with a fixture `EngineHandle` or a hand-built `Registry`), `token_matches`,
-`ApiError.*`, `job_view`, `job_details`, request/response JSON encoding. Integration: `serve` on an
-ephemeral loopback port with a real HTTP client: 401 without token, 403 with a foreign `Host`, 404/405,
-`-32601`, every method's happy path and each error row, and the 30 s answer rule (nmh-protocol.md §10.4).
+`ApiError.*`, `job_view`, `job_details`, `ui_file_path`, `ui_content_type`, request/response JSON
+encoding. Integration: `serve` on an ephemeral loopback port with a real HTTP client: 401 without token,
+403 with a foreign `Host`, 404/405, `-32601`, every method's happy path and each error row, and the 30 s
+answer rule (nmh-protocol.md §10.4).
+
+- **Constant-time compare (FR-35 AC5):** `token_matches` unit tests cover equal → `true`; one byte
+  different, 63 chars, 65 chars, uppercase hex and non-hex → `false`; the implementation XORs all 64
+  positions with no early exit. Constant time is a property of that one function verified by these unit
+  tests (and review) — there is no black-box API observable and no timing test.
+- **UI route:** `ui_file_path` table (`/ui/`, `/ui/index.html`, `..`, backslash, `%2e%2e`, absolute path,
+  `/ui/../state.json` → `.None`), `ui_content_type` table, and HTTP tests: `GET /ui/index.html` → `200`
+  with the CSP header and no auth; `POST /ui/index.html` → `405`; `GET /rpc` → `405`; `GET /ui/../api.json`
+  → `404`.
+- **Progress freshness (FR-37 AC2):** `job.list` / `job.details` read the Registry that `apply_progress`
+  updates synchronously for every `Progress` item (§3.6); the ≤ 250 ms cadence is the
+  `PROGRESS_INTERVAL_NS` emission bound of `transfer.run`.
 
 ---
 
@@ -2107,6 +2272,14 @@ jobs stop with `Quota`, `pump` blocks starts; when the window rolls the pump res
 | `DownloadRequest` fields, duplicate rule, batch 1..200, media.found, settings get/set, error codes | nmh-protocol.md §6.1, §6.4-6.9, §9.1, §10.4 |
 | loopback + Bearer token, descriptor `api.json`, fresh token per start, constant-time compare, Host/Origin guard, 401 rule | ADR 0002:47-59; nmh-protocol.md §10.1-10.3 |
 | `.bloodpart` file layout, `state.json`, atomic writes, save ≤ 1/s | ADR 0002:22-45 |
+| UI static files on the loopback listener (`GET /ui/…`, no auth, GET only, CSP header, loopback origin) | FR-04 AC2, FR-35 AC2, FRD §5 #5 |
+| single instance: live descriptor + alive pid + `ping` → stderr `Blood IDM is already running (pid <pid>)`, exit 3 | FR-31 AC4, FRD §5 #7 |
+| boot orphan sweep log line `orphan <path>` + `engine.log` | FR-32 AC4, FRD §5 #17 |
+| id continuity after `state.json` quarantine (`nextJobId = highest known id + 1`) | FR-32 AC3, FRD §5 #18 |
+| `queue.start` resumes queue-paused jobs; a user-paused job stays paused; `pause_origin` | FR-26 AC3 |
+| quota stop inside the crossing progress fold → ≤ one 64 KiB chunk overshoot | FR-28 AC1 |
+| Progress stream seam (`Sink<Progress>` of `transfer.run`) and 250 ms cadence | FR-37 AC2 |
+| global cap is a per-job ceiling (no shared bucket) | FR-13 |
 | clean-room: no vendor format/string/field names | AGENT.md:22-30; ADR 0002:61-77 |
 
 ### 8.2 Open questions inherited from evidence (and what this spec decided)
@@ -2126,6 +2299,10 @@ jobs stop with `Quota`, `pump` blocks starts; when the window rolls the pump res
 | category precedence (queue-and-state.md:193-194) | first matching category in list order, extension ∧ site, else `Other` `[choice]` |
 | quota meter reset behaviour (queue-and-state.md:196-198) | rolling window persisted in `state.json`; reset only when `window_hours` changes `[choice]` |
 | delete cleanup of partial data (queue-and-state.md:197-198) | cancel/remove deletes the job dir; remove deletes the final file only when `deleteFile: true` |
+| single-instance detection (FRD §5 #7) | descriptor valid + pid alive + loopback `ping` (1 s) → `AlreadyRunning`; message fixed by FR-31 AC4, exit status 3 `[choice]` |
+| orphan reporting channel (FRD §5 #17) | `engine.log` line `orphan <path>` at boot; no API/UI removal in v1.0 (FR-32 AC4) |
+| id continuity after index loss (FRD §5 #18) | re-derive from `<temp_root>/<job-id>/`; `nextJobId = highest known id + 1` |
+| UI served from the loopback listener (FRD §5 #5) | `GET /ui/…` from `ui_root`, no auth, CSP header; prefix `/ui/` (`ui-spec §1`'s `/app/` aligned at PG) |
 
 ### 8.3 Risks and assumptions (for the PC/PD gates)
 
@@ -2152,9 +2329,12 @@ jobs stop with `Quota`, `pump` blocks starts; when the window rolls the pump res
    server-side proxy — it accepts only `http`/`https` URLs (`UrlError.UnsupportedScheme` otherwise) but
    deliberately does **not** block `localhost`/private/loopback addresses, because downloading from a LAN
    host or a local server is a legitimate user action (same as a browser). The API that receives URLs is
-   bound to loopback and token-authenticated; it never accepts remote connections. If a reviewer wants
-   address-class blocking for browser-handoff requests, that is a product decision for the FRD, not a
-   silent engine rule.
-8. **`engine/os`-free dev loop:** unit tests run with `std.sim`/`TempDir`/`Clock.Fixed`; only `serve` and
-   the preflight need the real OS seam, so PD modules can be built and tested before the FFI gate items
-   land.
+   bound to loopback and token-authenticated; it never accepts remote connections. The FRD decided the
+   browser hand-off guard lives in the extension (FR-45: loopback/private/link-local/reserved hosts are
+   not handed off from the browser; UI-added URLs remain unrestricted, FR-45 AC3).
+8. **`engine/os`-free dev loop:** unit tests run with `std.sim`/`TempDir`/`Clock.Fixed`; only `serve`,
+   `boot`'s single-instance ping and the preflight need the real OS seam, so PD modules can be built and
+   tested before the FFI gate items land.
+9. **`/ui/…` is unauthenticated by design (FR-04):** a local process can read the static UI assets (they
+   are not secrets); only `/rpc` carries the token, the `Host` guard blocks DNS rebinding and the CSP
+   header confines the page to the loopback origin.

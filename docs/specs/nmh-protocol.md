@@ -146,7 +146,7 @@ Shapes:
 
 | Type | Rule |
 |---|---|
-| `Url` | string 1–8192 chars; scheme `http`, `https` or `ftp` (case-insensitive); fragment (`#…`, RFC 3986 §3.5) removed before sending (extension MUST strip; engine strips defensively); no CR, LF, NUL |
+| `Url` | string 1–8192 chars; scheme `http`, `https` or `ftp` (case-insensitive) — engine v1 accepts http/https only and answers `E_INVALID_PARAM` (`data.field: "url"`, `data.scheme: "ftp"`) for ftp until FTP lands; fragment (`#…`, RFC 3986 §3.5) removed before sending (extension MUST strip; engine strips defensively); no CR, LF, NUL |
 | `PageUrl` | `Url` restricted to http/https, fragment removed |
 | `HeaderName` | 1–64 chars, HTTP field-name token (tchar, RFC 9110 §5.6.2) |
 | `HeaderValue` | 0–4096 chars, printable ASCII plus space and HTAB; no CR, LF, NUL |
@@ -160,7 +160,7 @@ Shapes:
 `Host`, `Content-Length`, `Range`, `If-Range`, `Connection`, `Keep-Alive`, `Proxy-Connection`, `TE`,
 `Trailer`, `Transfer-Encoding`, `Upgrade`, `Cookie`, `Referer`. `Cookie` and `Referer` are supplied by
 the dedicated fields; the rest are hop-by-hop or owned by the engine (RFC 9110 §7.6.1, §7.8, §10.1.4,
-§6.6.2; RFC 9112 §6.1).
+§6.6.2; RFC 9112 §6.1). The engine additionally drops `Accept-Encoding` (it owns that header).
 
 **Shared object — `DownloadRequest`** (params of `download.add`; items of `download.batch`):
 
@@ -207,8 +207,9 @@ Params: `DownloadRequest` (§6.1).
 
 Result: `{ "jobId": string (1–64 chars) }` — opaque, assigned by the engine.
 
-Errors: `E_INVALID_PARAM`, `E_DUPLICATE` (`data.jobId` of the active job with the same URL),
-`E_ENGINE_UNAVAILABLE`. A duplicate is an active (non-terminal) job with the same URL, regardless of
+Errors: `E_INVALID_PARAM`, `E_DUPLICATE` (`data.jobId` of the existing job with the same URL),
+`E_ENGINE_UNAVAILABLE`. Duplicate check: any existing job with the same canonical URL whose state is
+not `complete`, `error` or `cancelled` → `E_DUPLICATE` (`data.jobId` = that job's id), regardless of
 queue.
 
 ### 6.5 `download.batch`
@@ -251,12 +252,19 @@ Params: `{ "jobId": string (1–64 chars) }`. Result: `{ "job": Job }` (§7). Un
 
 | Method | Valid source states | Outcome |
 |---|---|---|
-| `job.pause` | `queued`, `connecting`, `downloading` | `paused`; already `paused` → ok, unchanged |
-| `job.resume` | `paused`, `error` | engine moves it to `queued` or `connecting`; already `queued`/`connecting`/`downloading` → ok, unchanged |
-| `job.cancel` | `queued`, `connecting`, `downloading`, `paused` | `cancelled`; already `cancelled` → ok, unchanged |
+| `job.pause` | `queued`, `connecting`, `downloading` | → `paused`; already `paused` → ok, unchanged |
+| `job.resume` | `paused`, `error` | → `queued` (the pump then starts it; resuming from `error` also clears the error and resets the attempt count); already `queued`/`connecting`/`downloading` → ok, unchanged |
+| `job.cancel` | `queued`, `connecting`, `downloading`, `paused` | → `cancelled`; already `cancelled` → ok, unchanged |
 
-Any other source state → `E_STATE` with `data.state`. Cancelling removes the job's partial data per
-engine rules.
+The "already … → ok, unchanged" rows are explicit no-ops: they answer `ok: true` with the current
+job, never `E_STATE`. Every other source state is `E_STATE` with `data.state` — e.g. `job.pause` on
+`assembling`, `complete`, `error` or `cancelled`; `job.cancel` on `assembling`, `complete` or
+`error`; `job.resume` on `assembling`, `complete` or `cancelled`. Cancelling removes the job's partial
+data (parts and `job.bloodpart`) and keeps its list record as `cancelled`.
+
+For a job in `connecting` or `downloading`, `job.pause` and `job.cancel` ask the runner to stop the
+connection: the returned `job` MAY still show the old state, and the transition to `paused` /
+`cancelled` arrives with the next `job.status` answer or `job.changed` event.
 
 ### 6.9 `settings.get` / `settings.set`
 
@@ -264,11 +272,14 @@ The catalogue of extension-visible settings keys is defined in `engine-spec.md`;
 keys as opaque strings of type `Key` and values as any JSON value whose serialised form is ≤ 8192 chars.
 
 - `settings.get` params: `{ "keys": Key[1..64] }` optional; absent = every key visible to the extension.
-  Result: `{ "settings": { "<key>": <value>, … } }`.
+  Result: `{ "settings": { "<key>": <value>, … } }`. An unknown key → `E_INVALID_PARAM` with
+  `data.field` = the unknown key; more than 64 keys → `E_TOO_LARGE` (`data.field: "keys"`,
+  `data.limit: 64`).
 - `settings.set` params: `{ "values": { "<key>": <value>, … } }`, 1–64 keys. Result:
-  `{ "settings": { "<key>": <applied value>, … } }` for the keys written.
-- Unknown key or invalid value → `E_INVALID_PARAM` with `data.field` = the key. `settings.set` is
-  atomic: if any entry is invalid, nothing is applied.
+  `{ "settings": { "<key>": <applied value>, … } }` for the keys written. An unknown key or invalid
+  value → `E_INVALID_PARAM` with `data.field` = `values.<key>`; more than 64 keys → `E_TOO_LARGE`
+  (`data.field: "values"`, `data.limit: 64`). `settings.set` is atomic: if any entry is invalid,
+  nothing is applied.
 
 ## 7. Shared object — `Job`
 
@@ -277,7 +288,7 @@ Returned by `job.status`, `job.pause`, `job.resume`, `job.cancel` and carried by
 | Field | Type | Rule |
 |---|---|---|
 | `id` | string 1–64 chars | same as `jobId` |
-| `state` | `"queued"` \| `"connecting"` \| `"downloading"` \| `"paused"` \| `"assembling"` \| `"complete"` \| `"error"` \| `"cancelled"` | terminal states: `complete`, `error`, `cancelled` |
+| `state` | `"queued"` \| `"connecting"` \| `"downloading"` \| `"paused"` \| `"assembling"` \| `"complete"` \| `"error"` \| `"cancelled"` | terminal states: `complete`, `cancelled`; `error` is not terminal — it can be resumed (`job.resume`) to `queued` |
 | `url` | `Url` | the job's URL |
 | `filename` | string \| null | resolved or suggested file name; `null` until known |
 | `bytesTotal` | integer ≥ 0 \| null | `null` when the server did not report a size |
@@ -313,10 +324,10 @@ New event names are additive within v1 (§12); receivers MUST ignore unknown eve
 | `E_VERSION` | `v` is not a supported integer / differs from the negotiated version | `supported: [int]` (on hello only) | host |
 | `E_HANDSHAKE` | request before a successful `hello`, or duplicate `hello` | — | host |
 | `E_UNKNOWN_METHOD` | `method` not in §6 | `method` | host |
-| `E_INVALID_PARAM` | missing / wrong-typed / out-of-range field, unknown enum, unknown category, queue or settings key, bad URL scheme, forbidden characters | `field` (e.g. `"url"`, `"items[3].url"`, `"values.foo"`) | engine (relayed) |
+| `E_INVALID_PARAM` | missing / wrong-typed / out-of-range field, unknown enum, unknown category, queue or settings key, bad URL scheme, forbidden characters | `field` (e.g. `"url"`, `"items[3].url"`, `"values.foo"`), optionally `scheme` (when the URL scheme was the problem) | engine (relayed) |
 | `E_TOO_LARGE` | a field, list or item count exceeds §3.2 | `field`, `limit` | engine (relayed) |
 | `E_NOT_FOUND` | unknown `jobId` or `mediaId` | `field` | engine (relayed) |
-| `E_DUPLICATE` | an active job with the same URL exists | `jobId` | engine (relayed) |
+| `E_DUPLICATE` | a job with the same URL exists in state `queued`, `connecting`, `downloading`, `paused` or `assembling` | `jobId` | engine (relayed) |
 | `E_STATE` | action not valid in the job's current state | `state` | engine (relayed) |
 | `E_BUSY` | more than 16 requests in flight on the port | — | host |
 | `E_ENGINE_UNAVAILABLE` | engine not running, descriptor missing/invalid, connect/auth failed, RPC timed out | — | host |
@@ -405,6 +416,9 @@ Engine requirements:
 
 Host behaviour:
 
+- The engine serves one request at a time per connection: the host MUST NOT pipeline — it waits for the
+  response (or the timeout) before sending the next request on that connection, and MAY open another
+  connection to the same port (same descriptor, same `Authorization` header) for a concurrent request.
 - On HTTP 401, connection loss or a timeout: re-read the descriptor, open one new connection and send
   the call again once. If that fails → `E_ENGINE_UNAVAILABLE` for the current request.
 

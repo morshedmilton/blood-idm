@@ -17,20 +17,29 @@ Internet Download Manager is reproduced (`AGENT.md:22-29`). Traceability citatio
 
 ## 1. Runtime and code shape
 
-1. **Shell.** A thin WebView2 host window loads `ui/index.html` with a strict CSP
-   (`default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:`; API origin allowed only in
-   `connect-src`). The shell injects the local API endpoint + session token as a config object; it does no
-   rendering. All window chrome, menus and dialogs are HTML.
+1. **Shell.** A thin WebView2 host window loads the frontend at `http://127.0.0.1:<api-port>/app/index.html`
+   with a strict CSP (`default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:`;
+   `connect-src 'self'`). **Document origin:** the shell serves `/app/*` from the local `ui/` folder inside
+   WebView2 (virtual-host / `WebResourceRequested` interception) and lets `/rpc` pass through to the engine on
+   the same loopback authority. The document origin is therefore exactly the loopback origin the API's
+   DNS-rebinding guard accepts (`FR-35`, `engine-spec §6.1`); the frontend must never run on a `file:`,
+   `data:` or custom-host origin, which would send `Origin: null` or a non-loopback origin and get HTTP 403.
+   The shell injects the API base URL + session token as a config object and exposes a tiny bridge
+   (`window.bloodShell`) for the actions the page cannot do itself: open a file, reveal in folder, Browse path
+   picker, and shell-preference get/set (§2.6). It does no rendering; all window chrome, menus and dialogs are
+   HTML. Every API call is a same-origin `POST /rpc` with `Content-Type: application/json` and
+   `Authorization: Bearer <token>`.
 2. **Frontend stack.** Vanilla HTML + CSS + ES modules. One vendored dependency: anime.js, pinned in
    `ui/vendor/anime.min.js` (no CDN — app is offline; no build step required). No framework, no bundler, no
    runtime package manager.
 3. **Assets.** Use `ui/assets/logo.svg`, `logo-wordmark.svg`, `favicon.svg` exactly as supplied (native aspect
    ratio, clear space 25% of height, `LOGO.md:118-133`). Below 280 px lockup width use the mark alone
    (`LOGO.md:130`); the 232 px sidebar therefore shows `logo.svg` at 32 px + an HTML text label.
-4. **Data ownership.** The engine is authoritative. The UI keeps a read model keyed by item id and sends
-   commands; it never computes progress, ETA or queue order locally except for display formatting. Transport
-   and message schemas are defined in `engine-spec.md` / `FRD.md`; the UI touches them only through
-   `js/api.js`.
+4. **Data and polling.** The engine is authoritative. There is no server-push channel in v1.0 (`FR-37`): the UI
+   polls `job.list` at up to 10 Hz, reads `job.details` for the selected item at 1 Hz while the inspector is
+   open, and interpolates progress between samples for display. It never computes authoritative progress,
+   queue order or state locally, and never shows a state the engine did not report. The UI touches the API
+   only through `js/api.js`; schemas and method names are those of `engine-spec §6.5` / `FRD.md`.
 5. **Suggested file map** (smallest that works):
 
 ```
@@ -66,13 +75,17 @@ badge of downloading + queued items. Each screen is a route hash (`#/dashboard`,
 ### 2.1 Dashboard
 
 - KPI cards: Active (count), Total speed now, Queued (count), Completed (count), and — only when a traffic
-  quota is enabled — Today's traffic against the quota as a progress bar
-  (`ui-behavior.md:67`; `queue-and-state.md:93-97`).
+  quota is enabled — quota usage as a progress bar from `quota.status` (`usedBytes` / `limitBytes`, rolling
+  window `limits.quota_window_hours`, `exceeded` state; `ui-behavior.md:67`; `queue-and-state.md:93-97`).
 - **Speed graph**: aggregate speed over the last 60 s, 1 Hz samples, adaptive units (B/s → MB/s → GB/s),
   drawn once on entry then updated in place (§6 M6).
 - **Active preview**: up to 5 downloading items, each with name, mini progress bar and pause/resume button;
   a "View all" link goes to Active.
-- Quick actions: **Add URL**, **Pause all**, **Resume all**, **Stop all** (`ui-behavior.md:45`).
+- Quick actions: **Add URL**, **Pause all**, **Resume all**, **Stop all** (`ui-behavior.md:45`). These map to
+  existing API calls only: Pause all = `job.pause` on every job in `queued`, `connecting` or `downloading`;
+  Resume all = `job.resume` on every job in `paused` or `error`; Stop all = `queue.stop` on every active queue
+  (its running jobs become `paused`, queues become inactive; an `assembling` job finishes,
+  `engine-spec §4.3`).
 - Empty state (no items ever): welcome card with Add URL and "drop links here" hint.
 
 ### 2.2 Active / Queue
@@ -83,94 +96,182 @@ badge of downloading + queued items. Each screen is a route hash (`#/dashboard`,
 - **Row**: current state (§3), progress bar, `downloaded of total · %`, formatted rate, ETA (`—` when
   unknown), queue name. Actions enabled/disabled follow the selection (`ui-behavior.md:27,113`).
 - **Inspector** (right pane, opens on row activate / double-click, `ui-behavior.md:39`): name, URL with copy
-  button, save path, description, category; per-item speed cap in KB/s with an "enabled" toggle and a "keep
-  after pause/resume" toggle (`ui-behavior.md:57`); per-segment list — colored start / downloaded / pending
-  ranges and a small per-segment bar (`ui-behavior.md:55`); if the server refused ranges, an inline notice that
-  the file will restart from the beginning (`ui-behavior.md:49`); actions per state (§3).
-- **Queues bar**: list of queues (built-in Download queue, Sync queue, plus user queues, `queue-and-state.md:40-43`),
-  each showing item count, concurrency 1–10 (`ui-behavior.md:66`, `queue-and-state.md:68-72`), Start / Stop,
-  and a reorderable list of its queued items (drag handle or Alt+↑/↓; `queue-and-state.md:54-56`). "Remove from
-  queue" keeps the item in the main list (`queue-and-state.md:57-60`).
-- **Add URL dialog** (also opened by Ctrl+N / drop): multiline URL box — one URL per line is a batch add;
-  optional username/password; category select with "New category…"; save folder + Browse; description; radio
-  Start now / Add to queue; Cancel / Add buttons (`ui-behavior.md:32-35`). While adding, the engine validates
-  and returns either the created items or a duplicate conflict. Duplicate dialog: **Save as numbered copy** /
-  **Overwrite existing file** / **Resume existing item**, plus a "Remember this choice" checkbox
-  (`ui-behavior.md:36`). Validation errors appear inline under the URL box.
+  button, destination path and category, and state details from `job.details` (`destPath`, `category`,
+  `queue`, `sizeKnown`, `maxConnections`, `speedCapBps`, `attempts`, timestamps, `segments`); error block when
+  state is `error`. Editable: per-item speed cap in KB/s (blank = no cap → `speedCapBps: null`;
+  1 KB/s = 1,000 B/s) and max connections (blank = default → `maxConnections: null`), both sent together via
+  `job.set_limits` (`engine-spec §6.5.3`); a shell-preference switch "Keep speed cap after pause/resume"
+  (default on — the engine keeps `speedCapBps` on the job; when off, the UI clears the cap with
+  `job.set_limits` when the user pauses that item, `FRD §5 #11`). No free-text editing: URL, folder and
+  category are read-only after add (no API exists for them, `FR-29`). Per-segment list — start / downloaded /
+  pending ranges and a small per-segment bar from `job.details.segments` (`ui-behavior.md:55`); when the job
+  is non-rangeable (single stream) the inspector shows an inline notice that the file will restart from the
+  beginning (`ui-behavior.md:49`) — the flag is not yet in `job.details` (`engine-spec §6.5.3`), so this is
+  listed in §10 open questions; actions per state (§3). There is no "description" field —
+  the `Job` / `DownloadRequest` model has none (`engine-spec §1.4`, `FRD §5 #8`).
+- **Queues bar**: list of queues in engine order (`queue.list`: built-in **Main** id 1, then user queues by id;
+  there is no sync queue in v1, `queue-and-state.md:40-43`, `engine-spec §0.5`), each showing item count,
+  concurrency 1–10 via `queue.set_concurrency`, Start (`queue.start`) / Stop (`queue.stop`), Delete for user
+  queues (confirm; non-terminal/error jobs move to Main, `queue.remove`), and its items in engine list order.
+  There is **no drag-reorder control** in v1.0 because the API has no reorder method (`engine-spec §6.5.3`);
+  the list shows engine order. "Move to queue…" (`queue.add_job`) moves a `queued` or `paused` item to the
+  end of another queue; "Remove from queue" (`queue.remove_job`) moves it back to Main and keeps the item in
+  the main list (`queue-and-state.md:57-60`).
+- **Add URL dialog** (also opened by Ctrl+N / drop): multiline URL box — one URL per line is a batch add of
+  1–200 items (`download.add` for one line, `download.batch` for several; more than 200 → `E_TOO_LARGE`
+  shown inline, `engine-spec §6.5.2`); Category select (default "Auto", or a named category, plus "New
+  category…" which opens the §2.4 form and selects the result); Queue select (Main + user queues, default
+  Main); radio **Start now** (`start: true`) / **Add to queue** (`start: false`); Cancel / Add buttons
+  (`ui-behavior.md:32-35`). Results are per line: invalid lines show `code` + `message` inline under the URL
+  box and the other lines are still created (`download.batch` per-item semantics, `FR-48`). There is no free
+  save-folder, description or username/password field: `DownloadRequest` carries only `url`, `filename`,
+  `headers`, `cookies`, `referer`, `category`, `queue`, `start` and URL userinfo is rejected (`FR-05`,
+  `engine-spec §6.5.1`); the folder comes from the chosen category and the destination path is shown read-only
+  after add. An active duplicate answers `E_DUPLICATE` with `jobId` (`engine-spec §4.3`); the duplicate
+  dialog offers **Save as numbered copy** / **Overwrite existing file** / **Resume existing item**, plus a
+  "Remember this choice" checkbox (`ui-behavior.md:36`). "Resume existing item" opens and selects the existing
+  job (calling `job.resume` if it is `paused` or `error`); the other two choices carry the pending note of
+  §2.6 until the engine conflict policy of `FR-30` lands (`FRD §5 #6`).
 
 ### 2.3 Completed
 
-- Sortable/searchable table: Name, Category, Size, Completed at, Folder (`ui-behavior.md:23`).
-- Per-row actions: **Open file**, **Open folder** (reveal), **Re-download**, **Properties** (same inspector
-  layout), **Remove from list**. Remove dialog has a checkbox "Also delete the file from disk" (unchecked by
-  default); incomplete-item removal is a plain confirmation (`ui-behavior.md:47`).
-- Bulk **Delete all completed** with a count confirmation (`ui-behavior.md:47`).
+- Sortable/searchable table of terminal jobs: `complete` jobs and `cancelled` jobs (a cancelled record stays
+  listed until removed, `FR-15`; badge "Cancelled"). Columns: Name, Category, Size, Completed at, Folder
+  (`ui-behavior.md:23`). The extra columns come from `job.details` for the visible rows (Category =
+  `details.category`, Folder = `details.destPath`, Completed at = `details.updatedAtS`); `cancelled` rows
+  show "—" for size/folder where unknown.
+- Per-row actions: **Open file** (`bloodShell.openPath`), **Open folder** (reveal with
+  `bloodShell.openPath(path, { reveal: true })`), **Re-download**, **Properties** (same inspector layout),
+  **Remove from list**. Re-download maps to a new `download.add` with the same URL (same category and queue,
+  `start: true`); it never mutates the completed record (`FRD §5 #9`; `engine-spec §1.5` has no transition
+  out of `complete`). If that URL is active, the duplicate dialog (§2.2) appears. Remove (`job.remove`) has
+  a checkbox "Also delete the file from disk" → `deleteFile` (unchecked by default, offered only for
+  `complete` rows; `ui-behavior.md:47`); for `cancelled` rows it is a plain confirmation (`deleteFile: false`).
+  Unfinished items are never removed here; they are cancelled from the Active list (§3).
+- Bulk **Delete all completed** (confirm with count; only `complete` rows; "Also delete files" checkbox
+  unchecked by default) (`ui-behavior.md:47`).
 - Completion feedback: a toast with Open / Open folder actions (behavioural equivalent of a completion
   summary, `ui-behavior.md:59`).
 - Empty state: "Nothing completed yet" + Add URL.
 
 ### 2.4 Categories
 
-- Table of categories: name, extension mask, save folder, "Remember last path" switch, optional site-only
-  allow list (wildcard tags), item count. Built-in defaults are seeded by the engine: Archives, Documents,
-  Audio, Programs, Video (`queue-and-state.md:20-25`).
-- Add / Edit opens an inline drawer or dialog with: Name (required), Extensions (comma-separated, e.g.
-  `.zip,.rar`, stored as the engine mask), Folder (required, absolute path + Browse), Remember last path
-  switch, Site-only switch + wildcard list (`queue-and-state.md:26-37`, `ui-behavior.md:24`).
-- Delete asks for confirmation and states that downloaded files are not deleted (`queue-and-state.md:30-33`).
+- Table of categories from `category.list`: name, extensions (lowercase, no leading dot, e.g. `zip, rar`),
+  folder, site allow list (optional; exact host or `*.suffix`), built-in marker. The engine seeds five
+  built-ins — Archives, Documents, Audio, Programs, Video — plus the catch-all **Other** (`queue-and-state.md:20-25`,
+  `engine-spec §4.4`). Built-in categories (including Other) have no Edit/Delete controls; only user
+  categories can be edited or removed (at most 64 categories total).
+- Add / Edit opens an inline drawer or dialog with: Name (1–64 chars, unique), Extensions (comma-separated,
+  `zip, rar` → `extensions` array; leading `.` stripped by the UI before sending), Folder (required, absolute
+  path; Browse uses the shell picker), Site-only switch + pattern list (`queue-and-state.md:26-37`,
+  `ui-behavior.md:24`).
+- Delete asks for confirmation and states that downloaded files are not deleted (`queue-and-state.md:30-33`,
+  `FR-29`). There is no "remember last path" switch and no item count: `CategoryView` has only `name`,
+  `folder`, `extensions`, `sites`, `builtin` (`engine-spec §6.5.1`), and the Add URL dialog has no folder
+  field because the category folder is the destination (`FR-29`).
 
 ### 2.5 Scheduler
 
-- Queue cards, one per queue: **Start now / Stop** buttons; **Concurrency** 1–10; **Leave queue when
-  complete** toggle (completed items leave a normal queue, `ui-behavior.md:64`); schedule section with:
-  enabled switch, Start at (HH:MM), Stop at (HH:MM — may be earlier than Start, meaning next day; the engine
-  defaults are 23:00/07:30, `queue-and-state.md:80-85`), weekday toggles Mon–Sun, optional one-time date,
-  repeat-every N minutes (blank = off), retry cap (blank/0 = unlimited), and a computed "Next start" line
-  (`ui-behavior.md:63`, `queue-and-state.md:86-92`).
-- **Traffic quota** card (global): enabled switch, "Stop after N MB per H hours", "Warn before stopping"
-  switch (`ui-behavior.md:67`, `queue-and-state.md:93-97`).
-- **Completion actions** per queue: open a file (path picker), exit app, shut down, hang up
-  (`queue-and-state.md:74-75`). Stop-queued actions are skipped for manual stops — stated in a footnote.
-- "New queue" / "Delete queue" (confirm; delete removes the queue, not its downloads —
-  `queue-and-state.md:57-60`).
-- Enforcement is engine-side; this screen only edits settings and issues Start/Stop.
+- Queue cards, one per queue (`queue.list`; Main cannot be deleted): **Start** (`queue.start`) / **Stop**
+  (`queue.stop`); **Concurrency** 1–10 (`queue.set_concurrency`); schedule section bound to the queue's
+  `Schedule` via one `queue.set_schedule` call: `enabledStart` switch, Start at (`startMinute`, HH:MM local),
+  Stop at (`stopMinute`, HH:MM — may be earlier than Start, meaning the window crosses midnight; engine
+  defaults 23:00 / 07:30, `queue-and-state.md:80-85`), weekday toggles Mon–Sun (`days` bits 0–6), optional
+  one-time date (`oneTime`, YYYY-MM-DD; makes the schedule non-periodic), repeat every N minutes
+  (`repeatMinutes`: blank/0 = off, else 5–1440), **retry cap** (`retryCap`: blank = `null` = unlimited;
+  `0` = no retries — a failing job stays `error` after its first failure; `1`–`1000` = at most N attempts,
+  engine retries a failed job only while `attempts < retryCap`, `FR-27`, `engine-spec §4.3.4`), and a
+  "Next start" line computed by the UI from the returned `Schedule` (`ui-behavior.md:63`,
+  `queue-and-state.md:86-92`). Invalid values are rejected by the engine with `data.field =
+  "schedule.<field>"` and shown inline next to that field.
+- No "Leave queue when complete" toggle: the engine always removes `complete` and `cancelled` jobs from a
+  queue's item list (`engine-spec §4.3.4`, `FRD §5 #3`); a static caption states this.
+- **Traffic quota** card (global; `settings.get`/`settings.set` keys `limits.quota_enabled`,
+  `limits.quota_megabytes` 0–10,000,000, `limits.quota_window_hours` 1–24): enabled switch, "Stop after N MB
+  per H hours" (1 MB = 1,000,000 bytes), and a UI-only "Warn when used reaches 90%" switch (shell preference;
+  shows a warning banner when `quota.status.usedBytes ≥ 90%` of `limitBytes`; the engine stops jobs at 100%,
+  `ui-behavior.md:67`, `queue-and-state.md:93-97`, `FR-28`).
+- **Completion actions** per queue (open a file, exit app, shut down, hang up): the controls are shown with
+  the pending note of §2.6 — engine support is deferred to v1.1 (`FRD §5 #4`, `engine-spec §0.6`).
+- "New queue" (`queue.create`) / "Delete queue" (confirm; `queue.remove`; non-terminal and error jobs move to
+  Main, never deletes jobs or files — `queue-and-state.md:57-60`, `FR-26`).
+- Enforcement is engine-side (`TICK_NS` 30 s; scheduled queues require the engine running, `FR-27`); this
+  screen only edits the queue/schedule and issues Start/Stop. Schedule previews use local civil time.
 
 ### 2.6 Settings
 
 Sectioned page (section nav on the left of the content). Each control saves immediately on change; a
-"Saved" inline tick confirms, and a failed save rolls the control back with an error toast.
+"Saved" inline tick confirms, and a failed save rolls the control back with an error toast carrying the
+engine message. Fields come in three kinds:
 
-| Section | Fields | Evidence |
+- **Engine settings** (table below, "engine key"): read with `settings.get {keys:[…]}` and saved with
+  `settings.set {values:{…}}` (atomic per call; `E_INVALID_PARAM` carries `data.field = "values.<key>"`,
+  `engine-spec §6.5.2`). The key catalogue is `engine-spec §4.5` (`FR-33`).
+- **Shell preferences** (no engine key): stored by the shell through `window.bloodShell.getPrefs()` /
+  `setPref(key, value)` in `%LOCALAPPDATA%\BloodIDM\ui-prefs.json` (shell-owned, version 1 JSON object,
+  atomic write, owner-only DACL; the engine never reads it and the frontend never touches the file). They
+  survive restarts and are loaded before first render.
+- **Pending (v1.1 / not enforced)** fields: shown disabled with the visible note
+  **"Not enforced yet (v1.1)"** beside the label; the control wrapper carries `data-enforcement="pending"`.
+
+| Section | Controls | Kind / key |
 |---|---|---|
-| Downloads | Default save folder, temp folder, default connections (1–32, default 8), default speed cap KB/s (0 = off), duplicate-address default (Ask / Copy / Overwrite / Resume), clipboard monitoring switch, "Start downloads automatically after Add" switch | `ui-behavior.md:71-78`; `queue-and-state.md:76-79`, `133-137`; `ui-behavior.md:57` |
-| Network | Proxy mode (Direct / System / PAC URL / Manual), address + port + credentials (shown for Manual/PAC), bypass list, per-server connection overrides (wildcard host + max connections) | `ui-behavior.md:73-74`; `queue-and-state.md:76-79` |
-| Browser capture | Capture enabled toggle, auto-capture file-type list, site exclusion wildcard list, integration status indicator | `ui-behavior.md:72,78` |
-| Appearance | Reduce motion (Follow Windows / Always on), glass intensity (Normal / Solid) | §6, §8 |
-| About | Version, license (Apache-2.0, `AGENT.md:126`), logo wordmark on a dark glass surface (`LOGO.md:138-152`) | — |
+| Downloads | Temp folder (absolute path; Browse via shell) | engine `general.temp_dir` |
+| Downloads | Default connections (1–16, default 8) | engine `general.max_connections` (`FR-06`; `engine-spec §0.5` `MIN/MAX_CONNECTIONS`) |
+| Downloads | Default speed cap KB/s — blank = off; 1 KB/s = 1,000 B/s, range 1 KB/s–10⁹ KB/s; sent as `speed_cap_bps` = KB/s × 1,000 or `null` | engine `general.speed_cap_bps` (1–10¹² B/s or null; 0 is not a valid value) |
+| Downloads | Duplicate-address default: Ask / Numbered copy / Overwrite / Resume | shell preference `duplicateDefault`; used by the UI duplicate dialog; the two non-resume choices carry the pending note "Not enforced yet (engine conflict policy pending)" until `FR-30`'s engine policy lands (`FRD §5 #6`) |
+| Downloads | "Start downloads automatically after Add" (default radio in the Add URL dialog) | shell preference `startAfterAdd` |
+| Downloads | "Keep speed cap after pause/resume" (default on; when off the UI clears the cap on pause) | shell preference `keepSpeedCap` (`FRD §5 #11`) |
+| Downloads | Default save folder | pending note "Not enforced yet (v1.1)" — no engine key; category folders own destinations (`FRD §5 #4`) |
+| Downloads | Clipboard monitoring switch | pending note "Not enforced yet (v1.1)" (shell preference `clipboardMonitor`, persisted; `FR-49` AC5) |
+| Network | Per-server connection overrides: host (exact, case-insensitive) + max connections 1–16, add/remove rows (≤ 256) | engine `network.per_site_caps` (`engine-spec §4.3.6`, `§4.5`) |
+| Network | Proxy mode (Direct / System / PAC URL / Manual), address, port, bypass list (shown for Manual/PAC); proxy password is never persisted | pending note "Not enforced yet (v1.1)" (shell preferences `proxy.*`; `FR-21`, `FRD §5 #4`) |
+| Browser capture | Auto-capture file types (lowercase extensions without dot, comma-separated, ≤ 256) | engine `capture.file_types` (extension-visible; consumed by the extension, `engine-spec §4.5`) |
+| Browser capture | Site exclusion patterns (`host` or `*.host`, ≤ 256) | engine `capture.excluded_sites` |
+| Browser capture | Capture enabled toggle; integration status indicator (Connected / Not connected, from the shell) | toggle: pending note "Not enforced yet (v1.1)" (shell preference `captureEnabled`); status is display-only |
+| Appearance | Reduce motion (Follow Windows / Always on); glass intensity (Normal / Solid) | shell preferences `reduceMotion`, `glassIntensity` (enforced by the UI, §6.3, §5.1) |
+| About | Version (engine `ping`), license (Apache-2.0, `AGENT.md:126`), logo wordmark on a dark glass surface (`LOGO.md:138-152`) | display-only |
+
+No credentials list exists in v1.0: the credential API is deferred and `download.add` is the only secret
+header writer (`FR-55`, `FR-17`). Settings never display or log the API token. Every engine-key range above
+is the `engine-spec §4.5` domain; out-of-range input is rejected by the engine and rolled back with its error
+message (`FR-49` AC2).
 
 ---
 
 ## 3. Download item states
 
-Canonical UI states (the five required by the FRD) mapped to the engine vocabulary observed as
-stopped, downloading, complete, error, connecting/waiting, rebuilding (`ui-behavior.md:43-44`,
-`queue-and-state.md:150-152`).
+The five canonical UI states (the FRD states) map the engine wire states of `FR-15` / `nmh-protocol §7`:
+`queued`, `connecting`, `downloading`, `paused`, `assembling`, `complete`, `error`, `cancelled`
+(`engine-spec §1.4-1.5`; evidence vocabulary stopped / downloading / complete / error / connecting / rebuilding
+at `ui-behavior.md:43-44`).
 
-| UI state | Engine detail shown as sub-label | Badge glyph + text | Progress bar | Row actions | Notes |
+| UI state | Engine wire state → sub-label | Badge glyph + text | Progress bar | Row actions (API call) | Notes |
 |---|---|---|---|---|---|
-| **queued** | "Waiting for queue slot" / "Stopped" | clock + "Queued" | static: retained bytes or 0 | Start, Remove, Move to queue, Properties | also covers stopped/queued after pause-all or stop (`ui-behavior.md:45`) |
-| **downloading** | "Connecting", "Receiving", "Rebuilding parts" | arrow + "Downloading" | animated fill + shimmer; `aria-valuetext` updated 1 Hz | Pause, Stop, Properties | connecting/waiting/rebuilding are sub-labels, not separate outcomes (`ui-behavior.md:43`) |
-| **paused** | "Paused" | pause bars + "Paused" | static: retained bytes | Resume, Stop, Properties | partial data kept; pause ≠ stop (`ui-behavior.md:109-110`) |
-| **complete** | "Complete" | check + "Complete" | 100%, no shimmer | Open file, Open folder, Re-download, Properties, Remove | leaves a download queue (`ui-behavior.md:64`) |
-| **error** | engine error message (truncated, full in inspector) | warning + "Error" | static: retained bytes | Retry, Properties, Remove | retry re-enters downloading (`ui-behavior.md:43`, `queue-and-state.md:120-127`) |
+| **queued** | `queued` → "Waiting for queue slot" (queue active) / "Stopped" (queue inactive) | clock + "Queued" | static: retained bytes or 0 | Start (`queue.start` on the item's queue), Pause (`job.pause`), Cancel (`job.cancel`, confirm), Move to queue… (`queue.add_job`), Properties | Start is a queue action: a job starts on the pump once its queue is active (`FR-26`); there is no per-job start call |
+| **downloading** | `connecting` → "Connecting"; `downloading` → "Downloading"; `assembling` → "Finishing parts" | arrow + "Downloading" | animated fill + shimmer; `aria-valuetext` updated 1 Hz | Pause (`job.pause`), Cancel (`job.cancel`, confirm), Properties | Pause and Cancel are disabled and `aria-disabled` while the wire state is `assembling` (`E_STATE`, `engine-spec §1.5`); `assembling` finishes on its own |
+| **paused** | `paused` → "Paused" | pause bars + "Paused" | static: retained bytes | Resume (`job.resume`), Cancel (`job.cancel`, confirm), Move to queue… (`queue.add_job`), Properties | partial data kept; Resume puts the job in `queued` (it waits if its queue is inactive, `engine-spec §4.3`) |
+| **complete** | `complete` → "Complete" | check + "Complete" | 100%, no shimmer | Open file, Open folder, Re-download, Properties, Remove (`job.remove`) | listed on Completed; Re-download = new `download.add` with the same URL (§2.3) |
+| **error** | `error` → the engine `error.message` | warning + "Error" | static: retained bytes | Retry (`job.resume`), Remove (`job.remove`), Properties | Retry resets `attempts` and moves the job to `queued` (`FR-15`); auto-retry stays inside `error` until the 30 s retry time or cap (`FR-26`). Row text shows the first 80 characters of `error.message` + "…" when longer; the inspector and `title` show the full message verbatim |
+| **cancelled** (`Complete` only) | `cancelled` → "Cancelled" | cross + "Cancelled" | static: 0 | Remove (`job.remove`) | terminal record stays listed until removed (`FR-15`); shown on the Completed screen with badge "Cancelled" |
+
+**"Stop" and "Cancel" wording.** There is no separate item "Stop" action: item-level stop is **Pause**
+(`job.pause`, state `paused`, partial data kept) or **Cancel** (`job.cancel`, state `cancelled`, partial data
+and `job.bloodpart` deleted, confirmed by a dialog); queue-level stop is `queue.stop` and dashboard "Stop all"
+calls `queue.stop` on every active queue (`FRD §5 #10`, §2.1). No action deletes a file except a confirmed
+`job.remove` with `deleteFile: true` on a `complete` job.
 
 **Rules.** State is always shown with glyph + text, never color alone. Progress track is fixed-width and the
 fill uses `transform: scaleX(var(--p))` with `transform-origin: left center`. `aria-valuenow` is an integer
-0–100; unknown total shows an indeterminate bar with `aria-valuetext="size unknown"`.
+0–100; unknown total (`bytesTotal: null`) shows an indeterminate bar with `aria-valuetext="size unknown"`.
+ETA is computed by the UI only for display when `bytesTotal` is known and `speedBps > 0` (`remaining /
+speedBps`), else "—". Actions are enabled only when the engine's source-state rules allow the call
+(`nmh-protocol §6.8`, `engine-spec §4.3`); an `E_STATE` answer triggers a refetch and an error toast.
 
-Valid UI transitions (engine-driven; UI only renders): queued→downloading, downloading→paused,
-paused→downloading, downloading→complete, downloading→error, error→downloading, downloading/paused/error→queued,
-complete→downloading (re-download). Any state→removed (after confirm).
+Valid transitions rendered by the UI (engine-driven; UI only displays): `queued`→`connecting`→`downloading`
+↔ `assembling`→`complete`; `connecting`/`downloading`→`paused`; `paused`→`queued`; `error`→`queued` (Retry);
+any running state→`cancelled` (Cancel); any state→removed (after confirm, terminal or cancelled records only).
+Re-download is a new job, not a transition (`FRD §5 #9`).
 
 ---
 
@@ -179,20 +280,23 @@ complete→downloading (re-download). Any state→removed (after confirm).
 Every screen implements all four. Skeletons appear only if the first response takes > 150 ms, and the
 container carries `aria-busy="true"`. Skeletons are static blocks (no shimmer when reduced motion).
 
-| Screen | Loading | Empty | Error (API call failed) | Offline (stream lost) |
+| Screen | Loading | Empty | Error (API call failed) | Offline (polling fails) |
 |---|---|---|---|---|
 | Dashboard | 5 skeleton cards + skeleton graph | welcome card, Add URL | inline panel + Retry | banner, KPI values dimmed with "last updated hh:mm:ss" |
 | Active | 6 skeleton rows | "No active downloads" + Add URL | inline panel + Retry | banner; controls disabled until reconnect |
 | Completed | 5 skeleton rows | "Nothing completed yet" + Add URL | inline panel + Retry | banner, cached rows marked stale |
-| Categories | 4 skeleton rows | "No categories" + Restore defaults | inline panel + Retry | banner, editing disabled |
-| Scheduler | 2 skeleton queue cards | "No queues" + New queue | inline panel + Retry | banner, Start/Stop disabled |
+| Categories | 4 skeleton rows | not reachable — the built-in categories always exist | inline panel + Retry | banner, editing disabled |
+| Scheduler | 2 skeleton queue cards | "No queues" (Main is always present, so effectively never) | inline panel + Retry | banner, Start/Stop disabled |
 | Settings | skeleton fields | n/a | inline panel + Retry | banner, fields read-only |
 
-**Offline banner** (all screens, sticky under top bar): "Engine disconnected — retrying in N s", with a
-manual Retry button; reconnect attempts back off 1→10 s. The banner is `role="status"`; it disappears on
-reconnect and a toast confirms "Reconnected". Action failures (e.g. pause rejected) show an error toast with
-the engine message and keep the previous row state. Destructive actions show a busy state on the confirming
-button but never block the UI.
+**Offline banner** (all screens, sticky under top bar): a poll fails when the request errors, returns HTTP
+401/403, or gets no response within 1 s. After **3 consecutive failed polls** (≈ 300 ms–1 s) the banner
+appears: "Engine disconnected — retrying in N s", with a manual Retry button; retries back off 1→10 s. The
+banner is `role="status"`; it disappears on reconnect and a toast confirms "Reconnected". Action failures
+(e.g. pause rejected with `E_STATE`) show an error toast with the engine message — full text up to 300
+characters, then "…" — and keep the previous row state. Inline error text in a row or field is truncated to
+80 characters + "…" with the full message in the inspector and `title` (§3). Destructive actions show a busy
+state on the confirming button but never block the UI.
 
 ---
 
@@ -369,7 +473,7 @@ use CSS animations. All anime.js calls go through `js/motion.js` (`motion.run(el
 | M2 | Panel / drawer / dialog | open / close | `opacity 0→1`, `scale 0.98→1` (dialog) or `translateX 12px→0` (drawer); exit reverse | anime.js | enter 240 ms `--ease-out`; exit 160 ms `--ease-in` |
 | M3 | Row enter / remove | item added / removed | `opacity`, `translateY 4px→0`; list update is in place (no height animation) | anime.js | 160 ms `--ease-out` |
 | M4 | Progress shimmer | state = downloading | bar `::after` gradient sweep `translateX(-100%→200%)`, linear infinite | CSS animation | 1400 ms linear |
-| M5 | Progress fill | progress event | `--p` on fill → `transform: scaleX(var(--p))`; CSS `transition: transform 240ms linear` | CSS | 240 ms linear |
+| M5 | Progress fill | progress sample (each `job.list` poll) | `--p` on fill → `transform: scaleX(var(--p))`; CSS `transition: transform 240ms linear` | CSS | 240 ms linear |
 | M6 | Speed graph draw | Dashboard enter / graph first shows | SVG line `stroke-dashoffset: len→0` (400 ms `--ease-out`); area fill `opacity 0→1` (300 ms); later updates paint points only | anime.js once, then plain SVG updates | 400 ms |
 | M7 | Button press / hover | pointer | press `scale 0.97`; hover border + `--shadow-glow` fade | anime.js (press) / CSS (hover) | 90 ms `--ease-out` / 120 ms |
 | M8 | State badge change | item state changes | `scale 1.12→1` + `opacity` | anime.js | 180 ms `--ease-spring` |
@@ -416,13 +520,14 @@ forbidden.
 - Single click selects a row; Ctrl+click toggles selection; Shift+click selects a range.
 - Double-click or Enter opens the inspector (properties, `ui-behavior.md:39`).
 - Right-click on a selected row (Windows) or **Shift+F10 / Menu key** opens the context menu, built from the
-  selection: single item → actions of its state (§3) plus "Move to queue…", "Copy URL", "Properties"; multiple
-  → Pause, Resume, Stop, Remove, Move to queue (`ui-behavior.md:113`). The menu is `role="menu"`; arrow keys
+  selection: single item → the actions of its state (§3) plus "Copy URL" and "Properties"; multiple →
+  Pause, Resume, Cancel, Move to queue…, Remove — only the commands whose API call is legal for every
+  selected item (`ui-behavior.md:113`; legality per state in §3). The menu is `role="menu"`; arrow keys
   move, Enter activates, Esc closes and returns focus to the row. Disabled commands have `aria-disabled="true"`
   with a reason in `title`.
 - Sortable column headers are `<button>` inside `<th>`; activating toggles asc/desc and sets `aria-sort`.
-- Drag-and-drop: URLs dropped anywhere on the window open Add URL prefilled (`ui-behavior.md:38`); queue
-  handles reorder queued items.
+- Drag-and-drop: URLs dropped anywhere on the window open Add URL prefilled (`ui-behavior.md:38`). There is
+  no drag-reorder of queue items in v1.0 (no API method, §2.2).
 
 ### 7.2 Keyboard map
 
@@ -437,10 +542,9 @@ forbidden.
 | Table | Space | toggle row selection |
 | Table | Ctrl+A | select all rows in the current view |
 | Table | Enter | open inspector for focused row |
-| Table | P | pause / resume focused (or selected) items |
-| Table | Delete | remove focused (or selected) items, with confirmation |
+| Table | P | pause / resume focused (or selected) items where legal (`job.pause` / `job.resume`) |
+| Table | Delete | remove focused (or selected) terminal items (`job.remove`, confirm), or cancel unfinished ones (`job.cancel`, confirm) |
 | Table | Shift+F10 / Menu | open context menu |
-| Queue bar | Alt+↑ / Alt+↓ | move focused queued item up / down |
 | Dialog | Enter / Esc | submit primary action / cancel |
 | Menu | ↑ ↓ Home End, Enter, Esc | navigate, activate, close |
 
@@ -452,8 +556,8 @@ Shortcuts do not fire while focus is in a text input or while a modal is open.
   dark controls if needed). Focus outline is never removed. Contrast ≥3:1 (§5.3).
 - Roving `tabindex` in tables and menus; exactly one tab stop per widget. After closing a dialog/menu, focus
   returns to the invoking element. When a row is removed, focus moves to the next row or the table container.
-- Focused rows that update in place keep DOM identity (keyed by id), so focus is never lost during 4 Hz
-  progress updates.
+- Focused rows that update in place keep DOM identity (keyed by id), so focus is never lost during 10 Hz
+  poll updates.
 - Icon buttons are 32×32 (`--icon-btn`); inline row action buttons are at least 24×24, meeting WCAG 2.2
   target size.
 
@@ -487,14 +591,18 @@ allowed), 960×600 minimum layout usable, `forced-colors: active` uses system co
 **Target (Gate PG):** 60 fps while **100 concurrent downloading items** each update at 10 Hz
 (`AGENT.md:117-120`).
 
-1. **Ingest + batching.** API progress events update a `Map` in `js/store.js` and mark item ids dirty; one
-   `requestAnimationFrame` callback per frame writes the DOM for dirty rows. No DOM writes outside rAF.
+1. **Ingest + batching.** The poll loop (`FR-37`) calls `job.list` at up to 10 Hz (one request per tick,
+   never overlapping). The response updates the `Map` in `js/store.js`; changed ids are marked dirty and one
+   `requestAnimationFrame` callback per frame writes the DOM for dirty rows (progress interpolated from the
+   sample, clamped to `bytesTotal`). No DOM writes outside rAF; no second poll while one is in flight; while
+   the document is hidden polling drops to 1 Hz.
 2. **Compositor-only progress.** Each row has a fixed-width track (`height: 6px`) and a fill using
    `transform: scaleX(var(--p)); transform-origin: left center;`. JS writes `--p` (0–1) with
    `el.style.setProperty`. No `width`, `height`, `left`, `top`, `margin` or text-size changes per tick.
    No layout reads (`offsetWidth`, `getBoundingClientRect`) in the update path.
 3. **Text throttling.** Rate, ETA, downloaded bytes and percentages are re-rendered at most 1 Hz per row (and
    `aria-valuenow` at 1 Hz). Numbers use tabular numerals and fixed/min widths so values do not shift columns.
+   State changes are applied on the poll that reports them (≤ 1 s after the engine change, `FR-37` AC3).
 4. **Offscreen work.** Rows use `content-visibility: auto; contain-intrinsic-size: auto 56px;` and
    `contain: layout paint style`. Updates for rows outside the viewport only write to the store and mark the
    row dirty; the DOM is synced when the row scrolls in (IntersectionObserver or `contentvisibilityautostatechange`).
@@ -512,11 +620,26 @@ allowed), 960×600 minimum layout usable, `forced-colors: active` uses system co
    instances.
 8. **Shell cost.** Static assets total ≤ 120 KB excluding `anime.min.js`; no web fonts; no images beyond the
    three SVGs; startup renders the shell and the active screen from cached-state request in one round trip.
-9. **Verification (Gate PG).** `playwright test tests/ui` covers the flows and accessibility checks; the
-   performance test `tests/ui/perf-100-items.spec.ts` seeds 100 downloading items updated at 10 Hz for 10 s in
-   WebView2/Chromium and asserts: ≥95% frames ≤ 16.7 ms over the run, no long task > 50 ms, dropped-frame ratio
-   < 5%, DOM node count < 4 000, and no more than 3 elements with a non-none `backdrop-filter` in any viewed
-   screen. Axe-core scan in the same run asserts zero serious/critical violations.
+9. **Verification (Gate PG).** `playwright test tests/ui` covers the flows and accessibility checks. The
+   performance test `tests/ui/perf-100-items.spec.ts` runs in the WebView2 Chromium runtime (or the same
+   Chromium build via Playwright) with the fixture API (`tests/ui/fixtures/` serves 100 `downloading` jobs
+   whose `bytesDone` advances by 1/10 of their remaining bytes every 100 ms → 10 Hz; the page uses the real
+   `js/api.js` poll loop, no test-only code path) and measures for a 10 s window after a 2 s warm-up:
+   - **Frame timing:** an in-page probe installed before warm-up records `performance.now()` on every
+     `requestAnimationFrame` callback; frame = delta between consecutive callbacks. Assert ≥ 95 % of frame
+     deltas ≤ 16.7 ms.
+   - **Long tasks:** `PerformanceObserver` for `longtask` entries (buffered); assert none with duration
+     > 50 ms during the window.
+   - **Dropped frames:** frames with delta > 25 ms (1.5 × 16.7 ms); assert dropped / total < 5 %.
+   - **DOM size:** `document.getElementsByTagName('*').length` at the end of the window; assert < 4 000.
+   - **Blur budget:** for each viewed screen count elements whose computed `backdrop-filter` is not `none`;
+     assert ≤ 3.
+   - **Trace:** a Chromium trace (`Tracing.start`, categories `devtools.timeline`, `disabled-by-default-devtools.timeline.frame`)
+     is recorded for the same window and attached to the UI test report (`FR-52` AC2).
+   - **Real polling:** the same test runs once against a live engine fixture with 100 active fake-transfer
+     jobs polled at 10 Hz; assert `job.list` p95 ≤ 50 ms and the frame thresholds above (`FR-52` AC3,
+     `FR-37` AC1).
+   The same Playwright run executes axe-core on all six screens and asserts zero serious/critical violations.
 
 ---
 
@@ -524,10 +647,11 @@ allowed), 960×600 minimum layout usable, `forced-colors: active` uses system co
 
 - **AC-UI-1** All six screens exist with the content, fields and actions of §2; every action that the engine
   exposes is reachable by pointer and keyboard.
-- **AC-UI-2** All five item states (§3) render distinct glyph + text + progress behavior, and actions are
-  enabled per state.
+- **AC-UI-2** All five item states (§3) plus terminal `cancelled` render distinct glyph + text + progress
+  behavior; row actions match the legal API calls per state, and Pause/Cancel are disabled while the engine
+  state is `assembling`. No "Stop" item action; Re-download creates a new `download.add`.
 - **AC-UI-3** Every screen implements loading, empty, error and offline states (§4) and exposes them to
-  screen readers.
+  screen readers; offline appears after 3 consecutive failed polls.
 - **AC-UI-4** All colors, spacing, radius, blur, shadow, type and motion values come from §5–§6 CSS variables;
   no hard-coded hex in component CSS.
 - **AC-UI-5** Contrast pairs in §5.3 pass WCAG AA; automated axe scan reports zero serious/critical issues;
@@ -538,12 +662,21 @@ allowed), 960×600 minimum layout usable, `forced-colors: active` uses system co
   and returns focus on Esc.
 - **AC-UI-8** With `prefers-reduced-motion: reduce` (and with the Appearance setting), M4, M6 draw, M11,
   M12, M13 do not run and all transitions complete synchronously.
-- **AC-UI-9** Performance test (§8.9) passes: 100 items at 10 Hz, ≥95% frames ≤ 16.7 ms, no long task > 50 ms.
+- **AC-UI-9** Performance test (§8.9) passes with its stated measurement method: 100 items polled at 10 Hz,
+  ≥95% rAF deltas ≤ 16.7 ms, no `longtask` > 50 ms, dropped-frame ratio < 5%, DOM < 4 000 nodes, ≤ 3
+  `backdrop-filter` elements per screen, trace attached.
 - **AC-UI-10** No framework or runtime dependency beyond vendored anime.js; CSP has no `unsafe-inline` /
   `unsafe-eval`; assets are the three original SVGs.
 - **AC-UI-11** Logos follow `LOGO.md` clear-space and minimum-size rules; wordmark only on dark glass.
-- **AC-UI-12** The UI shows engine-supplied errors verbatim (truncated with full text in inspector/title) and
-  never invents success states.
+- **AC-UI-12** Engine error text is shown verbatim: inline row/field text is the first 80 characters + "…"
+  when longer, with the full `error.message` in the inspector and `title`; error toasts show up to 300
+  characters + "…" when longer. The UI never invents a state or success message.
+- **AC-UI-13** The page is loaded from a loopback origin (`http://127.0.0.1:<api-port>/app/index.html`) so
+  every `/rpc` request carries an accepted loopback `Origin` (no `Origin: null`, no 403); CSP `connect-src`
+  is `'self'` and a network trace shows calls only to the same loopback authority.
+- **AC-UI-14** Settings round-trip as mapped in §2.6: engine keys use `settings.get`/`settings.set`; shell
+  preferences persist across restarts in `ui-prefs.json` via `window.bloodShell`; every pending field shows
+  the text "Not enforced yet (v1.1)" and `data-enforcement="pending"`; no credential is persisted by the UI.
 
 **Check C1 (run before freeze):** a one-off script verifies every foreground/background pair in §5.3 with
 the WCAG relative-luminance formula (backgrounds #1C1E29, #101218, #07080C, #C1121F, #E5383B) and asserts
@@ -555,24 +688,39 @@ the stated thresholds (4.5:1 text, 3:1 focus/UI) and that #FFFFFF on #E5383B is 
 
 | UI area | Behaviour source |
 |---|---|
-| Item list, sorting, selection-dependent commands, search/filter | `ui-behavior.md:20-27,113` |
-| Add URL, batch, duplicate handling, drag-drop | `ui-behavior.md:31-40` |
-| Item states, status detail, actions, delete, properties, resume notice | `ui-behavior.md:43-49`, `queue-and-state.md:100-110` |
-| Per-segment progress, speed cap | `ui-behavior.md:53-57`, `engine-segmentation.md:16-111` (segment model, server range refusal) |
-| Completion feedback | `ui-behavior.md:59` |
-| Queues, ordering, concurrency, Start/Stop | `ui-behavior.md:62-66`, `queue-and-state.md:40-75` |
-| Scheduler fields, traffic quota | `ui-behavior.md:63,67`, `queue-and-state.md:80-97` |
-| Categories (defaults, mask, folder, site list, remember path) | `queue-and-state.md:20-37`, `ui-behavior.md:24` |
-| Settings areas (downloads, network/proxy, browser capture, clipboard) | `ui-behavior.md:71-81`, `queue-and-state.md:76-79,133-137` |
-| Visual tokens | `ui/assets/LOGO.md:40-60,118-172` |
-| Gate PG requirements | `AGENT.md:117-120` |
+| Document origin, same-origin `/rpc`, shell bridge | `FR-04`, `FR-35`, `engine-spec §6.1` |
+| Item list, sorting, selection-dependent commands, search/filter | `ui-behavior.md:20-27,113`, `FR-36` (`job.list`) |
+| Add URL, batch, duplicate handling, drag-drop | `ui-behavior.md:31-40`, `FR-48`, `engine-spec §6.5.1-6.5.2` |
+| Item states, status detail, actions, delete, resume notice | `ui-behavior.md:43-49`, `queue-and-state.md:100-110`, `FR-15`, `FR-47`, `engine-spec §1.5`, `§4.3` |
+| Per-segment progress, speed cap | `ui-behavior.md:53-57`, `engine-segmentation.md:16-111`, `FR-13`, `engine-spec §6.5.3` |
+| Completion feedback, re-download, cancelled records | `ui-behavior.md:59`, `FR-15`, `FRD §5 #9` |
+| Queues (Main + user queues, concurrency, Start/Stop, no reorder) | `ui-behavior.md:62-66`, `queue-and-state.md:40-75`, `FR-26`, `engine-spec §6.5.3` |
+| Scheduler fields, retry cap, traffic quota | `ui-behavior.md:63,67`, `queue-and-state.md:80-97`, `FR-27`, `FR-28` |
+| Categories (defaults incl. Other, extensions, folder, site list) | `queue-and-state.md:20-37`, `ui-behavior.md:24`, `FR-29`, `engine-spec §4.4` |
+| Settings (engine keys, shell preferences, pending notes) | `ui-behavior.md:71-81`, `queue-and-state.md:76-79,133-137`, `FR-33`, `FR-49`, `engine-spec §4.5` |
+| Polling and progress sampling | `FR-37`, `engine-spec §6.5.3` |
+| Visual tokens | `ui/assets/LOGO.md:40-60,118-172`, `FR-50` |
+| Accessibility | `FR-51` |
+| Performance and its measurement | `FR-52`, `AGENT.md:117-120` |
 
-**Non-goals for v1 UI:** column show/hide/reorder/width persistence (fixed six columns, sortable only);
-Site Grabber wizard; tip-of-the-day, update and registration dialogs; dial-up/VPN and sound settings;
-in-page video panel (extension surfaces — `browser-integration.md:89-95,138`); tray menu and
-minimised-progress window (shell, not HTML); light theme.
+**Non-goals for v1 UI:** queue item reorder (no API method, `engine-spec §6.5.3`); column show/hide/reorder/
+width persistence (fixed columns, sortable only); free save-folder, description and per-download credential
+inputs in Add URL (not in `DownloadRequest`); a saved credentials list (`FR-55`); Site Grabber wizard;
+tip-of-the-day, update and registration dialogs; dial-up/VPN and sound settings; completion actions and proxy
+enforcement (v1.1, shown with pending notes); in-page video panel (extension surfaces —
+`browser-integration.md:89-95,138`); tray menu and minimised-progress window (shell, not HTML); light theme.
 
-**Open questions for the engine/spec owners (resolved at PG kickoff):** exact local API transport and event
-envelope names (engine-spec/FRD); whether the engine returns duplicate-conflict codes or the UI must detect
-them; exact category mask syntax accepted by the engine; whether the engine or UI formats ETA/rate strings
-(spec assumes UI formats bytes/seconds provided as numbers).
+**Open questions for the engine/spec owners (resolved at PG kickoff):**
+
+1. `job.details` does not expose whether a job is rangeable (`rangesSupported`), and the UI must show the
+   restart notice for a range-refused job (`FR-47` AC3). Either add `rangesSupported: bool` to
+   `job.details` (`engine-spec §6.5.3`) or state how to derive it from `segments` / `sizeKnown`.
+2. The engine conflict policy for "Save as numbered copy" / "Overwrite existing file" is not yet defined
+   (`FRD §5 #6`, `FR-30`); those two duplicate-dialog choices are disabled with a pending note until it is.
+3. The numbered-copy name rule and whether the UI or engine picks the copy name must be fixed with item 2.
+4. `ui-prefs.json` is a new shell-owned file under `%LOCALAPPDATA%\BloodIDM\` (`FR-33` says the shell stores
+   shell-only preferences); the shell/spec owners must confirm the file name and DACL alongside
+   `api.json`/`state.json`/`credentials.json` (`engine-spec §5.1`).
+5. Document-origin scheme: the spec fixes "loopback origin accepted by the API" (`FR-35`); if the WebView2
+   `/app/*` interception is not adopted, the shell must still provide a loopback origin accepted by the API
+   or `engine-spec §6.1` must whitelist the app origin (`FRD §5 #5`).

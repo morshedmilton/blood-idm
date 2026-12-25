@@ -94,7 +94,8 @@ must take under 5 minutes with no developer tools present.
   UAC prompt and Blood IDM starts.
 - AC2: Uninstall removes program binaries, the NMH host manifests and the Chrome/Firefox registry keys
   (`nmh-protocol §13.4`) and leaves user data unless "remove user data" is checked.
-- AC3: On an unsupported platform the installer refuses with a clear message.
+- AC3: On an ARM64 machine the installer exits non-zero and prints `Blood IDM requires Windows 10/11 x64.`; no Linux or macOS package is built.
+- AC4: On a clean VM the time from starting the installer to the first window opening is < 5 minutes (recorded in the install log).
 
 **Source.** `AGENT.md:46-47`, `AGENT.md:125-128`; `ADR 0001:17-18`; `E:protocols-and-media.md:3-4`
 (reference binary is x86; our x64 scope is `[choice]`).
@@ -109,8 +110,7 @@ because the browser and WebView2 require them. If Blood cannot carry the core, t
 WAIT-mode ADR and a human decision (`AGENT.md:140-145`) — never a silent fallback language.
 
 **Acceptance criteria.**
-- AC1: `engine/` and `nmh/` contain only `.blood` sources (plus data fixtures); a repo scan finds no other
-  language there.
+- AC1: A repo scan of `engine/` and `nmh/` finds only `.blood` source files; test-only data under `tests/` is excluded from the scan.
 - AC2: A release artifact contains no C/Python/Node runtime for the core; foreign symbols appear only in
   `engine/os/`.
 - AC3: The PC spike (`AGENT.md:100-102`) passes on Windows with the recorded Blood compiler commit before
@@ -131,7 +131,7 @@ registered with a native messaging host.
   on the minimum supported version and on the current stable version of each browser.
 - AC2: `ext/` holds one shared source tree; per-browser differences are limited to manifest fields and one
   shim module.
-- AC3: Chrome Web Store and addons.mozilla.org lint pass with zero errors (gate PF).
+- AC3: Chrome Web Store and addons.mozilla.org lint pass with zero errors (gate PF; external — the store lint result is attached to the release checklist).
 - AC4: The installer writes native-messaging registry keys for Chrome and Firefox only
   (`nmh-protocol §13.4`).
 
@@ -142,16 +142,19 @@ registered with a native messaging host.
 
 **Description.** The desktop UI is a thin WebView2 host window (Blood) loading a static HTML/CSS/ES-module
 frontend. No SPA framework, no bundler, no CDN, no web fonts; the single vendored dependency is
-`anime.min.js`. The shell only injects the local API endpoint and session token; the frontend reads and
-changes all state exclusively through the local API (`FR-34` – `FR-37`), has a strict CSP
-(`default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:`; API origin only in
-`connect-src`), and never touches the file system or the network directly.
+`anime.min.js`. The frontend is served by the engine's loopback listener as static files (`GET /ui/…`,
+no auth, `GET` only — `engine-spec §6.1` addition) so that its origin is exactly `http://127.0.0.1:<port>`,
+the origin the API Origin guard accepts (`FR-35`); the shell injects the local API endpoint and session
+token at runtime. The frontend reads and changes all state exclusively through the local API
+(`FR-34` – `FR-37`), has a strict CSP (`default-src 'self'; script-src 'self'; style-src 'self';
+img-src 'self' data:`; `connect-src 'self'`), and never touches the file system or the network directly.
 
 **Acceptance criteria.**
 - AC1: `ui/` loads offline with the strict CSP (no `unsafe-inline`, no `unsafe-eval`); the only JS
   dependency is the vendored `anime.min.js`.
-- AC2: The frontend makes no request other than to the loopback API endpoint; no `fetch`/XHR to any other
-  host (checked in the CSP and by a network trace).
+- AC2: The UI document is loaded from `http://127.0.0.1:<port>/ui/` and every `fetch`/XHR goes to
+  `http://127.0.0.1:<port>/rpc`; a trace shows no request to any other origin; requests from any other
+  origin are rejected by the API guard (`FR-35`).
 - AC3: The token is injected at runtime by the shell; it appears in no HTML file, no committed source and
   no log.
 
@@ -247,8 +250,11 @@ never split when its remaining bytes are below 2 MiB, so every segment is at lea
   path at most one growth per ≥ 1 s interval; reaching 16 connections takes ≤ 16 s from the first growth.
 - AC2: Segments are non-empty, pairwise disjoint, at least 1 MiB, and tile `[0, total)` exactly at all
   times; the union of all requested ranges never overlaps (`engine-spec §3.5` invariant 1).
-- AC3: Small files: 4 MiB → 4 segments of 1 MiB; 5 MiB → 4 segments of 1.25 MiB; no segment < 1 MiB and no
-  more connections than `floor(size / 1 MiB)`.
+- AC3 (pure planning-rule unit test, independent of network timing): starting from a 4 MiB plan, repeated
+  `grow` calls yield 4 segments of 1 MiB; from a 5 MiB plan, 4 segments of 1.25 MiB; `split_candidate`
+  returns none when no segment has ≥ 2 MiB remaining. Consequently no segment is ever < 1 MiB, and an
+  end-to-end run opens at most `floor(size / 1 MiB)` connections (the exact count reached depends on timing
+  and speed).
 - AC4: A non-rangeable or unknown-size job never grows (active stays 1).
 - AC5: A growing job's new segment's first request is `Range: bytes=split-end` (start equals the split
   point, not 0).
@@ -356,6 +362,9 @@ storage errors (`Storage`). An `error` job keeps its parts and can be resumed (`
   committed offset.
 - AC5: The job-level retry volume is bounded only by pause/cancel/queue-stop (evidence shows indefinite
   retry); the queue-level retry cap (`FR-26`) bounds automatic re-runs.
+- AC6: Timeout fixtures: a server that accepts the connection and never sends a response head → the
+  attempt is aborted at 30 s (±0.5 s) and retried; a body that stalls for 30 s → the attempt is aborted
+  and retried; after a third consecutive failure the idle limit becomes 90 s (±0.5 s).
 
 **Source.** `E:engine-segmentation.md:74-90`, `:157-159`, `:190-191`; `E:protocols-and-media.md:34`;
 `E:ui-behavior.md:65`; `engine-spec §0.5`, `engine-spec §2.3`, `engine-spec §3.3.4`, `engine-spec §3.3.5`,
@@ -364,21 +373,26 @@ storage errors (`Storage`). An `error` job keeps its parts and can be resumed (`
 #### FR-13 — Speed limit · v1.0
 
 **Description.** There is a global speed cap (`general.speed_cap_bps`, `null` = off) and an optional
-per-job cap (`speedCapBps` on the job; UI shows it in KB/s where 1 KB/s = 1000 B/s). A job's effective cap
-is the smaller of its own and the global cap (either alone if only one is set; none = uncapped). Pacing is
-done per job across all its connections with a leaky-bucket limiter: after any 1 s interval a job has
-committed at most `cap × 1 s + 64 KiB`; with no cap there is no wait. A changed cap takes effect within
-1 s (on the next read). Per-job caps survive pause/resume (`speedCapBps` is job state); the UI's "keep
-cap after pause/resume" toggle only decides whether the UI clears the cap on pause.
+per-job cap (`speedCapBps` on the job; UI shows it in KB/s where 1 KB/s = 1000 B/s). Each job is paced on
+its own: a job's effective cap is the smaller of its own cap and the global cap (the one that is set, if
+only one is; none = uncapped). The global cap is therefore a per-job ceiling, not a shared bucket:
+N jobs under a global cap C can together use up to N × C. Pacing uses one leaky-bucket limiter entry per
+job over all of that job's connections: after any 1 s interval a job has committed at most
+`cap × 1 s + 64 KiB`; with no cap there is no wait. A changed cap takes effect within 1 s (on the next
+read). Per-job caps survive pause/resume (`speedCapBps` is job state); the UI's "keep cap after
+pause/resume" toggle only decides whether the UI clears the cap on pause.
 
 **Acceptance criteria.**
-- AC1: Uncapped 1 Gbps loopback server, global cap 512 KB/s, three active jobs: aggregate average over
-  30 s after a 5 s warm-up is 512 KB/s ±10 %; no 1 s window exceeds 512 KB/s + 64 KiB.
-- AC2: Per-job cap 100 KB/s under a 1 MB/s global cap: that job averages 100 KB/s ±10 % while the others
-  share the remaining budget up to the global cap.
+- AC1: Uncapped 1 Gbps loopback server, global cap 512 KB/s, three active jobs: EACH job averages
+  512 KB/s ±10 % over 30 s after a 5 s warm-up, and no job has a 1 s window above 512 KB/s + 64 KiB (the
+  aggregate may be up to 3 × 512 KB/s — there is no shared bucket).
+- AC2: Per-job cap 100 KB/s under a global cap of 1 MB/s: that job averages 100 KB/s ±10 %; each other
+  job averages ≤ 1 MB/s ±10 % and > 100 KB/s (the global cap raises its limit; it is not shared with the
+  first job).
 - AC3: Cap `null` = unlimited; setting a cap on a running job via `job.set_limits` takes effect within 1 s;
   clearing it restores full speed within 1 s.
-- AC4: Pausing one of several capped jobs returns its share to the others within 1 s.
+- AC4: Removing or pausing one capped job does not change the speed of the other jobs (each is paced only
+  by its own effective cap).
 
 **Source.** `E:engine-segmentation.md:112-114`; `E:ui-behavior.md:57`; `engine-spec §3.3.1`
 (`effective_cap_bps`, `Limiter.pace`), `engine-spec §3.5` invariant 10; `[choice]`: enforcement point and
@@ -401,13 +415,16 @@ segment tiling and the final size check.
 **Acceptance criteria.**
 - AC1: A 64 MiB download split into 16 segments assembles byte-identically (SHA-256) to the source; after
   completion the job's temp folder contains no `part-*` and no `job.bloodpart`.
-- AC2: Destination already exists with the overwrite choice: the old file stays intact until the rename at
-  the very end; a failed or cancelled download leaves it unchanged.
-- AC3: Free space below the remaining bytes → job `error` (`NoSpace`) before a part is written; parts kept.
+- AC2: Destination already exists: the old file stays intact until the final atomic rename; a failed or
+  cancelled download leaves it untouched (a successful completion replaces it — file conflict policy in
+  FR-30).
+- AC3: Free space below the remaining bytes → job `error` (`no_space`) before any part file is created (a
+  fresh job) or with the existing parts kept (a resumed job).
 - AC4: A simulated I/O error during assembly → job `error` (`Storage`), no staging file survives, parts
   kept, destination unchanged, and `job.resume` re-assembles without re-downloading.
-- AC5: A single-stream (unknown-size) download completes with the exact body bytes and no extra copy when
-  on the same volume.
+- AC5: A single-stream (unknown-size) download completes with the exact body bytes; no staging file
+  `.<name>.bloodpart-tmp` remains in the destination folder; when the temp volume equals the destination
+  volume the part is renamed into place (no copy).
 
 **Source.** `E:engine-segmentation.md:120-138`; `engine-spec §3.3.6`, `engine-spec §3.3.7`,
 `engine-spec §5.3.5`; `ADR 0002:36-38`; `S:RFC 9110 §8.6`.
@@ -420,8 +437,8 @@ table in `engine-spec §1.5` (queued→connecting/paused/cancelled; connecting�
 complete/error/cancelled; downloading→assembling/paused/complete/error/cancelled; assembling→downloading/
 complete/error; paused→queued/cancelled; error→queued; complete and cancelled are terminal; an illegal
 action answers `E_STATE` with the current state). User actions: **Add** (start now or add to a queue
-stopped), **Pause** (queued/connecting/downloading → paused; takes effect within 250 ms; committed bytes
-kept), **Resume** (paused/error → queued), **Cancel** (queued/connecting/downloading/paused → cancelled;
+stopped), **Pause** (queued/connecting/downloading → paused; takes effect within 250 ms plus at most one
+in-flight 64 KiB chunk write; committed bytes kept), **Resume** (paused/error → queued), **Cancel** (queued/connecting/downloading/paused → cancelled;
 deletes the job's parts and `job.bloodpart`), **Remove** (only complete/error/cancelled; removes the record;
 optionally deletes the finished file when `deleteFile` is true), **Retry** (= Resume from error, resets the
 queue attempt count), **Set limits** (per-job speed cap and connection cap), plus **Pause all / Resume
@@ -429,10 +446,13 @@ all / Stop queue** (via the queues, `FR-26`). Errors carry a code (`http`, `auth
 `storage`, `unsupported`, `protocol`, `internal`) and a short message shown verbatim to the user.
 
 **Acceptance criteria.**
-- AC1: Table-driven test: every allowed edge succeeds and every other action returns `E_STATE` with
-  `data.state` = the current state (`nmh-protocol §6.8` source-state rules).
-- AC2: Pause during a download: within 250 ms no connection is active and the state is `paused`; resume
-  continues from the committed offsets and the file completes byte-identically.
+- AC1: Table-driven test: every allowed edge succeeds; the idempotent source states answer ok with the job
+  unchanged — `pause` on `paused`, `resume` on `queued`/`connecting`/`downloading`, `cancel` on
+  `cancelled`; every other source state answers `E_STATE` with `data.state` = the current state
+  (`nmh-protocol §6.8`, `engine-spec §4.3`).
+- AC2: Pause during a download: the state becomes `paused` within 250 ms plus at most one in-flight
+  64 KiB chunk write; after that no further bytes are read or written and progress advanced by at most one
+  chunk; resume continues from the committed offsets and the file completes byte-identically.
 - AC3: Cancel during a download: state `cancelled` and the job's temp folder is gone; the job's record
   stays listed as cancelled until removed.
 - AC4: Remove a complete job with `deleteFile: false` keeps the file; with `true` deletes it; removing a
@@ -458,8 +478,9 @@ sends only `GET`, so no method rewriting is needed.
 **Acceptance criteria.**
 - AC1: Mock chain 302 → 301 → 307 → 200/206 downloads the final resource; `job.url` is the final URL and
   the destination filename follows the final filename rules.
-- AC2: An 11th redirect fails the job with `protocol`; a 302 without `Location` is treated as malformed
-  (retried under FR-12, then failed if persistent).
+- AC2: An 11th redirect fails the job with `protocol`; a 302 without `Location` is a malformed response
+  and, like every other transient protocol error, is retried under FR-12 indefinitely until paused or
+  cancelled (it never becomes terminal by itself).
 - AC3: On a cross-origin redirect a captured request to the new origin contains no `Authorization` and no
   `Cookie` header; a same-origin redirect keeps them.
 - AC4: A relative `Location: /files/a.zip` resolves against the current URL.
@@ -510,8 +531,8 @@ Secret header values never appear in errors or logs.
   shorter than Content-Length → truncated error; > 100 headers or > 64 KiB head → error with no large
   allocation.
 - AC3: Filename table: `filename*=UTF-8''%E2%82%AC.txt` → `€.txt`; invalid `filename*` falls back to
-  `filename`; `../../etc/passwd` → sanitized basename; `CON.txt` → `_CON.txt`; a 300-byte name is truncated
-  to ≤ 255 bytes keeping the extension.
+  `filename`; `../../etc/passwd` → `.._.._etc_passwd` (each `/` replaced by `_`); `CON.txt` → `_CON.txt`;
+  a 300-byte name is truncated to ≤ 255 bytes keeping the extension.
 - AC4: Error messages, run logs and API responses contain no `Authorization`, `Cookie` or
   `Proxy-Authorization` value.
 
@@ -546,12 +567,14 @@ downgraded to plain HTTP for the same URL and never accepted with validation dis
 "ignore certificate errors" option in v1.0.
 
 **Acceptance criteria.**
-- AC1: Self-signed, expired and wrong-hostname servers: the request fails, zero bytes are saved, and no
-  plain-HTTP request to the same host is ever made.
+- AC1: Self-signed, expired and wrong-hostname servers: every attempt fails at the TLS handshake — no
+  HTTP request bytes are sent and zero bytes are saved; the job stays in `connecting`/`downloading` and
+  is retried per FR-12 (it never completes and never falls back to plain HTTP); the connection log shows
+  one TLS failure per attempt. Pausing or cancelling ends the retries.
 - AC2: TLS 1.2-only and TLS 1.3 servers both succeed; a plain `http://` URL works without TLS.
 - AC3: The ClientHello offers only `http/1.1` in ALPN; no HTTP/2 preface is sent.
-- AC4: A TLS handshake that cannot be completed fails the attempt without writing any file or state beyond
-  the job's error/retry accounting.
+- AC4: A TLS failure is classified as a transient network failure: it never sets the job to `error` on its
+  own, the attempt counter increases, and no part file receives bytes on a failed handshake.
 
 **Source.** `E:protocols-and-media.md:51`; `engine-spec §2.3` (`open`), `engine-spec §2.5` invariant 6,
 `engine-spec §8.2` (TLS row); `S:RFC 8446`; `S:RFC 9110 §4.2.1`; `S:RFC 5280` (path validation);
@@ -596,7 +619,7 @@ Resume uses the same probe/validator rules as FR-10 (MDTM as the modification va
 - AC2 (v1.1): A server without `SIZE` downloads as an unknown-size single stream and completes at EOF; a
   server refusing `PASV` falls back to `PORT` and completes.
 - AC3 (v1.1): Wrong password (530) → `error` (`auth`); a missing file (550) → `error` (`protocol`).
-- AC4 (v1.1): A `SIZE` smaller than the bytes received fails with a size/protocol error.
+- AC4 (v1.1): A `SIZE` smaller than the bytes received fails the job with `error` (`protocol`).
 
 **Source.** `E:protocols-and-media.md:49`; `engine-spec §2.6` (extension seam); `S:RFC 959 §4.1.3, §4.2,
 §5.2`; `S:RFC 3659 §5, §7`; `S:RFC 2428` (EPSV); `S:RFC 3986 §3.2`.
@@ -605,7 +628,7 @@ Resume uses the same probe/validator rules as FR-10 (MDTM as the modification va
 
 **Description.** HLS is detected from the response `Content-Type` (`application/vnd.apple.mpegurl`,
 `application/x-mpegURL`, `audio/mpegurl`) or a URL path ending in `.m3u8` (query ignored). The engine parses
-an RFC 8216 master playlist (choosing the highest-`BANDWIDTH` variant unless the user chose one) and the
+an RFC 8216 master playlist (choosing the highest-`BANDWIDTH` variant) and the
 media playlist (`EXT-X-MEDIA-SEQUENCE`, `EXTINF`, `EXT-X-BYTERANGE`, `EXT-X-MAP`, `EXT-X-KEY`,
 `EXT-X-ENDLIST`, `EXT-X-DISCONTINUITY`, `EXT-X-PLAYLIST-TYPE`). VOD only: a playlist without `EXT-X-ENDLIST`
 (live/event) fails with `error` (`unsupported`) and a clear message. Any `EXT-X-KEY` with a method other
@@ -613,12 +636,15 @@ than `NONE` fails with `error` (`unsupported`, "protected stream"); v1.1 does no
 the `EXT-X-MAP` initialization segment first, when present) form a segment plan downloaded by the normal
 transfer engine (same effective cap, retries, speed cap) and concatenated in playback order by assembly
 into `<name>.ts`, or `<name>.mp4` when an initialization map is present. Relative segment URIs resolve
-against the playlist URL (RFC 3986 §5). Progress is shown as completed segments of the total; total size is
-the sum of known segment lengths when every segment is known, otherwise unknown until finished.
+against the playlist URL (RFC 3986 §5). The variant is always the highest-`BANDWIDTH` one in v1.1 (no
+per-job variant input exists in the API; user variant selection is deferred). Progress on the `Job` wire
+object is byte-based: `bytesDone` = committed segment bytes, `bytesTotal` = sum of known segment lengths
+or `null`; the segment plan is visible through `job.details.segments`.
 
 **Acceptance criteria.**
-- AC1 (v1.1): Fixture VOD playlists (20 segments): the selected variant is the highest `BANDWIDTH`; the
-  output equals the concatenation of segments in sequence order (SHA-256).
+- AC1 (v1.1): Fixture VOD playlist `vod20.m3u8` with 20 segments (`seg-0.ts` … `seg-19.ts`): the output
+  equals the concatenation of the 20 segments in sequence order (SHA-256), and `bytesTotal` equals the sum
+  of the 20 segment lengths.
 - AC2 (v1.1): `EXT-X-BYTERANGE` segments use the given offset/length on the referenced resource;
   `EXT-X-MAP` is downloaded once and prepended; a playlist with `EXT-X-DISCONTINUITY` still concatenates
   in order.
@@ -626,8 +652,8 @@ the sum of known segment lengths when every segment is known, otherwise unknown 
   immediately with `error` (`unsupported`) and a message naming the reason; no partial output is left.
 - AC4 (v1.1): A 404 segment is retried per FR-12, then the job fails; the remaining segments stay cached
   in the plan so a retry does not re-download completed ones.
-- AC5 (v1.1): Master playlist with 3 variants and no user choice picks the highest bandwidth; with a user
-  choice picks that variant.
+- AC5 (v1.1): A master playlist with 3 variants (`BANDWIDTH` 500000 / 2000000 / 800000) picks the 2000000
+  variant and downloads its media playlist. (Per-job variant selection is not in v1.1.)
 
 **Source.** `E:protocols-and-media.md:57-58`, `:63`, `:76` (inference: encrypted playlists refused);
 `engine-spec §2.6`; `S:RFC 8216`; `S:RFC 3986 §5`; `S:RFC 9110 §8.3.1`.
@@ -636,21 +662,23 @@ the sum of known segment lengths when every segment is known, otherwise unknown 
 
 **Description.** DASH is detected from `Content-Type: application/dash+xml` or a URL path ending in `.mpd`.
 The engine parses the MPD XML (ISO/IEC 23009-1 / DASH-IF IOP): a single `Period` (multi-Period fails with
-`error` (`unsupported`)); it selects the highest-`bandwidth` video `Representation` and, when a separate
-audio `Representation` exists, the highest-`bandwidth` audio one. Supported addressing:
+`error` (`unsupported`)); it selects one `Representation`: the highest-`bandwidth` video one when video is
+present, otherwise the highest-`bandwidth` audio one (a job has one output file). Supported addressing:
 `SegmentTemplate` (`$Number$` with printf width, `$Time$`, `$RepresentationID$`, `$Bandwidth$`),
 `SegmentList` (`SegmentURL@media`), `SegmentBase` (one resource) and `Initialization`
 (template/segment). Any `ContentProtection` element fails with `error` (`unsupported`, "protected
 stream"). The initialization segment(s) and media segments form a segment plan driven by the normal
-transfer engine and are concatenated in timeline order per representation into `<name>.mp4` (video) and,
-when separate, `<name>.audio.m4a` (no muxing in v1.1). Relative `BaseURL` values resolve against the MPD
-URL (RFC 3986 §5).
+transfer engine and are concatenated in timeline order into one output file `<name>.mp4` (video) or
+`<name>.m4a` (audio-only); separate audio-track downloads and muxing are deferred. Relative `BaseURL`
+values resolve against the MPD URL (RFC 3986 §5).
 
 **Acceptance criteria.**
 - AC1 (v1.1): Fixture MPDs: SegmentTemplate with `$Number$` (+width) and with `$Time$`; SegmentList;
   SegmentBase — each produces the expected segment URL list and a byte-identical concatenation
   (init + media).
-- AC2 (v1.1): A separate audio representation produces the `.audio.m4a` file next to the video file.
+- AC2 (v1.1): An MPD with only an audio `Representation` produces one `<name>.m4a` output; an MPD with both
+  video and audio representations produces one `<name>.mp4` from the highest-bandwidth video
+  representation (no second output).
 - AC3 (v1.1): An MPD with `ContentProtection` and a multi-Period MPD each fail immediately with `error`
   (`unsupported`); no partial output is left.
 - AC4 (v1.1): Relative `BaseURL`/media URLs resolve against the MPD URL.
@@ -664,20 +692,31 @@ SegmentTemplate, SegmentList, SegmentBase)`; `S:DASH-IF IOP`; `S:ISO/IEC 14496-1
 **Description.** *v1.0:* the extension detects page media (element sources and manifest/media responses;
 `FR-43`) and reports candidates to the engine with `media.found` (`url`, `pageUrl`, `kind` =
 video/audio/hls/dash, optional title/mime/size); the engine keeps them in an in-memory, bounded,
-deduplicated media table (`(url, pageUrl)` → same `mediaId`; dropped oldest when full; cleared on restart)
-and exposes it to the UI. *v1.1:* the engine classifies every added URL/response on its own: HLS manifest,
+deduplicated media table (`(url, pageUrl)` → same `mediaId`; dropped oldest when full; cleared on restart).
+The v1.0 API has no media list method — the extension popup keeps its own list; a read method is v1.1.
+*v1.1:* the engine classifies every added URL/response on its own: HLS manifest,
 DASH manifest, direct media file (video/audio extension or `video/*`/`audio/*` Content-Type → flagged
 media), other; a manifest URL creates an HLS/DASH job (FR-23/FR-24). Content-byte sniffing and
 site-specific extractors are not in v1.1.
 
 **Acceptance criteria.**
-- AC1 (v1.0): `media.found` with the same `(url, pageUrl)` twice returns the same `mediaId`; the table
-  never exceeds its bound (`engine-spec §0.5` `MEDIA_TABLE_MAX`) and is empty after an engine restart.
+- AC1 (v1.0): `media.found` with the same `(url, pageUrl)` twice returns the same `mediaId`; after
+  `MEDIA_TABLE_MAX` distinct entries (`engine-spec §0.5`) the oldest is dropped, so re-reporting the
+  dropped entry returns a new `mediaId`; after an engine restart the same entry returns a new `mediaId`
+  (in-memory only).
 - AC2 (v1.0): A media entry with `kind: "hls"` and a `.m3u8` URL is accepted; an unknown `kind` answers
   `E_INVALID_PARAM`.
-- AC3 (v1.1): A 15-vector classification table (extension, Content-Type, manifest URL with query string)
-  classifies `.m3u8?token=x` as HLS, `.mpd` as DASH, `video/mp4` as media, `application/octet-stream`
-  with an `.mp4` path as media, `text/html` as other.
+- AC3 (v1.1): Classification vectors (15 rows, expected kind): (1) URL `/a.m3u8`, no Content-Type → hls;
+  (2) URL `/play`, `Content-Type: application/vnd.apple.mpegurl` → hls; (3) URL `/a.m3u8?token=x`, no
+  Content-Type → hls; (4) URL `/a.mpd`, no Content-Type → dash; (5) URL `/manifest`,
+  `Content-Type: application/dash+xml` → dash; (6) `Content-Type: video/mp4` → media; (7) `Content-Type:
+  audio/mpeg` → media; (8) URL `/a.mp4`, `Content-Type: application/octet-stream` → media; (9) URL
+  `/a.ts`, `Content-Type: video/mp2t` → media; (10) URL `/a.webm`, `Content-Type:
+  application/octet-stream` → media; (11) URL `/a.m3u8`, `Content-Type: text/html` → other (server
+  Content-Type is not a playlist); (12) URL `/a.zip`, `Content-Type: application/zip` → other;
+  (13) URL `/a.pdf`, `Content-Type: application/pdf` → other; (14) URL `/img.png`, `Content-Type:
+  image/png` → other; (15) URL `/page?file=a.m3u8`, `Content-Type: text/html` → other (query value is not
+  a path suffix).
 - AC4 (v1.1): Adding an HLS or DASH manifest URL creates a stream job whose progress is segment-based.
 
 **Source.** `E:protocols-and-media.md:54-56`, `:64-67`; `nmh-protocol §6.6`; `engine-spec §4.2`
@@ -702,19 +741,25 @@ active jobs (they become `paused`), **Start queue** resumes those queue-paused j
 user stays paused. Removing a queue is refused for Main; its non-terminal and error jobs move to Main.
 "Remove from queue" moves a queued/paused job back to Main. Deleting a job record is only allowed for
 complete/error/cancelled jobs. Queue completion actions (open file, exit, shut down, hang up —
-`E:queue-and-state.md:74-75`) are shell-side and v1.1.
+`E:queue-and-state.md:74-75`) are shell-side and v1.1. Explicit item reordering (drag / Alt+↑/↓) has no
+API in v1.0: only appending is supported — `start:true` puts a new job at the head, `start:false` and
+`queue.add_job` append to the end of the target queue, `queue.remove_job` appends to Main. A reorder API
+and the UI drag control are v1.1 (`§5 #15`).
 
 **Acceptance criteria.**
 - AC1: Five queued jobs in a running queue with concurrency 2 → exactly 2 are `connecting`/`downloading` at
   any time; completing one starts the next within 1 s; `running` never exceeds concurrency.
 - AC2: A failing job moves to the end of the queue, the next job starts, the failed job is retried exactly
-  30 s later; with `retryCap = 2` it is retried twice and then stays `error`.
-- AC3: Stop queue: active jobs of that queue become `paused` within 1 s; Start queue resumes them; a job
-  the user paused individually stays paused.
+  30 s later; with `retryCap = 2` it is retried once (after its first failure `attempts = 1 < 2`) and
+  stays `error` after its second failure (`attempts = 2`).
+- AC3: Stop queue: `connecting`/`downloading` jobs of that queue become `paused` within 1 s; a job in
+  `assembling` finishes (it cannot be paused); Start queue resumes the queue-paused jobs; a job the user
+  paused individually stays paused.
 - AC4: Removing a user queue moves its queued/error jobs to Main in order; removing Main answers
   `E_INVALID_PARAM`; deleting a queue never deletes its jobs or files.
-- AC5: Reordering items persists across a restart; `start:false` adds at the end without activating the
-  queue; `start:true` activates the queue and puts the job at the front.
+- AC5: `start:false` appends at the end without activating the queue; `start:true` activates the queue and
+  puts the job at the front; moving a job to another queue appends it at that queue's end; queue order
+  and membership persist across a restart. (Manual reorder is not an API operation in v1.0.)
 
 **Source.** `E:queue-and-state.md:40-75`; `E:ui-behavior.md:62-66`; `engine-spec §0.5`,
 `engine-spec §4.3`, `engine-spec §4.8`; `engine-spec §6.5.3`; `nmh-protocol §6.1` (`queue`, `start`);
@@ -761,8 +806,9 @@ meter. `quota.status` returns enabled, used bytes, limit bytes and exceeded. A v
 limit is a UI concern.
 
 **Acceptance criteria.**
-- AC1: Fake clock: quota 50 MB per 6 h, a 100 MB download stops after ~50 MB (± one 64 KiB read), state
-  `queued`/`paused` with no active connection, and resumes automatically after the window rolls.
+- AC1: Fake clock: quota 50 MB per 6 h, a 100 MB download stops after 50 MB ± one 64 KiB read; with the
+  job's queue active the state is `queued`, with the queue inactive it is `paused`; no active connection;
+  it resumes automatically after the window rolls.
 - AC2: While exceeded, newly added jobs and queued jobs do not start; after the window rolls they start.
 - AC3: The meter persists across a restart: stopping and restarting mid-window does not reset usage;
   quota disabled (default) never blocks.
@@ -796,37 +842,44 @@ category edits do not retarget existing jobs (the folder is captured when the jo
 **Source.** `E:queue-and-state.md:19-37`; `E:ui-behavior.md:24`; `engine-spec §0.5`, `engine-spec §4.3`,
 `engine-spec §4.4`; `ui-spec §2.4`.
 
-#### FR-30 — Target naming, conflicts and duplicate addresses · v1.0
+#### FR-30 — Target naming, conflicts and duplicate addresses · v1.0 (duplicate URL, atomic replace) / v1.1 (file conflict policy)
 
 **Description.** The destination path is the job's folder (captured at add time) plus the sanitized file
-name (FR-18). Two duplicate rules apply:
-- **Same URL still active:** adding a URL that canonically equals (`scheme/host/port/path/query`, fragment
-  ignored) an existing job whose state is not complete/error/cancelled is refused with
-  `E_DUPLICATE` carrying `jobId` of the existing job (`nmh-protocol §6.4`, `engine-spec §4.3`).
-- **Target file already exists:** the engine never silently overwrites. The duplicate-address default
-  setting (UI; Ask / Numbered copy / Overwrite / Resume) chooses: *Numbered copy* → `name (1).ext`,
-  `name (2).ext`, … until free; *Overwrite* → the existing file is replaced only at the final atomic
-  rename after a successful download (FR-14), never before; *Resume* → continue the matching existing job;
-  *Ask* → the UI shows the dialog to choose. Without a choice the default is numbered copy.
+name (FR-18).
+- **Duplicate address (v1.0).** Adding a URL that canonically equals (`scheme/host/port/path/query`,
+  fragment ignored) an existing job whose state is not complete/error/cancelled is refused with
+  `E_DUPLICATE` carrying `jobId` of the existing job (`nmh-protocol §6.4`, `engine-spec §4.3`). The UI
+  duplicate dialog offers **Resume existing item** (select/open the existing job; nothing is added) or
+  **Overwrite existing file** (add the job anyway; the existing destination file is replaced only at the
+  final atomic rename after success, per the file rule below); Cancel adds nothing.
+- **File at the destination path (v1.0).** The engine never touches an existing file until the final
+  atomic rename of a fully downloaded job (`engine-spec §5.3.5`): a failed, paused or cancelled download
+  leaves the old file intact; a successful one replaces it (v1.0 behaviour is overwrite-on-success).
+- **File conflict policy (v1.1).** Numbered copy (`name (1).ext`, `name (2).ext`, …), an "Ask" default
+  and a per-add conflict choice need an engine input and numbered-name resolution that v1.0 does not
+  have; they are v1.1 and require the engine-spec addition recorded in §5 #6.
 No path supplied can leave the target folder: the file name is a single sanitized segment (no `/` or
 `\`, no `..`) and the engine refuses a destination outside the folder.
 
 **Acceptance criteria.**
-- AC1: Folder already contains `a.zip`: numbered-copy mode writes `a (1).zip`; `a (2).zip` when (1) exists.
-- AC2: Overwrite mode: a failed or cancelled download leaves the existing file untouched; a completed one
-  replaces it atomically.
-- AC3: Adding the same canonical URL (differing only in case/default port/fragment) while the first job is
-  active returns `E_DUPLICATE` with the existing `jobId`; after the first is complete or cancelled the add
-  succeeds.
-- AC4: UI duplicate dialog offers Save as numbered copy / Overwrite existing file / Resume existing item,
-  with "Remember this choice"; the remembered choice is used for later duplicates.
-- AC5: File names with `..`, `/`, `\` or reserved device names are sanitized as in FR-18 and never escape
-  the folder.
+- AC1 (v1.0): Existing `a.zip` at the destination: a successful download of the same name replaces it
+  atomically (complete new content in place, never a partial file); a failed or cancelled download leaves
+  the old `a.zip` byte-identical.
+- AC2 (v1.0): Adding the same canonical URL (differing only in case/default port/fragment) while the first
+  job is active returns `E_DUPLICATE` with the existing `jobId`; after the first is complete or cancelled
+  the add succeeds. In the UI duplicate dialog, Resume existing item selects the existing job and adds
+  nothing; Overwrite existing file adds the job.
+- AC3 (v1.0): File names with `..`, `/`, `\` or reserved device names are sanitized as in FR-18 and never
+  escape the folder; a file name containing a path separator is sanitized before any write.
+- AC4 (v1.1): Numbered-copy mode writes `a (1).zip`, then `a (2).zip`; the "Ask" default opens the choose
+  dialog; the remembered choice applies to later duplicates.
+- AC5 (v1.1): A destination chosen through the conflict-policy input is always a single sanitized file
+  name inside the job's folder.
 
 **Source.** `E:ui-behavior.md:36`; `engine-spec §1.5`, `engine-spec §1.8` invariant 7,
 `engine-spec §4.3` (`add_job` duplicate), `engine-spec §5.3.5`; `nmh-protocol §6.4`, `§6.1`
-(`Filename`); `ui-spec §2.2`, `ui-spec §2.6`; `[choice]`: numbered-copy default and the per-file
-conflict policy (to be mirrored in the engine before PD — see §5).
+(`Filename`); `ui-spec §2.2`, `ui-spec §2.6`; `[choice]`: v1.0 overwrite-on-success matches
+`engine-spec §5.3.5`; numbered copy / Ask is v1.1 (see §5 #6).
 
 ### 2.5 State persistence, crash recovery, settings
 
@@ -842,9 +895,11 @@ Last-Modified, queue id, state, non-secret headers and the ordered segment table
 It holds no downloaded bytes and no secret header; `state.json` holds no secret header either. Every state
 file write is atomic (temp file + flush + OS replace): a reader or crash sees the old or the new file,
 never a torn one. `job.bloodpart` is written on every state/segment-set change and ≤ once per second while
-bytes land. Only one engine process exists per user session: a second engine start detects the live
-descriptor (pid alive and `ping` answers) and exits with a message instead of opening a second API or
-touching the state.
+bytes land. An unsupported `version` in `job.bloodpart` is recovered per `engine-spec §5.3.3` (parts
+cleared, file removed best-effort, job restarts from zero); an unsupported or corrupt `state.json` is
+quarantined per `engine-spec §5.3.6` (`state.json.corrupt-<unix>`). Only one engine process exists per
+user session: a second engine start detects the live descriptor (pid alive and `ping` answers) and exits
+without binding a port, writing `api.json` or touching `state.json`.
 
 **Acceptance criteria.**
 - AC1: After a normal restart every job's state, queue, category, schedule and settings are identical to
@@ -854,10 +909,13 @@ touching the state.
 - AC3: A `job.bloodpart` and `state.json` from a job with `Authorization`/`Cookie` headers contain no
   secret value; `credentials.json` is the only file holding them and it is readable by the current user
   only.
-- AC4: Starting a second engine while one is running leaves one engine and one API; the second prints the
-  "already running" message and exits.
-- AC5: A file with an unsupported `version` is not silently loaded: the engine refuses the record with a
-  diagnostic.
+- AC4: Starting a second engine while one is live (pid alive and `ping` answers) exits with a non-zero
+  exit code and writes the single line `Blood IDM is already running (pid <pid>)` to stderr; it binds no
+  port, writes no `api.json` and does not modify `state.json`. Starting the engine after a crash (stale
+  descriptor with a dead pid) proceeds normally.
+- AC5: A `job.bloodpart` with `version` ≠ 1 (or otherwise structurally invalid) is recovered per
+  `engine-spec §5.3.3`: its parts are cleared, the file is removed best-effort and the job restarts from
+  zero (no half-loaded state, no crash).
 
 **Source.** `E:queue-and-state.md:113-129`; `ADR 0002:20-45`; `engine-spec §5.1`, `engine-spec §5.3.1`,
 `engine-spec §5.3.6`, `engine-spec §5.5`; `[choice]`: single-instance check (not yet in engine-spec —
@@ -874,8 +932,10 @@ strictly ascending, gap-free, overlap-free and to cover `[0, total)` (or one ope
 unknown total); otherwise — missing/invalid JSON, wrong version, wrong job id, broken tiling, a missing
 part file with recorded progress — the job's parts are cleared and the job restarts from zero. A part file
 longer than the recorded `done` is truncated to the recorded value; a shorter one sets `done` to its
-length. Orphan temp folders that belong to no known job are reported (not deleted automatically). A
-graceful exit (or shutdown) pauses running jobs and saves state first.
+length. Orphan temp folders that belong to no known job are reported (not deleted automatically). After a
+`state.json` quarantine the job ids are re-derived from the `job.bloodpart` directory names and
+`nextJobId` is set to the highest known id + 1, so a new job never reuses an existing id. A graceful exit
+(or shutdown) pauses running jobs and saves state first.
 
 **Acceptance criteria.**
 - AC1: Kill the engine process at 25 %, 50 % and 75 % of a 1 GiB download. After restart the job is listed
@@ -884,10 +944,12 @@ graceful exit (or shutdown) pauses running jobs and saves state first.
 - AC2: Truncating one `part-<n>` → on resume only that segment restarts (or the job restarts from zero if
   the table no longer tiles); extending a part beyond its recorded size → it is truncated back.
 - AC3: Corrupting one `job.bloodpart` → only that job restarts from zero; the other jobs are unaffected.
-  Corrupting `state.json` → it is quarantined; jobs whose `job.bloodpart` exists are still listed as paused
-  and resumable.
-- AC4: An orphan folder under the temp root is reported by the startup sweep and is not deleted without an
-  explicit user removal.
+  Corrupting `state.json` → it is quarantined; jobs whose `job.bloodpart` exists are re-listed with their
+  original ids (from the directory), `nextJobId` = highest known id + 1, and adding a job never reuses an
+  existing id.
+- AC4: The startup sweep writes one `orphan <path>` line to the engine log for every temp folder that
+  belongs to no known job; the folder is not deleted; deleting it is a manual user action (no API/UI
+  method in v1.0).
 - AC5: An interrupted assembly (crash between the final rename and the state save) is recovered per
   `engine-spec §8.3 #5`: the job does not corrupt or overwrite an unrelated file.
 
@@ -907,11 +969,12 @@ exactly the requested known keys; an unknown key is an error. `settings.set` is 
 applies nothing) and validates each value's type/domain. Settings persist in `state.json`; a missing key
 uses its default. UI/shell-only preferences (appearance, reduce motion, glass intensity, duplicate-address
 default, dialog folder defaults, proxy fields, clipboard switch, completion actions) are stored by the
-shell and are not engine settings keys in v1.0.
+shell in `<data_dir>\ui-settings.json` and are not engine settings keys in v1.0.
 
 **Acceptance criteria.**
 - AC1: Every catalogue key's default and bounds are covered by a table test; out-of-range or wrong-typed
-  values answer `E_INVALID_PARAM` with the key as `data.field`.
+  values in `settings.set` answer `E_INVALID_PARAM` with `data.field = "values.<key>"` (for `settings.get`
+  an unknown key reports the key itself), per `engine-spec §6.5.2`.
 - AC2: `settings.set` with one valid and one invalid key applies neither; a valid batch applies all and
   survives a restart.
 - AC3: `settings.get` without keys returns exactly `capture.file_types` and `capture.excluded_sites`.
@@ -970,14 +1033,15 @@ reaches the browser extension.
 **Acceptance criteria.**
 - AC1: No token → 401; wrong token → 401; a token from a previous engine run → 401; no state change and no
   method side effect occurs on any rejected request.
-- AC2: `Host: evil.example` or a non-loopback `Origin` → 403; `Host: 127.0.0.1:<port>` with no `Origin`
-  (NMH) or with a loopback origin → accepted.
+- AC2: `Host: evil.example` or a non-loopback `Origin` (including `null`) → 403; `Host: 127.0.0.1:<port>`
+  with no `Origin` (NMH) or with `http://127.0.0.1:<port>` (the UI, FR-04) → accepted.
 - AC3: No response contains an `Access-Control-Allow-Origin` or other CORS header; a `fetch` from a
   web page origin cannot read a response (blocked by the guard).
 - AC4: The token appears in no log line, no API response body and no error message; the descriptor DACL
   grants access to the current user only; the token differs between two consecutive engine starts.
-- AC5: `token_matches` returns false for a 63-char, 65-char, uppercase or non-hex value and inspects all
-  64 positions (no early exit).
+- AC5: A 63-char, 65-char, uppercase or non-hex `Authorization: Bearer` value → 401. Constant-time
+  comparison is a property of `token_matches`, verified by its unit tests (`engine-spec §6.8`), not by a
+  black-box timing test.
 
 **Source.** `ADR 0002:49-59`; `nmh-protocol §10.1`, `§10.3`, `§14`; `engine-spec §6.1`, `engine-spec §6.3`
 (`token_matches`), `engine-spec §6.7`; `AGENT.md:110-111`; `S:RFC 9110 §11.6.1, §10.1.1`; `S:RFC 6454`.
@@ -1030,8 +1094,9 @@ answered within 50 ms (p95) so the UI stays inside its frame budget (`FR-52`).
 **Acceptance criteria.**
 - AC1: With 100 active jobs, `job.list` returns all 100 `Job` objects; polling it at 10 Hz for 10 s has
   p95 service time ≤ 50 ms and no lost/duplicated ids.
-- AC2: Progress values returned are never older than 250 ms relative to the engine's `Progress` stream
-  (verified against a fixture clock).
+- AC2: While bytes are landing, polling at 10 Hz returns at least 4 distinct `bytesDone` values per
+  second (the engine's 250 ms progress cadence), never a decreasing value, and `bytesDone`/`speedBps`
+  from `job.list` equal those from `job.details` for the same job.
 - AC3: An idle UI poll does not mutate state; a paused/complete/error job's state changes are visible on
   the next poll (≤ 1 s).
 - AC4: The UI network trace shows requests only to the loopback API endpoint (ties to FR-04 AC2).
@@ -1096,6 +1161,11 @@ event names are ignored; version negotiation and additive-only evolution follow 
   `Authorization` value.
 - AC5: `hello` answers with the negotiated protocol and `engine.status` = ready/unavailable; any other
   request before `hello` answers `E_HANDSHAKE`.
+- AC6: After a successful `hello`, a job created on this port emits `job.changed` when it changes: state
+  changes immediately; progress-only changes are coalesced to at most one event per job per 1000 ms; only
+  the 50 most recently created non-terminal jobs of this port are watched; no event arrives before the
+  `hello` response; an event has no `id`; when the port closes the watches stop and the engine keeps the
+  job running. No `job.changed` arrives for jobs created on another port.
 
 **Source.** `nmh-protocol §3` – `§12`, `§14`; `E:browser-integration.md:54-56`, `:64-65`, `:80-98`
 (semantic message list only); `S:JSON-RPC-like envelope is our own design` (`nmh-protocol §16`).
@@ -1171,8 +1241,9 @@ split into consecutive batches or refused with the limit reported). Results are 
 **Acceptance criteria.**
 - AC1: On a fixture page each context (link, image, video, selection, page) produces the expected
   request(s) with URL, referer = page URL, cookies for the URL host and the suggested name.
-- AC2: 50 links → 50 results in order after duplicates are removed; a page with 300 links is handled
-  per the documented cap (batches ≤ 200 or a limit error), never silently truncated.
+- AC2: 50 links → 50 results in order after duplicates are removed. A page with 300 links: the confirm
+  list shows the first 200 and the text `showing first 200 of 300`; confirming sends one
+  `download.batch` with 200 items and shows 200 per-item results (the remaining 100 are not sent).
 - AC3: No `javascript:`, `mailto:` or non-http(s) link is ever sent; a page with 0 links shows an empty
   message and sends nothing.
 - AC4: A batch with one invalid URL still creates the other jobs (per-item results).
@@ -1198,7 +1269,9 @@ in v1.0.
 - AC2: Clicking Download creates the job with the entry's URL, referer and cookies; Copy URL copies the
   exact URL.
 - AC3: Navigating the tab resets its candidates; the same URL seen twice in a tab is listed once.
-- AC4: Works in Chrome and Firefox; no page-world script injection is required for v1.0 detection.
+- AC4: Works in Chrome and Firefox; the extension package contains no page-world injected script (no
+  `world: "MAIN"` content script, no `<script>` insertion) — detection works from DOM observation and
+  response observation only (static check + fixture run).
 
 **Source.** `E:browser-integration.md:85-95`, `:138`; `E:protocols-and-media.md:64-67`, `:91-96`;
 `nmh-protocol §6.6`; `S:RFC 8216`; `S:DASH-IF IOP`; `S:RFC 9110 §8.3.1`.
@@ -1220,7 +1293,8 @@ background context calls native messaging.
 
 **Acceptance criteria.**
 - AC1: `pnpm --dir ext test && pnpm --dir ext lint` pass; both built manifests load with zero warnings on
-  the minimum and current browser versions; store lints are clean.
+  the minimum and current browser versions (store-lint results are external and attached to the release
+  checklist).
 - AC2: After the service worker goes idle and a new download is created, the worker wakes and the takeover
   flow completes.
 - AC3: The permission list contains no permission unused by a feature (reviewed, recorded in the store
@@ -1270,17 +1344,24 @@ adopted); `engine-spec §8.3 #7`; `S:RFC 6890` (special-purpose address ranges);
 Total speed / Queued / Completed, optional quota bar, 60 s aggregate speed graph, up-to-5 active
 preview, quick actions Add URL, Pause all, Resume all, Stop all, empty state); **Active / Queue** (list
 with Name+state, Category, Progress, Speed, ETA, Queue; sortable columns; filter chips; text filter;
-inspector; queues bar with per-queue item count, concurrency 1–10, Start/Stop, reorder; Add URL dialog;
-duplicate dialog); **Completed** (Name, Category, Size, Completed at, Folder; Open file, Open folder,
-Re-download, Properties, Remove from list; "Also delete the file from disk" unchecked by default; bulk
-Delete all completed; completion toast with Open / Open folder); **Categories** (table: name, extension
-mask, folder, remember-last-path switch, site-only list, item count; add/edit/delete with confirmation);
-**Scheduler** (per-queue cards: Start now/Stop, concurrency, leave-queue-when-complete, schedule fields,
-next start line; traffic quota card; completion-action fields; New/Delete queue); **Settings**
-(sections Downloads, Network, Browser capture, Appearance, About; save-on-change with inline "Saved" and
-rollback on error). Every action the engine exposes is reachable by pointer and keyboard; commands are
-enabled/disabled by selection and state. Every screen has loading, empty, error and offline states
-(`ui-spec §4`).
+inspector; queues bar with per-queue item count, concurrency 1–10, Start/Stop (item reorder is v1.1,
+§5 #15); Add URL dialog; duplicate dialog); **Completed** (Name, Category, Size, Completed at, Folder;
+Open file, Open folder, Re-download, Properties, Remove from list; "Also delete the file from disk"
+unchecked by default; bulk Delete all completed; completion toast with Open / Open folder);
+**Categories** (table: name, extension mask, folder, remember-last-path switch, site-only list, item
+count; add/edit/delete with confirmation); **Scheduler** (per-queue cards: Start now/Stop, concurrency,
+schedule fields, next start line; traffic quota card; New/Delete queue; completion-action fields are
+v1.1 and shown disabled, §5 #4); **Settings** (sections Downloads, Network, Browser capture, Appearance,
+About; save-on-change with inline "Saved" and rollback on error). Every action the engine exposes is
+reachable by pointer and keyboard; commands are enabled/disabled by selection and state. Every screen
+has loading, empty, error and offline states (`ui-spec §4`).
+
+Action mapping in v1.0: the row **Pause** and row **Stop** actions both call `job.pause` (the engine's only
+non-destructive stop; state `paused`); **Remove** on a queued/connecting/downloading/paused job calls
+`job.cancel` (deletes parts); **Remove** on a complete/error/cancelled job calls `job.remove` (the "Also
+delete the file from disk" checkbox becomes `deleteFile`); **Stop queue** calls `queue.stop`;
+**Re-download** calls `download.add` with the same URL (a new job with a new id; the old record stays
+until removed). The job `description` shown in `ui-spec §2.2` is not an engine field in v1.0 (§5 #8).
 
 **Acceptance criteria.**
 - AC1: All six screens exist with the content, fields and actions of `ui-spec §2`; every engine action
@@ -1289,8 +1370,8 @@ enabled/disabled by selection and state. Every screen has loading, empty, error 
   Retry) and offline (banner + auto-reconnect 1→10 s) states as in `ui-spec §4`.
 - AC3: A Playwright end-to-end run: add via dialog → download starts → pause → resume → complete → toast →
   Open folder; search/sort/filter produce the right rows.
-- AC4: A failed settings save rolls the control back and shows an error toast; engine error text is
-  shown verbatim (truncated with the full text in the inspector).
+- AC4: A failed settings save rolls the control back and shows an error toast; the row badge shows a
+  CSS-ellipsised error text and the inspector shows the full engine message verbatim.
 - AC5: Dashboard and Scheduler reflect engine `quota.status` and queue/schedule state; no screen invents
   a state the engine did not report.
 
@@ -1307,7 +1388,7 @@ paused → Resume, Stop, Properties; complete → Open file, Open folder, Re-dow
 error → Retry, Properties, Remove. State is never shown by colour alone. The progress bar uses
 `aria-valuenow` (integer 0–100, refreshed ≤ 1 Hz) and `aria-valuetext`; an unknown total shows an
 indeterminate bar with `aria-valuetext="size unknown"`. The inspector shows: name, URL (copy), save path,
-description, category; per-item speed cap (KB/s with an enable toggle); per-segment list with start /
+category; per-item speed cap (KB/s with an enable toggle); per-segment list with start /
 downloaded / pending ranges (from `job.details.segments`); a notice "file will restart from the
 beginning" when the server refused ranges; error message; per-state actions.
 
@@ -1328,22 +1409,29 @@ beginning" when the server refused ranges; error message; per-state actions.
 #### FR-48 — Add URL and duplicate/conflict dialogs · v1.0
 
 **Description.** The Add URL dialog (also opened by Ctrl+N, a URL drop on the window, or the Dashboard /
-Active empty state) contains: a multiline URL box (one URL per line = batch add), optional
-username/password, category select with "New category…", save folder + Browse, optional description,
-Start now / Add to queue radio, Cancel / Add. Validation errors appear inline under the URL box; a
-submitted batch is atomic at the dialog level (one invalid line shows its error and nothing is created) or
-creates every valid item with per-item errors — the chosen behaviour is recorded in the test plan and
-consistent with `download.batch` (`FR-36`). The duplicate dialog offers **Save as numbered copy** /
-**Overwrite existing file** / **Resume existing item** with a "Remember this choice" checkbox (feeds the
-duplicate-address default, `FR-30`). Esc closes and returns focus to the invoking control.
+Active empty state) contains: a multiline URL box (one URL per line = batch add), category select with
+"New category…", save folder + Browse, Start now / Add to queue radio with a queue select (default Main),
+Cancel / Add. It has no username/password field and no description field in v1.0: URL userinfo is
+rejected (FR-05), `DownloadRequest` has no credential field, and the job model has no description
+(§5 #8, #16); both fields arrive with the v1.1 Basic/Digest work (FR-17). A submitted batch follows
+`download.batch` semantics (`engine-spec §4.3`): every valid line creates a job, an invalid line shows an
+inline error under the URL box and creates nothing for that line, and the result is per line. `Start now`
+sends `start: true` (the job enters at the head of the selected queue and the queue becomes active);
+`Add to queue` sends `start: false` and the selected queue name (the job is appended stopped). The
+duplicate dialog offers **Resume existing item** (selects the existing job, adds nothing) or **Overwrite
+existing file** (adds the job anyway; the file is replaced atomically at success) or Cancel — the "Save as
+numbered copy" option and "Remember this choice" are v1.1 (FR-30). Esc closes and returns focus to the
+invoking control.
 
 **Acceptance criteria.**
-- AC1: Pasting three URLs creates three jobs with auto-assigned categories and folders; the radio
-  determines `start: true` (Start now) or the queue with `start: false` (Add to queue).
-- AC2: An invalid URL line shows an inline error under the box and no job is created for that line; Cancel
-  creates nothing.
-- AC3: An active duplicate opens the duplicate dialog; each of the three choices does what it says; the
-  remembered choice is used automatically for the next duplicate.
+- AC1: Pasting three valid URLs creates three jobs with auto-assigned categories and folders; Start now →
+  `start:true` at the head of the selected queue (default Main, queue active); Add to queue → `start:false`
+  in the chosen queue, the job appears at its end stopped.
+- AC2: A batch with one invalid URL line shows an inline error under the box for that line and creates
+  nothing for it; the other valid lines still create jobs (per-item results). Cancel creates nothing.
+- AC3: An active duplicate opens the duplicate dialog; Resume existing item selects the existing job and
+  creates no new job; Overwrite existing file creates the job (atomic replace at success, FR-30); Cancel
+  adds nothing.
 - AC4: Drag-and-drop of a URL opens the dialog prefilled; Ctrl+N opens it with focus in the URL box.
 
 **Source.** `E:ui-behavior.md:31-40`; `ui-spec §2.2`, `ui-spec §7.2`; `nmh-protocol §6.5` (batch
@@ -1352,29 +1440,34 @@ semantics); `engine-spec §6.5.2` (`download.batch`), `engine-spec §4.3` (`add_
 #### FR-49 — Settings, categories, scheduler and quota screens · v1.0
 
 **Description.** Settings sections per `ui-spec §2.6`: **Downloads** (default save folder, temp folder,
-default connections 1–16 default 8, default speed cap KB/s 0 = off, duplicate-address default,
-clipboard-monitoring switch, start-downloads-automatically), **Network** (proxy mode Direct/System/PAC
-URL/Manual, address/port/credentials, bypass list, per-server connection overrides), **Browser capture**
-(capture toggle, auto-capture file-type list, site exclusion wildcards, integration status), **Appearance**
-(reduce motion Follow Windows/Always on, glass intensity Normal/Solid), **About** (version, Apache-2.0
-license, logo wordmark). Engine-backed fields map to the `FR-33` catalogue and apply immediately; fields
-without an engine key are shell preferences (proxy fields are enforced from v1.1, `FR-21`; clipboard
-monitoring is v1.1). Categories and Scheduler screens edit the engine models of `FR-29` and `FR-27` –
-concurrency, leave-when-complete, schedule fields, retry cap, quota, completion actions, New/Delete queue.
-Every control saves immediately; a failed save rolls back with a toast. The engine enforces every value;
-the UI only edits settings and issues Start/Stop.
+default connections 1–16 default 8, default speed cap KB/s 0 = off, start-downloads-automatically;
+duplicate-address default and clipboard-monitoring switch are v1.1 fields shown disabled),
+**Network** (per-server connection overrides; proxy mode Direct/System/PAC URL/Manual, address/port/
+credentials, bypass list are v1.1 fields shown disabled, `FR-21`), **Browser capture** (capture toggle,
+auto-capture file-type list, site exclusion wildcards, integration status), **Appearance** (reduce motion
+Follow Windows/Always on, glass intensity Normal/Solid), **About** (version, Apache-2.0 license, logo
+wordmark). Engine-backed fields map to the `FR-33` catalogue and apply immediately. Categories and
+Scheduler screens edit the engine models of `FR-29` and `FR-27` — concurrency, schedule fields, retry cap,
+quota, New/Delete queue; completion-action fields are v1.1 and shown disabled. Every control saves
+immediately; a failed save rolls back with a toast. Shell-only preferences (appearance, reduce motion,
+glass intensity, dialog folder defaults, start-automatically) are stored by the shell in
+`<data_dir>\ui-settings.json`; v1.1-only fields are rendered disabled with the inline label
+`Coming in v1.1` and cannot be edited or saved in v1.0. The engine enforces every active value; the UI
+only edits settings and issues Start/Stop.
 
 **Acceptance criteria.**
-- AC1: Every settings field round-trips UI → API/shell → engine → UI and survives a restart; numeric
-  controls enforce their bounds (connections 1–16).
+- AC1: Every active settings field round-trips UI → API/shell → engine → UI and survives a restart;
+  numeric controls enforce their bounds (connections 1–16).
 - AC2: An engine-rejected value (e.g. a bad schedule) leaves the control rolled back with the engine's
   error message.
 - AC3: Schedule edited on the Scheduler screen fires as specified in FR-27 (fake-clock integration);
   concurrency 1–10 is enforced; quota card shows engine `quota.status`.
 - AC4: Category add/edit/delete follows FR-29 (built-ins have no delete action); New queue / Delete queue
   follow FR-26 (Main has no delete action).
-- AC5: Fields that are shell-only or v1.1 still persist across restarts and show a note when not yet
-  enforced.
+- AC5: Fields whose feature is v1.1 (proxy, clipboard monitoring, completion actions, duplicate-address
+  default) are disabled with the inline label `Coming in v1.1` and cannot be edited or saved in v1.0;
+  active shell-only preferences (appearance, reduce motion, glass intensity, default folder,
+  start-automatically) persist in `<data_dir>\ui-settings.json` across restarts.
 
 **Source.** `E:ui-behavior.md:62-82`; `ui-spec §2.4` – `§2.6`; `engine-spec §4.3` – `§4.5`,
 `engine-spec §6.5.3`.
@@ -1443,9 +1536,11 @@ offscreen rows use `content-visibility: auto`; the speed graph uses a fixed 60-s
 static assets total ≤ 120 KB excluding `anime.min.js`; no web fonts.
 
 **Acceptance criteria.**
-- AC1: `playwright test tests/ui` (including `tests/ui/perf-100-items.spec.ts`) passes: ≥ 95 % frames
-  ≤ 16.7 ms over 10 s with 100 items at 10 Hz, no long task > 50 ms, dropped-frame < 5 %, DOM < 4 000
-  nodes, ≤ 3 backdrop-filter elements.
+- AC1: `playwright test tests/ui` (including `tests/ui/perf-100-items.spec.ts`) passes, measured from a
+  Playwright/Chromium trace over 10 s with 100 items at 10 Hz: frame timestamps → ≥ 95 % of inter-frame
+  intervals ≤ 16.7 ms; `longtask` trace entries → none > 50 ms; `DroppedFrames` counter → < 5 %;
+  `document.querySelectorAll('*').length` < 4 000; computed-style scan → ≤ 3 elements with non-`none`
+  `backdrop-filter` per viewed screen.
 - AC2: The run's axe scan passes (FR-51 AC3); a trace is stored in the UI test report.
 - AC3: The UI stays inside the budget while consuming the real API at its polling rate (FR-37), not only
   against seeded fixture data.
@@ -1470,8 +1565,8 @@ About screen uses only our own name and license (Apache-2.0).
   note, a public standard, or a frozen repo document; no FR cites vendor code or strings.
 - AC2: A string/resource scan of the release artifact finds no reference-product name, path, registry
   key, icon hash or literal.
-- AC3: The clean-room summary page (counsel-reviewed) exists before the PI gate; the review checklist
-  "behaviour, not expression" is signed for this FRD and the three companion specs.
+- AC3 (manual, pre-release): the clean-room summary page (counsel-reviewed) exists before the PI gate; the
+  review checklist "behaviour, not expression" is signed for this FRD and the three companion specs.
 - AC4: Our formats differ structurally from the reference: files are our JSON documents, the NMH speaks
   our JSON envelope, the API is JSON-RPC 2.0; nothing is stored in the registry by the engine.
 
@@ -1515,8 +1610,9 @@ DACL; deleted on clean exit; new token each start). Secret request headers (`Aut
 `Proxy-Authorization`, `Cookie`, case-insensitive) are stored per host in `credentials.json`
 (owner-only DACL); they are never written to `job.bloodpart` or `state.json`, never logged, never
 returned by the API/UI and never sent to the extension; on resume they are re-attached from
-`credentials.json` for the same host only. Site credentials and proxy credentials are entered through
-the UI and stored the same way; the credentials list never returns a password. Logs redact header values
+`credentials.json` for the same host only. In v1.0 `download.add` is the only writer of `credentials.json`
+(the headers/cookies a browser hand-off or the UI sends); a dedicated credential-management API/list and
+proxy credentials arrive with FR-17/FR-21 in v1.1 (`engine-spec §0.6`, `§5.3.7`). Logs redact header values
 and URL userinfo. Removing a completed file from disk (`deleteFile: true`, "Also delete the file from
 disk") requires an explicit user confirmation; nothing is auto-executed after download; the temp folder
 is cleaned only for the job being cancelled/completed.
@@ -1619,7 +1715,8 @@ affected test cases. Every acceptance criterion maps to a test id in the test pl
   remaining question is recorded as a PB open item in §5.
 - AC3: Every AC is executable as written: it names an input, an observable and (where numeric) a
   threshold; manual-only ACs are flagged in the test plan.
-- AC4: The spec freeze manifest lists the four spec files and the two ADRs with their commit hashes.
+- AC4: The freeze manifest is the PB gate record: the four spec files and the two ADRs with their commit
+  hashes, recorded in `docs/specs/README.md` by the gate owner when the gate is signed.
 
 **Source.** `AGENT.md:92-99`, `AGENT.md:204-217`; `ADR 0002:61-77`; `engine-spec §7` (test-plan
 walkthrough); `ui-spec §9` (AC list).
@@ -1653,7 +1750,7 @@ walkthrough); `ui-spec §9` (AC list).
 | Redirects | max 10 per attempt | FR-16 |
 | Header limits | ≤ 100 headers / 64 KiB head; request headers ≤ 64; cookies ≤ 500 | FR-18, FR-36 |
 | Read buffer / assembly buffer | 64 KiB per read; 1 MiB assembly copy | FR-11, FR-14 |
-| Speed caps | KB/s = 1000 B/s; effective = min(job, global); leaky bucket; `cap + 64 KiB` per 1 s max | FR-13 |
+| Speed caps | per job: effective = min(job cap, global cap); the global cap is a per-job ceiling, not a shared bucket; leaky bucket; ≤ cap + 64 KiB per 1 s per job | FR-13 |
 | Queue | Main queue id 1 + user queues; concurrency 1–10 default 1; retry delay 30 s; retry cap null = unlimited | FR-26 |
 | Scheduler | disabled; start 23:00, stop 07:30, all days; tick 30 s; repeat 0 or 5–1440 min; retry cap null or 0–1000 | FR-27 |
 | Quota | disabled; 1 MB = 1,000,000 B; window 1–24 h (default 24); rolling 1-minute buckets | FR-28 |
@@ -1676,14 +1773,20 @@ FRD is the requirement of record; the companion spec or the UI is adjusted at th
 | 2 | `ui-spec §2.2` lists a built-in "Sync queue"; `engine-spec §0.5` defines only `Main` (id 1) and there is no Site Grabber/sync feature in v1. | FR-26 | Drop the "Sync queue" label from `ui-spec §2.2` at PG. |
 | 3 | `ui-spec §2.5` shows a "Leave queue when complete" toggle; `engine-spec §4.3/§4.8` always removes complete/cancelled jobs from queue items and there is no settings key for it. | FR-26 | Remove the toggle or mark it display-only; engine behaviour is canonical. |
 | 4 | Proxy modes, clipboard monitoring, completion actions and "Default save folder" appear in `ui-spec §2.5–2.6`, but `engine-spec §0.6` defers proxy/clipboard/completion actions and the settings catalogue has no save-folder key (`downloads_dir` only seeds category folders at boot). | FR-21, FR-33, FR-49 | Kept as v1.1 / shell prefs in FR-21, FR-33, FR-49; add engine keys when the features land. |
-| 5 | `engine-spec §6.1` rejects an `Origin` header that is not a loopback origin; a WebView2 page on a file-like origin would send `Origin: null` (or none). | FR-35 | Shell must give the UI a loopback origin, or engine-spec must whitelist the app origin; resolve at PG kickoff. |
-| 6 | FR-30 requires numbered-copy target naming and an overwrite policy; `engine-spec` has the active-duplicate check (`E_DUPLICATE`) and atomic replace but no per-file conflict policy. | FR-30 | Add the conflict policy + numbered-copy naming to `engine-spec` before PD. |
-| 7 | FR-31 requires a single engine instance per user session; `engine-spec §4/§6` do not yet describe the second-start check. | FR-31 | Add the check to `boot`/`serve` (or the shell) before PD. |
-| 8 | `ui-spec §2.2` has an optional job "description" and properties editing; `engine-spec §1.4` Job / `DownloadRequest` have no description field. | FR-30, FR-46 | Add the field or drop the UI control at PG. |
-| 9 | `ui-spec §2.3/§3` offers "Re-download" (complete → downloading); `engine-spec §1.5` has no transition from complete (resume is only from paused/error). | FR-15, FR-46 | UI maps Re-download to a new `download.add` with the same URL; document at PG. |
-| 10 | `ui-spec §2.2/§3` has a "Stop" row action distinct from Pause and Remove; the engine has pause (→ paused), cancel (→ cancelled) and queue stop (→ paused). | FR-15, FR-46 | Map "Stop" to pause (item) / queue stop; clarify at PG. |
+| 5 | **Resolved here.** `engine-spec §6.1` rejects an `Origin` header that is not a loopback origin; a WebView2 page on a file-like origin would send `Origin: null`. FR-04/FR-35 make the engine serve the UI static files (`GET /ui/…`) from the loopback listener, so the UI origin is `http://127.0.0.1:<port>`. | FR-04, FR-35 | Add `GET /ui/*` to `engine-spec §6.1` and align `ui-spec §1` at PG. |
+| 6 | **Resolved here.** v1.0 follows `engine-spec §5.3.5`: a destination file is replaced only at the final atomic rename (failed download leaves it untouched); numbered copy / Ask / per-add conflict policy is v1.1 and needs an engine conflict-policy input + numbered-name resolution. | FR-30 | Add the v1.1 conflict policy to `engine-spec` when FR-30 v1.1 starts. |
+| 7 | FR-31 requires a single engine instance per user session; `engine-spec §4/§6` do not yet describe the second-start check. | FR-31 | Add the check to `boot`/`serve` before PD; message and exit code are fixed in FR-31 AC4. |
+| 8 | `ui-spec §2.2` has an optional job "description" and properties editing; `engine-spec §1.4` Job / `DownloadRequest` have no description field. | FR-46, FR-48 | Not required in v1.0 (removed from FR-46/FR-47/FR-48); add the field or drop the UI control at PG. |
+| 9 | **Decided.** `ui-spec §2.3/§3` offers "Re-download" (complete → downloading); `engine-spec §1.5` has no transition from complete (resume is only from paused/error). | FR-15, FR-46 | UI maps Re-download to a new `download.add` with the same URL (new id); document at PG. |
+| 10 | **Decided.** `ui-spec §2.2/§3` has a "Stop" row action distinct from Pause and Remove; the engine has pause (→ paused), cancel (→ cancelled) and queue stop (→ paused). | FR-15, FR-46 | Row Pause and row Stop both call `job.pause`; Remove on an active job calls `job.cancel`; Stop queue calls `queue.stop`; clarify in `ui-spec` at PG. |
 | 11 | `ui-spec §2.2` "keep speed cap after pause/resume" toggle: the engine keeps `speedCapBps` on the job across pause/resume; the toggle is a UI choice that clears it. | FR-13 | Clarify in `ui-spec` (no engine change). |
 | 12 | `engine-spec §8.3 #7` leaves address-class blocking for browser hand-off as a product decision for the FRD. | FR-45 | Decided here: browser hand-off to loopback/private/link-local/reserved hosts is not handed off; UI-added URLs remain unrestricted (user action). |
+| 13 | `ui-spec §2.5` "retry cap (blank/0 = unlimited)" vs `engine-spec §4.3.4/§6.5.1` (`retryCap: null` = unlimited, `0` = a real cap). | FR-27 | UI sends `null` for a blank field; fix `ui-spec §2.5` at PG. |
+| 14 | `nmh-protocol §7` lists `error` as terminal; `engine-spec §1.5` and FR-15 allow `error → queued` (resume / queue auto-retry). | FR-15, FR-26 | Read `nmh-protocol §7` as "terminal for the queue pump except auto-retry" (`engine-spec §1.5`); clarify in `nmh-protocol §7` at PG. |
+| 15 | `ui-spec §2.2` queue reorder (drag / Alt+↑/↓) has no API in v1.0: `queue.add_job`/`queue.remove_job` only append. | FR-26 | Reorder API + drag control are v1.1; drop/disable the drag handle in the v1.0 UI. |
+| 16 | `ui-spec §2.2` Add URL username/password + description fields and the "Save as numbered copy" option: no `DownloadRequest` field, userinfo is rejected (FR-05), no job description field, numbered copy is v1.1. | FR-30, FR-48 | Hide those fields/options in v1.0; add with FR-17 v1.1 / §5 #6. |
+| 17 | Orphan reporting: `Store.sweep_orphans` returns paths; `engine-spec §4.3`/`§5.3` define no log or API surface. | FR-32 | Engine log line `orphan <path>` at boot; add to `engine-spec §4.3` (`boot`) before PD. |
+| 18 | FR-32 re-derives ids after a `state.json` quarantine (`nextJobId` = highest known id + 1); `engine-spec §5.3.6` does not state the id-continuity rule. | FR-32 | Add the rule to `engine-spec §4.3` (`boot`) / `§5.3.6` before PD. |
 
 ## 6. Gate PB exit check
 

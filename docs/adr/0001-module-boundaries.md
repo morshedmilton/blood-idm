@@ -23,10 +23,10 @@
 
 | Module | Language | Owns | Must not |
 |---|---|---|---|
-| `engine/` | Blood | Job model, segmented transfer, protocols, queue/scheduler/limits, `.bloodpart` store, local JSON-RPC API. Only module that opens network sockets or writes downloaded files. | Expose UI code in the core; use FFI outside the `os/` boundary. |
+| `engine/` | Blood | Job model, segmented transfer, protocols, queue/scheduler/limits, `.bloodpart` store, local JSON-RPC API. Only module that makes outbound network connections or writes downloaded files (the `ui/` shell has one loopback-only static-asset listener — Amendment A). | Expose UI code in the core; use FFI outside the `os/` boundary. |
 | `nmh/` | Blood | Native-messaging stdio framing (Chromium/Firefox length-prefixed JSON) and forwarding to the local API. | Talk to the network; hold job state; parse job data. |
 | `ext/` | JS (MV3 Chrome, WebExtension Firefox) | Capture/hand-off in the browser; sends download requests through native messaging. | Talk to the local API directly; contain any core rule (classification is a suggestion only). |
-| `ui/` | Blood WebView2 shell + HTML/CSS/JS | Dashboard, queue, progress, settings; reads and changes state only through the local API. | Read/write files, touch the network, or call OS APIs from the frontend. |
+| `ui/` | Blood WebView2 shell + HTML/CSS/JS | Dashboard, queue, progress, settings; serves the static frontend on a loopback origin (Amendment A); reads and changes state only through the local API. | Read/write files, touch the network, or call OS APIs from the frontend. |
 
 `engine/` sub-folders follow `AGENT.md:60`: `engine/` (segmented transfer), `queue/`,
 `protocols/`, `statestore/`, plus `api/` (the local JSON-RPC server named in `AGENT.md:107`)
@@ -59,7 +59,7 @@ flowchart LR
 
   EXT -- "native messaging (stdio)" --> NMH
   NMH -- "loopback + Bearer token" --> API
-  FE -- "loopback + Bearer token" --> API
+  FE -- "loopback origin + Bearer token" --> API
   API --> Q
   SS -- "files" --> OS
   P -- "sockets / TLS" --> OS
@@ -101,3 +101,27 @@ the user or by the UI shell. *Add when the PF gate needs it:* have `nmh/` start 
 - Fewer moving parts: no WebSocket fallback channel (the evidence notes the reference product
   tries one, `docs/rea-evidence/browser-integration.md:50-56`; we rely on the standard native
   messaging channel for Chrome and Firefox only).
+
+---
+
+### Amendment A — PB test-plan gate (2026-12-25)
+
+Resolves the two gaps of `tests/TEST-PLAN.md` that this ADR owns. Lines above are unchanged in
+number, so existing `ADR 0001:<line>` citations stay valid.
+
+- **G-18 — the UI's origin (FR-35, FR-04, FRD §5 #5).** The WebView2 shell serves the static `ui/`
+  frontend from its own loopback-only listener (`http://127.0.0.1:<ui-port>`, ephemeral port
+  chosen per launch) and loads the window from that origin — never a `file://` or virtual-host
+  origin. Frontend requests therefore carry `Origin: http://127.0.0.1:<ui-port>`, a loopback
+  origin the API guard accepts (`engine-spec §6.1`, FR-35); `Origin: null` never reaches the API.
+  The listener binds `127.0.0.1`, serves the bundled static assets only and answers no other
+  path; it makes no outbound connection and writes no downloaded file, so `engine/` stays the
+  only module that does. The frontend itself still reads no files and calls no host but the API.
+- **G-39 — the Progress stream (FR-37 AC2).** "Progress stream" means the in-process `Progress`
+  channel `engine/engine` → `engine/queue` (folded by `apply_progress`), emitted at most every
+  `PROGRESS_INTERVAL_NS` (250 ms); `engine/api` reads the folded registry when answering
+  `job.list` / `job.details`. It is not a wire event — there is no server push in v1.0, the UI
+  polls at ≤ 10 Hz. The engine test seam (to be added to `engine-spec §6.8`) drives it with a
+  fixture clock: advancing the clock emits `Progress` on the 250 ms cadence, `apply_progress`
+  folds it with the same `now_s`, and the next `job.list` / `job.details` read-back returns
+  those values.
