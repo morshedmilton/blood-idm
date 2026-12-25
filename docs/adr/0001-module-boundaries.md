@@ -104,10 +104,10 @@ the user or by the UI shell. *Add when the PF gate needs it:* have `nmh/` start 
 
 ---
 
-### Amendment A — PB test-plan gates (2026-12-25; revised after gate 2 — G-01)
+### Amendment A — PB test-plan gates (2026-12-25; revised at gates 2 and 3)
 
-Resolves the ADR-owned gaps of `tests/TEST-PLAN.md`: G-18 (now G-01) and G-39. Lines above are
-unchanged in number, so existing `ADR 0001:<line>` citations stay valid.
+Resolves the ADR-owned gaps of `tests/TEST-PLAN.md`: G-18 (now G-01), G-39, and the stale note of G-25.
+Lines above are unchanged in number, so existing `ADR 0001:<line>` citations stay valid.
 
 - **G-01 — where the UI document is served (FR-04, FR-35 AC2, FRD §5 #5, engine-spec §6.1).**
   The engine's single loopback listener (`127.0.0.1:<port>`) serves two routes: `POST /rpc`
@@ -118,10 +118,10 @@ unchanged in number, so existing `ADR 0001:<line>` citations stay valid.
   `http://127.0.0.1:<port>`, so the frontend's same-origin `fetch('/rpc')` sends
   `Origin: http://127.0.0.1:<port>` and `Host: 127.0.0.1:<port>` — what the guard accepts
   (`engine-spec §6.1`, FR-35 AC2). `Origin: null` never reaches the API.
-  The route prefix is `/ui/` (`UI_PATH_PREFIX`); `ui-spec §1`'s `/app/` spelling is aligned to
-  `/ui/` at PG (`engine-spec §6.1`). Serving the static files does not make `ui/` a second
-  network module: `engine/` stays the only module that opens network sockets or writes
-  downloaded files.
+  The route prefix is `/ui/` (`UI_PATH_PREFIX`), the same in FR-04, `engine-spec §6.1` and `ui-spec §1`;
+  the document is served on the API port, never on a separate UI port. Serving the static files does
+  not make `ui/` a second network module: `engine/` stays the only module that opens network
+  sockets or writes downloaded files.
 - **G-39 — the Progress stream (FR-37 AC2).** "Progress stream" means the in-process `Progress`
   channel `engine/engine` → `engine/queue` (folded by `apply_progress`), emitted at most every
   `PROGRESS_INTERVAL_NS` (250 ms); `engine/api` reads the folded registry when answering

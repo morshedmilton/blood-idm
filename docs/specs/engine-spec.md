@@ -292,7 +292,7 @@ pub struct Job {
     pub state: JobState
     pub total_size: Option<u64>
     pub downloaded: u64
-    pub ranges_supported: bool
+    pub ranges_supported: bool       // true iff the job is being split with ranged requests; false = single stream (FR-07, FR-47)
     pub validator: Validator
     pub connections: u32             // active connection count (live, not persisted)
     pub speed_bps: u64               // current rate from Progress, 0 when idle (not persisted)
@@ -2017,6 +2017,7 @@ pub struct JobDetailsView {
     pub category: str
     pub queue: str
     pub size_known: bool
+    pub ranges_supported: bool      // false = single stream: show the restart notice (FR-47 AC3)
     pub max_connections: u32
     pub speed_cap_bps: Option<u64>
     pub attempts: u32
@@ -2054,7 +2055,7 @@ pub fn ApiError.data_json(e: ApiError) -> str
 | `ui_content_type` | Extension of `path` (lowercase) → `html` `text/html; charset=utf-8`, `css` `text/css; charset=utf-8`, `js`/`mjs` `text/javascript; charset=utf-8`, `json` `application/json`, `svg` `image/svg+xml`, `png` `image/png`, `ico` `image/x-icon`, `woff2` `font/woff2`; anything else `application/octet-stream`. Pure. |
 | `token_matches` | Both inputs must be exactly 64 lowercase hex characters (else `false`); compare with `diff \|= a[i] ^ b[i]` over all 64 positions (no early exit) and equal lengths; accept only when `diff == 0` (nmh-protocol.md §10.3). |
 | `job_view` | Maps §1.4 `Job` → §7 wire `Job`: `id = JobId.to_wire`, `state = JobState.wire`, `url = url.to_text(job.url)`, `filename`, `bytes_total = total_size`, `bytes_done = downloaded`, `speed_bps = job.speed_bps`, `error = job.fail.map(\|f\| ApiFailView { code: FailCode.wire(f.code), message: f.message })`. |
-| `job_details` | UI-only view: `dest_path = Job.dest_path`, category name, queue name from `job.queue_id`, `size_known = total_size.is_some()`, caps, attempts, timestamps, segments (`state` = `"pending" \| "active" \| "done"`). |
+| `job_details` | UI-only view: `dest_path = Job.dest_path`, category name, queue name from `job.queue_id`, `size_known = total_size.is_some()`, `ranges_supported = job.ranges_supported`, caps, attempts, timestamps, segments (`state` = `"pending" \| "active" \| "done"`). `rangesSupported` is `true` only while the job is rangeable/split per FR-07 and §3.3.2 (total known and > 0, `Accept-Ranges` explicitly yes, `Length` framing, identity coding); it is `false` for a single-stream job (unknown size, no/absent range support, chunked or until-close framing, non-identity coding) and after a server ignored `Range` (200 on a ranged request → single-stream restart, §3.3.4) or resume forced `RestartSingle`. The UI shows the "will restart from the beginning" notice when it is `false` (FR-47 AC3, ui-spec §10 Q1). |
 | `ApiError.jsonrpc_code` | `-32000` for every `ApiError` variant (nmh-protocol.md §10.4). |
 | `ApiError.wire_code` | `InvalidParam` → `"E_INVALID_PARAM"`; `TooLarge` → `"E_TOO_LARGE"`; `NotFound` → `"E_NOT_FOUND"`; `Duplicate` → `"E_DUPLICATE"`; `BadState` → `"E_STATE"`; `Internal` → `"E_INTERNAL"`. |
 | `ApiError.message` | Short English text, no secrets: e.g. `InvalidParam` `"invalid parameter"`, `TooLarge` `"value too large"`, `NotFound` `"not found"`, `Duplicate` `"an active job with this URL exists"`, `BadState` `"action not valid in this state"`, `Internal` `"internal error"`. |
@@ -2138,7 +2139,7 @@ by `sanitize_headers` (§1.5), not rejected.
 | Method | Params | Result | Errors |
 |---|---|---|---|
 | `job.list` | `{ "queue"?: Name, "state"?: str }` | `{ "jobs": [Job] }` (id order; unknown filter value → empty list) | `E_INVALID_PARAM` (type mismatches only) |
-| `job.details` | `{ "jobId": str }` | `{ "job": Job, "details": { "destPath": str\|null, "category": str, "queue": str, "sizeKnown": bool, "maxConnections": u32, "speedCapBps": u64\|null, "attempts": u32, "createdAtS": u64, "updatedAtS": u64, "segments": [{ "id": u32, "start": u64, "end": u64\|null, "done": u64, "state": str }] } }` | `E_NOT_FOUND` (`jobId`) |
+| `job.details` | `{ "jobId": str }` | `{ "job": Job, "details": { "destPath": str\|null, "category": str, "queue": str, "sizeKnown": bool, "rangesSupported": bool, "maxConnections": u32, "speedCapBps": u64\|null, "attempts": u32, "createdAtS": u64, "updatedAtS": u64, "segments": [{ "id": u32, "start": u64, "end": u64\|null, "done": u64, "state": str }] } }` | `E_NOT_FOUND` (`jobId`) |
 | `job.remove` | `{ "jobId": str, "deleteFile"?: bool }` | `{ "ok": true }` | `E_NOT_FOUND` (`jobId`), `E_STATE` (`state` when not `complete`/`error`/`cancelled`), `E_INTERNAL` (storage failure) |
 | `job.set_limits` | `{ "jobId": str, "speedCapBps": u64\|null, "maxConnections": u32\|null }` (both keys required; `null` = clear/default) | `{ "job": Job }` | `E_NOT_FOUND`, `E_INVALID_PARAM` (`speedCapBps`, `maxConnections`) |
 | `queue.list` | `{}` | `{ "queues": [QueueView] }` (id order) | — |
@@ -2303,6 +2304,7 @@ jobs stop with `Quota`, `pump` blocks starts; when the window rolls the pump res
 | missing `settings` key → catalogue default on load; corrupt JSON/schema violation → whole index quarantined (no partial recovery) | FR-33 AC4 |
 | v1.1: a 404 segment fails the job immediately with `FailCode.Http` (no retry) | FR-23 AC4; FR-12 |
 | per-request memory bound: ≤ `API_MAX_BODY_BYTES + 1` body bytes buffered; 413 without buffering | FR-54 AC4; FR-58 |
+| `job.details.rangesSupported` exposes rangeable vs range-refused / single-stream jobs for the restart notice | FR-07, FR-47 AC3; §3.3.2, §3.3.4; ui-spec §10 Q1 |
 | engine serves `GET /ui/…` on the API listener; UI origin = `http://127.0.0.1:<port>` | ADR 0001 Amendment A (G-01); FR-04, FR-35 AC2 |
 | clean-room: no vendor format/string/field names | AGENT.md:22-30; ADR 0002:61-77 |
 

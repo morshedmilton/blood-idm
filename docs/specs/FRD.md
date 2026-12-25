@@ -154,9 +154,9 @@ do itself: open file, reveal in folder, path picker, shell preference get/set. T
 changes all state exclusively through the local API (`FR-34` – `FR-37`), has a strict CSP
 (`default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:`; `connect-src 'self'`),
 and never touches the file system or the network directly. **Origin/path decision:** the document is
-served at `/ui/` on the **API port**; `ui-spec §1`/`AC-UI-13` (`/app/…`) and `ADR 0001 Amendment A` (a
-separate `<ui-port>` listener) would give a different origin that the guard rejects (a different port's
-`Origin` fails, `Origin: null` fails) — those two are aligned to this FR at PG (`§5 #5`).
+served at `/ui/` on the **API port** (`engine-spec §6.1`); `ADR 0001 Amendment A` (revised) and
+`ui-spec §1`/`AC-UI-13` now state the same route — a separate `<ui-port>`, `/app/`, `file://` or
+virtual-host origin would be rejected by the guard or is not routed (`§5 #5`).
 
 **Acceptance criteria.**
 - AC1: `ui/` loads offline with the strict CSP (no `unsafe-inline`, no `unsafe-eval`); the only JS
@@ -600,16 +600,16 @@ host, port, optional credentials, bypass list of hosts/wildcards). HTTP requests
 the absolute-form request target; HTTPS uses `CONNECT host:port` with `Proxy-Authorization` when
 credentials are configured. A proxy failure is a failed attempt (retried per FR-12) and never silently
 falls back to a direct connection. Proxy credentials use Basic in v1.1 and are stored with the other
-credentials (FR-55). The Settings screen shows these controls from v1.0 (`ui-spec §2.6`); the engine
-enforces them from v1.1 (`engine-spec §0.6`).
+credentials (FR-55). In v1.0 the Settings screen shows these controls disabled with the pending note
+(FR-49); mode selection, persistence and engine enforcement all start in v1.1 (`engine-spec §0.6`).
 
 **Acceptance criteria.**
 - AC1 (v1.1): A mock HTTP proxy sees `GET http://host/path` for http URLs and `CONNECT host:443` for https
   URLs; a bypass-listed host goes direct.
 - AC2 (v1.1): Wrong proxy credentials fail the job with `auth`; an unreachable proxy fails with `network`
   after FR-12 retries and no direct request is attempted.
-- AC3 (v1.0): The selected mode and its fields persist across a UI/engine restart (settings round-trip,
-  `FR-49`).
+- AC3 (v1.1): The selected mode and its fields persist across a UI/engine restart (settings round-trip,
+  `FR-49`). (v1.0: the proxy fields are disabled pending controls and nothing is saved — FR-49 AC5.)
 
 **Source.** `E:protocols-and-media.md:45-48`; `E:ui-behavior.md:73`; `engine-spec §0.6` (deferred);
 `S:RFC 9110 §9.3.6, §11.7`; `S:RFC 9112 §3.2.2`.
@@ -1096,7 +1096,7 @@ of `engine-spec §6.5`:
 | Group | Methods |
 |---|---|
 | System | `ping` |
-| Downloads | `download.add`, `download.batch` (1–200 items, per-item results), `media.found`, `job.status`, `job.list` (filters: queue name, state), `job.details` (destination path, category, queue, caps, attempts, timestamps, segments), `job.pause`, `job.resume`, `job.cancel`, `job.remove` (`deleteFile`), `job.set_limits` (speed cap, max connections) |
+| Downloads | `download.add`, `download.batch` (1–200 items, per-item results), `media.found`, `job.status`, `job.list` (filters: queue name, state), `job.details` (destination path, category, queue, caps, attempts, timestamps, segments, `rangesSupported`), `job.pause`, `job.resume`, `job.cancel`, `job.remove` (`deleteFile`), `job.set_limits` (speed cap, max connections) |
 | Queues | `queue.list`, `queue.create`, `queue.remove`, `queue.start`, `queue.stop`, `queue.add_job`, `queue.remove_job`, `queue.set_concurrency`, `queue.set_schedule` |
 | Categories | `category.list`, `category.add`, `category.update`, `category.remove` |
 | Settings | `settings.get`, `settings.set` |
@@ -1441,10 +1441,13 @@ Open folder, Re-download, Properties, Remove; error → Retry (`job.resume`), Re
 cancelled → Remove. There is no item "Stop" action (item stop = Pause or Cancel; queue stop =
 `queue.stop`, `FR-46`), and Pause/Cancel are disabled and `aria-disabled` while the wire state is
 `assembling`. A non-rangeable (single-stream) job shows an inline notice that the file will restart from
-the beginning. State is never shown by colour alone. The progress bar uses `aria-valuenow` (integer
+the beginning; this notice is driven by `job.details.rangesSupported` (`false` ⇒ show the notice; the
+value is the job's `ranges_supported`, `engine-spec §1.4` — see §5 #19). State is never shown by colour
+alone. The progress bar uses `aria-valuenow` (integer
 0–100, refreshed ≤ 1 Hz) and `aria-valuetext`; an unknown total shows an indeterminate bar with
 `aria-valuetext="size unknown"`. The inspector shows: name, URL (copy), destination path, category,
-`job.details` fields (queue, sizeKnown, maxConnections, speedCapBps, attempts, timestamps, segments);
+`job.details` fields (queue, sizeKnown, rangesSupported, maxConnections, speedCapBps, attempts,
+timestamps, segments);
 editable: per-item speed cap in KB/s (blank = no cap → `speedCapBps: null`; 1 KB/s = 1,000 B/s) and max
 connections (blank = default → `maxConnections: null`), both sent together via `job.set_limits`, plus a
 shell-preference switch "Keep speed cap after pause/resume"; per-segment list (start / downloaded /
@@ -1457,8 +1460,8 @@ are read-only after add.
   disabled while the wire state is `assembling`.
 - AC2: `aria-valuenow` updates at most 1 Hz and matches the engine percentage; unknown size shows the
   indeterminate state.
-- AC3: The inspector segment list equals `job.details.segments` (count, ranges, progress); a range-refused
-  job shows the restart notice.
+- AC3: The inspector segment list equals `job.details.segments` (count, ranges, progress); a job whose
+  `job.details.rangesSupported` is `false` shows the restart notice, and a job with `true` does not.
 - AC4: Keyboard `P` pauses/resumes the focused/selected items and `Delete` removes them after confirmation.
 - AC5: Setting a per-item speed cap or max connections through the inspector is sent via `job.set_limits`
   and takes effect per FR-13; a blank field clears the value (`null`).
@@ -1512,9 +1515,10 @@ semantics); `engine-spec §6.5.2` (`download.batch`), `engine-spec §4.3` (`add_
 - **Downloads:** temp folder (`general.temp_dir`, Browse via the shell picker); default connections 1–16
   default 8 (`general.max_connections`); default speed cap KB/s — blank = off, range 1–10⁹ KB/s, 1 KB/s =
   1,000 B/s, sent as `speed_cap_bps` = KB/s × 1,000 or `null` (0 is not a valid value); duplicate-address
-  default Ask / Numbered copy / Overwrite / Resume (shell preference `duplicateDefault`, used by the
-  duplicate dialog; the two non-resume choices carry the pending note `Not enforced yet (engine conflict
-  policy pending)`); "Start downloads automatically after Add" (`startAfterAdd`); "Keep speed cap after
+  default Ask / Numbered copy / Overwrite / Resume (shell preference `duplicateDefault`, used as the
+  pre-selected choice in the duplicate dialog; in v1.0 only Resume existing item is available — the two
+  non-resume choices carry the pending note `Not enforced yet (engine conflict policy pending)`);
+  "Start downloads automatically after Add" (`startAfterAdd`); "Keep speed cap after
   pause/resume" (`keepSpeedCap`, default on); **Default save folder** — pending v1.1; **Clipboard
   monitoring** — pending v1.1.
 - **Network:** per-server connection overrides (host + max connections 1–16, `network.per_site_caps`);
@@ -1867,24 +1871,32 @@ FRD is the requirement of record; the companion spec or the UI is adjusted at th
 
 | # | Observation | FR | Action / owner |
 |---|---|---|---|
-| 1 | `ui-spec §2.6` says default connections 1–32; `engine-spec §0.5/§4.5` and FR-06 say 1–16 (PD gate needs 16). | FR-06 | FR-06 / engine-spec win; fix `ui-spec §2.6` range to 1–16 at PG. |
-| 2 | `ui-spec §2.2` lists a built-in "Sync queue"; `engine-spec §0.5` defines only `Main` (id 1) and there is no Site Grabber/sync feature in v1. | FR-26 | Drop the "Sync queue" label from `ui-spec §2.2` at PG. |
-| 3 | `ui-spec §2.5` shows a "Leave queue when complete" toggle; `engine-spec §4.3/§4.8` always removes complete/cancelled jobs from queue items and there is no settings key for it. | FR-26 | Remove the toggle or mark it display-only; engine behaviour is canonical. |
-| 4 | Proxy modes, clipboard monitoring, completion actions and "Default save folder" appear in `ui-spec §2.5–2.6`, but `engine-spec §0.6` defers proxy/clipboard/completion actions and the settings catalogue has no save-folder key (`downloads_dir` only seeds category folders at boot). | FR-21, FR-33, FR-49 | Kept as v1.1 / shell prefs in FR-21, FR-33, FR-49; add engine keys when the features land. |
-| 5 | **Resolved here to `engine-spec §6.1`.** The UI document is served at `http://127.0.0.1:<api-port>/ui/index.html` on the API port (the origin the guard accepts; `/ui` or `/ui/` → `index.html`). Two sibling texts describe a different origin/path: `ADR 0001 Amendment A` (a separate shell listener at `http://127.0.0.1:<ui-port>`) and `ui-spec §1`/`AC-UI-13` (`/app/…` inside WebView2 at `<api-port>`). A separate `<ui-port>` origin is rejected by the guard (`Origin` must be `http://127.0.0.1:<api-port>` or `http://localhost:<api-port>`), and `/app/…` is not a route. | FR-04, FR-35 | Align `ADR 0001 Amendment A` and `ui-spec §1`/`AC-13` to `/ui/` on the API port at PG. |
-| 6 | **Resolved here.** v1.0 follows `engine-spec §5.3.5`: a destination file is replaced only at the final atomic rename (failed download leaves it untouched); `add_job` answers `E_DUPLICATE` for an active duplicate URL, so no API path adds a second job for it. Numbered copy / Ask / a per-add conflict choice (including an Overwrite input that lets a second job for an active duplicate URL be added) is v1.1 and needs an engine input + numbered-name resolution; until then the two non-resume duplicate-dialog choices are shown disabled with `Not enforced yet (engine conflict policy pending)`. | FR-30, FR-48 | Add the v1.1 conflict input + numbered-name rule to `engine-spec` when FR-30 v1.1 starts. |
-| 7 | FR-31 requires a single engine instance per user session; `engine-spec §4/§6` do not yet describe the second-start check. | FR-31 | Add the check to `boot`/`serve` before PD; message and exit code are fixed in FR-31 AC4. |
-| 8 | `ui-spec §2.2` has an optional job "description" and properties editing; `engine-spec §1.4` Job / `DownloadRequest` have no description field. | FR-46, FR-48 | Not required in v1.0 (removed from FR-46/FR-47/FR-48); add the field or drop the UI control at PG. |
-| 9 | **Decided.** `ui-spec §2.3/§3` offers "Re-download" (complete → downloading); `engine-spec §1.5` has no transition from complete (resume is only from paused/error). | FR-15, FR-46 | UI maps Re-download to a new `download.add` with the same URL (new id); document at PG. |
-| 10 | **Decided.** `ui-spec §2.2/§3` has a "Stop" row action distinct from Pause and Remove; the engine has pause (→ paused), cancel (→ cancelled) and queue stop (→ paused). | FR-15, FR-46 | Row Pause and row Stop both call `job.pause`; Remove on an active job calls `job.cancel`; Stop queue calls `queue.stop`; clarify in `ui-spec` at PG. |
-| 11 | `ui-spec §2.2` "keep speed cap after pause/resume" toggle: the engine keeps `speedCapBps` on the job across pause/resume; the toggle is a UI choice that clears it. | FR-13 | Clarify in `ui-spec` (no engine change). |
+| 1 | **Resolved.** `ui-spec §2.6` now says default connections 1–16, matching FR-06 / `engine-spec §0.5`. | FR-06 | None. |
+| 2 | **Resolved.** `ui-spec §2.2` now states there is no sync queue in v1; FR-26 has Main + user queues. | FR-26 | None. |
+| 3 | **Resolved.** `ui-spec §2.5` now has no "Leave queue when complete" toggle; FR-26 / `engine-spec §4.3` behaviour is stated as a caption. | FR-26 | None. |
+| 4 | **Partly resolved.** Proxy modes, clipboard monitoring and completion actions are pending-v1.1 in `ui-spec §2.5–2.6` as in FR-49; "Default save folder" differs — see row 23. | FR-21, FR-33, FR-49 | See row 23. |
+| 5 | **Aligned.** The UI document is served at `http://127.0.0.1:<api-port>/ui/index.html` on the API port (the origin the guard accepts; `/ui` or `/ui/` → `index.html`). `ADR 0001 Amendment A` (revised), `ui-spec §1`/`AC-UI-13` and `engine-spec §6.1` all state `GET /ui/…` on the API port; there is no separate `<ui-port>` listener and no `/app/` path. | FR-04, FR-35 | None (stale `ui-spec §10 Q3` text is the ui-spec owner's to remove). |
+| 6 | **Resolved here.** v1.0 follows `engine-spec §5.3.5`: a destination file is replaced only at the final atomic rename (failed download leaves it untouched); `add_job` answers `E_DUPLICATE` for an active duplicate URL, so no v1.0 API path adds a second job for it (`nmh-protocol §6.4` agrees: "No overwrite path in v1"). Numbered copy / Ask / a per-add conflict choice (including an Overwrite input that lets a second job for an active duplicate URL be added) is v1.1 and needs an engine input + numbered-name resolution; until then the two non-resume duplicate-dialog choices are shown disabled with `Not enforced yet (engine conflict policy pending)`. | FR-30, FR-48 | Add the v1.1 conflict input + numbered-name rule to `engine-spec` when FR-30 v1.1 starts; `ui-spec §2.2`/`§10 Q2` to align per row 20. |
+| 7 | **Resolved.** `engine-spec §4.3` (`boot`) now enforces the single-instance rule (stderr line, exit 3) and FR-31 AC4 matches. | FR-31 | None. |
+| 8 | **Resolved.** `ui-spec §2.2` now states there is no description field (`Job`/`DownloadRequest` have none), matching FR-46/FR-47/FR-48. | FR-46, FR-48 | None. |
+| 9 | **Decided (aligned).** `ui-spec §2.3/§3` now maps Re-download to a new `download.add` with the same URL (new id), matching FR-15/FR-46. | FR-15, FR-46 | None. |
+| 10 | **Decided (aligned).** `ui-spec §3` now has no item "Stop": Pause/Cancel/`queue.stop` per FR-15/FR-46. | FR-15, FR-46 | None. |
+| 11 | **Aligned.** `ui-spec §2.2` now describes the "Keep speed cap after pause/resume" shell preference as in FR-13. | FR-13 | None. |
 | 12 | `engine-spec §8.3 #7` leaves address-class blocking for browser hand-off as a product decision for the FRD. | FR-45 | Decided here: browser hand-off to loopback/private/link-local/reserved hosts is not handed off; UI-added URLs remain unrestricted (user action). |
-| 13 | `ui-spec §2.5` "retry cap (blank/0 = unlimited)" vs `engine-spec §4.3.4/§6.5.1` (`retryCap: null` = unlimited, `0` = a real cap). | FR-27 | UI sends `null` for a blank field; fix `ui-spec §2.5` at PG. |
-| 14 | `nmh-protocol §7` lists `error` as terminal; `engine-spec §1.5` and FR-15 allow `error → queued` (resume / queue auto-retry). | FR-15, FR-26 | Read `nmh-protocol §7` as "terminal for the queue pump except auto-retry" (`engine-spec §1.5`); clarify in `nmh-protocol §7` at PG. |
-| 15 | `ui-spec §2.2` queue reorder (drag / Alt+↑/↓) has no API in v1.0: `queue.add_job`/`queue.remove_job` only append. | FR-26 | Reorder API + drag control are v1.1; drop/disable the drag handle in the v1.0 UI. |
-| 16 | `ui-spec §2.2` Add URL username/password + description fields and the "Save as numbered copy" option: no `DownloadRequest` field, userinfo is rejected (FR-05), no job description field, numbered copy is v1.1. | FR-30, FR-48 | Hide those fields/options in v1.0; add with FR-17 v1.1 / §5 #6. |
-| 17 | Orphan reporting: `Store.sweep_orphans` returns paths; `engine-spec §4.3`/`§5.3` define no log or API surface. | FR-32 | Engine log line `orphan <path>` at boot; add to `engine-spec §4.3` (`boot`) before PD. |
-| 18 | FR-32 re-derives ids after a `state.json` quarantine (`nextJobId` = highest known id + 1); `engine-spec §5.3.6` does not state the id-continuity rule. | FR-32 | Add the rule to `engine-spec §4.3` (`boot`) / `§5.3.6` before PD. |
+| 13 | **Resolved.** `ui-spec §2.5` now: blank = `null` = unlimited, `0` = no retries, matching FR-27 / `engine-spec §4.3.4`. | FR-27 | None. |
+| 14 | **Resolved.** `nmh-protocol §7` now states `error` is not terminal (resumable to `queued`), matching FR-15 / `engine-spec §1.5`. | FR-15, FR-26 | None. |
+| 15 | **Resolved.** `ui-spec §2.2` now has no drag-reorder control in v1.0 (reorder v1.1), matching FR-26. | FR-26 | None. |
+| 16 | **Partly resolved.** `ui-spec §2.2` now has no Add URL username/password, description or save-folder field; the duplicate-dialog visibility difference is rows 20 and 23. | FR-30, FR-48 | See rows 20, 23. |
+| 17 | **Resolved.** `engine-spec §4.3` (`boot`) + `§5.3.8` now write `orphan <path>` to `engine.log`, matching FR-32 AC4. | FR-32 | None. |
+| 18 | **Resolved.** `engine-spec §4.3` (`boot`) / `§5.3.6` now state the id-continuity rule (`nextJobId = highest known id + 1`), matching FR-32 AC3. | FR-32 | None. |
+| 19 | `engine-spec §6.5.3` `JobDetailsView` has no `rangesSupported` field. FR-36 and FR-47 AC3 drive the range-refused restart notice from `job.details.rangesSupported` (= the job's `ranges_supported`, `engine-spec §1.4`). | FR-36, FR-47 | Add `rangesSupported: bool` to `JobDetailsView` / `job.details` in `engine-spec §6.5.3` before PD (this also closes `ui-spec §10 Q1`). |
+| 20 | Duplicate-dialog contents — FRD (record): FR-30/FR-48 show **Save as numbered copy** / **Overwrite existing file** / **Resume existing item** + "Remember this choice"; in v1.0 only Resume is functional (selects the existing job and calls `job.resume` when `paused`/`error`), the other two are disabled with the pending note, and no v1.0 API path adds a second job for an active duplicate URL. `ui-spec §2.2`/`§10 Q2` currently show Resume / Overwrite / Cancel (Overwrite adds the job) and ask for an engine override. | FR-30, FR-48 | Align `ui-spec §2.2`/`§10 Q2` to FR-30/FR-48 (no v1.0 override; v1.1 conflict input per row 6). |
+| 21 | Shell-preference file name — FRD (record): FR-33/FR-49 `%LOCALAPPDATA%\BloodIDM\ui-prefs.json` (shell-owned, `window.bloodShell`). `ui-spec §2.6`/`AC-UI-14` currently say `<data_dir>\ui-settings.json`. | FR-33, FR-49 | Align `ui-spec` to `ui-prefs.json`. |
+| 22 | Pending-field label — FRD (record): FR-49 `Not enforced yet (v1.1)` (and `Not enforced yet (engine conflict policy pending)` for the two non-resume duplicate choices), with `data-enforcement="pending"`. `ui-spec §2.5`/`§2.6`/`AC-UI-14` currently use `Coming in v1.1`. | FR-49 | Align `ui-spec` to the FR-49 label. |
+| 23 | Settings classification — FRD (record): FR-49 keeps **duplicate-address default** as an active shell preference (`duplicateDefault`, the duplicate dialog's pre-selected choice; only Resume is effective in v1.0) and marks **Default save folder**, **Capture enabled toggle**, clipboard, proxy and completion actions pending v1.1. `ui-spec §2.6` currently marks the duplicate default as a disabled v1.1 field and `defaultSaveFolder` / `captureEnabled` as active shell preferences. | FR-49 | Align `ui-spec §2.6` to FR-49. |
+| 24 | Speed-cap off value — FRD (record): FR-49 blank = off (`speed_cap_bps: null`), range 1–10⁹ KB/s, `0` rejected (engine domain 1–10¹² B/s or null). `ui-spec §2.2`/`§2.6` currently say 0 = off (sent as null). | FR-49 | Align `ui-spec` to FR-49. |
+| 25 | Error-text truncation — FRD (record): FR-46 AC4 inline row/field text = first 80 characters + `…` (full `error.message` in the inspector and `title`), error toasts up to 300 characters + `…`. `ui-spec §3`/`§4`/`AC-UI-12` currently use a CSS-ellipsised single-line row slot and a wrapped full-text toast. | FR-46 | Align `ui-spec` to FR-46 AC4. |
+| 26 | Dropped-frame measurement — FRD (record): FR-52 AC1 measures with an in-page `requestAnimationFrame` probe over 10 s after a 2 s warm-up (frame delta = consecutive rAF `performance.now()`; ≥ 95 % ≤ 16.7 ms; dropped = delta > 25 ms; dropped/total < 5 %), `PerformanceObserver` `longtask`, `getElementsByTagName('*')`, computed `backdrop-filter`, plus a Chromium trace attached to the report. `ui-spec §8.9`/`AC-UI-9` currently use the Chromium `DroppedFrames` trace counter. | FR-52 | Align `ui-spec §8.9`/`AC-UI-9` to FR-52 AC1. |
 
 ## 6. Gate PB exit check
 
@@ -1898,7 +1910,7 @@ A reviewer can build a complete test plan from the specs when all of these hold 
       ACs are identifiable (FR-01 install, FR-51 screen-reader spot check).
 - [ ] **Test-plan dry run:** the reviewer maps every FR id to unit / integration / e2e / benchmark / manual
       tests with zero blocking questions (FR-59 AC2).
-- [ ] **Cross-spec items:** items 1–12 of §5 are either resolved or explicitly deferred with an owner.
+- [ ] **Cross-spec items:** items 1–26 of §5 are either resolved or explicitly assigned to an owner.
 - [ ] **Freeze manifest:** `FRD.md`, `engine-spec.md`, `nmh-protocol.md`, `ui-spec.md`, ADR 0001 and
       ADR 0002 are recorded with their commit hashes; later changes go through a new FR or an ADR.
 
