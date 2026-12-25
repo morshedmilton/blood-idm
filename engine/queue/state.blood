@@ -1,0 +1,484 @@
+// state.json wire encoding/decoding and load helpers (§5.3.6, §4.3 boot).
+namespace bloodidm.queue
+
+@derive(std.Json)
+priv struct WireDate { year: u16, month: u8, day: u8 }
+
+@derive(std.Json)
+priv struct WireSchedule {
+    enabledStart: bool
+    enabledStop: bool
+    startMinute: u16
+    stopMinute: u16
+    days: u8
+    oneTime: Option<WireDate>
+    repeatMinutes: u32
+    retryCap: Option<u32>
+}
+
+@derive(std.Json)
+priv struct WireQueue {
+    id: u32
+    name: str
+    concurrency: u32
+    active: bool
+    items: Vec<str>
+    schedule: WireSchedule
+}
+
+@derive(std.Json)
+priv struct WireCategory {
+    name: str
+    folder: str
+    extensions: Vec<str>
+    sites: Vec<str>
+    builtin: bool
+}
+
+@derive(std.Json)
+priv struct WireFireLog { queueId: u32, startKey: Option<u64>, stopKey: Option<u64> }
+
+@derive(std.Json)
+priv struct WireMeter { headMinute: u64, windowMinutes: u64, bytes: Vec<u64> }
+
+@derive(std.Json)
+priv struct WireFail { code: str, message: str }
+
+@derive(std.Json)
+priv struct WireJob {
+    id: str
+    url: str
+    originUrl: str
+    category: str
+    destDir: str
+    suggestedFilename: Option<str>
+    filename: Option<str>
+    state: str
+    totalSize: Option<u64>
+    downloaded: u64
+    rangesSupported: bool
+    etag: Option<str>
+    lastModified: Option<str>
+    maxConnections: u32
+    speedCapBps: Option<u64>
+    queueId: u32
+    attempts: u32
+    retryAtS: u64
+    pauseOrigin: Option<str>
+    fail: Option<WireFail>
+    createdAtS: u64
+    updatedAtS: u64
+}
+
+@derive(std.Json)
+priv struct WireState {
+    version: u64
+    nextJobId: u64
+    nextQueueId: u32
+    @std.Json(raw) settings: str
+    categories: Vec<WireCategory>
+    queues: Vec<WireQueue>
+    fireLogs: Vec<WireFireLog>
+    meter: WireMeter
+    jobs: Vec<WireJob>
+}
+
+@derive(std.Json)
+priv struct WireApiDesc {
+    version: u64
+    port: u16
+    token: str
+    pid: u32
+}
+
+pub fn core_of(reg: Registry) -> RegistryCore {
+    RegistryCore {
+        jobs: reg.jobs.clone(),
+        queues: reg.queues.clone(),
+        categories: reg.categories.clone(),
+        settings: reg.settings.clone(),
+        meter: reg.meter.clone(),
+        fire_logs: reg.fire_logs.clone(),
+        media: reg.media.clone(),
+        next_job_id: reg.next_job_id,
+        next_queue_id: reg.next_queue_id,
+    }
+}
+
+pub fn reg_of_core(c: RegistryCore) -> Registry {
+    Registry {
+        jobs: c.jobs.clone(),
+        queues: c.queues.clone(),
+        categories: c.categories.clone(),
+        settings: c.settings.clone(),
+        meter: c.meter.clone(),
+        fire_logs: c.fire_logs.clone(),
+        media: c.media.clone(),
+        runs: [],
+        next_job_id: c.next_job_id,
+        next_queue_id: c.next_queue_id,
+    }
+}
+
+priv fn pause_origin_wire(p: Option<bloodidm.job.PauseOrigin>) -> Option<str> {
+    match p {
+        .Some(.User) => .Some("user".clone()),
+        .Some(.QueueStop) => .Some("queue_stop".clone()),
+        .Some(.Quota) => .Some("quota".clone()),
+        .None => .None,
+    }
+}
+
+priv fn pause_origin_from_wire(s: str) -> Option<bloodidm.job.PauseOrigin> {
+    if s == "user" { return .Some(.User) }
+    if s == "queue_stop" { return .Some(.QueueStop) }
+    if s == "quota" { return .Some(.Quota) }
+    .None
+}
+
+priv fn state_from_wire(s: str) -> Option<bloodidm.job.JobState> {
+    if s == "queued" { return .Some(.Queued) }
+    if s == "connecting" { return .Some(.Connecting) }
+    if s == "downloading" { return .Some(.Downloading) }
+    if s == "paused" { return .Some(.Paused) }
+    if s == "assembling" { return .Some(.Assembling) }
+    if s == "complete" { return .Some(.Complete) }
+    if s == "error" { return .Some(.Error) }
+    if s == "cancelled" { return .Some(.Cancelled) }
+    .None
+}
+
+pub fn encode_state(reg: Registry) -> str {
+    let ws: Vec<WireSchedule> = []
+    let oqs: Vec<WireQueue> = []
+    for q in reg.queues {
+        let s: Schedule = q.schedule
+        let ot: Option<WireDate> = match s.one_time {
+            .Some(d) => .Some(WireDate { year: d.year, month: d.month, day: d.day }),
+            .None => .None,
+        }
+        let wsch: WireSchedule = WireSchedule {
+            enabledStart: s.start_enabled,
+            enabledStop: s.stop_enabled,
+            startMinute: s.start_minute,
+            stopMinute: s.stop_minute,
+            days: s.days,
+            oneTime: ot,
+            repeatMinutes: s.repeat_minutes,
+            retryCap: s.retry_cap,
+        }
+        let items: Vec<str> = []
+        for it in q.items { items.push(bloodidm.job.JobId.to_wire(it)) }
+        oqs.push(WireQueue {
+            id: q.id.raw,
+            name: q.name.clone(),
+            concurrency: q.concurrency,
+            active: q.active,
+            items: items,
+            schedule: wsch,
+        })
+    }
+    let ocs: Vec<WireCategory> = []
+    for c in reg.categories {
+        ocs.push(WireCategory {
+            name: c.name.clone(),
+            folder: c.folder.clone(),
+            extensions: c.extensions.clone(),
+            sites: c.sites.clone(),
+            builtin: c.builtin,
+        })
+    }
+    let ofls: Vec<WireFireLog> = []
+    for fl in reg.fire_logs {
+        ofls.push(WireFireLog { queueId: fl.0.raw, startKey: fl.1.start_key, stopKey: fl.1.stop_key })
+    }
+    let wm: WireMeter = WireMeter {
+        headMinute: reg.meter.head_minute,
+        windowMinutes: reg.meter.window_minutes,
+        bytes: reg.meter.bytes.clone(),
+    }
+    let wjobs: Vec<WireJob> = []
+    for j in reg.jobs {
+        let wf: Option<WireFail> = match j.fail {
+            .Some(f) => .Some(WireFail { code: fail_wire(f.code), message: f.message.clone() }),
+            .None => .None,
+        }
+        wjobs.push(WireJob {
+            id: bloodidm.job.JobId.to_wire(j.id),
+            url: bloodidm.url.to_text(j.url.clone()),
+            originUrl: bloodidm.url.to_text(j.origin_url.clone()),
+            category: j.category.clone(),
+            destDir: j.dest_dir.clone(),
+            suggestedFilename: j.suggested_filename.clone(),
+            filename: j.filename.clone(),
+            state: bloodidm.job.JobState.wire(j.state),
+            totalSize: j.total_size,
+            downloaded: j.downloaded,
+            rangesSupported: j.ranges_supported,
+            etag: j.validator.etag.clone(),
+            lastModified: j.validator.last_modified.clone(),
+            maxConnections: j.max_connections,
+            speedCapBps: j.speed_cap_bps,
+            queueId: j.queue_id.raw,
+            attempts: j.attempts,
+            retryAtS: j.retry_at_s,
+            pauseOrigin: pause_origin_wire(j.pause_origin),
+            fail: wf,
+            createdAtS: j.created_at_s,
+            updatedAtS: j.updated_at_s,
+        })
+    }
+    let st: WireState = WireState {
+        version: 1,
+        nextJobId: reg.next_job_id,
+        nextQueueId: reg.next_queue_id,
+        settings: settings_catalogue_json(reg.clone()),
+        categories: ocs,
+        queues: oqs,
+        fireLogs: ofls,
+        meter: wm,
+        jobs: wjobs,
+    }
+    std.json.encode<WireState>(st)
+}
+
+priv fn decode_state_core(
+    text: str,
+    data_dir: str,
+    downloads_dir: str,
+    temp_override: Option<str>,
+    now_min: u64,
+) -> Option<Registry> fails { std.json.Bad } {
+    let w: WireState = std.json.decode<WireState>(text)?
+    if w.version != 1 { return .None }
+    let mut_reg: Registry = default_registry(data_dir, downloads_dir, temp_override, now_min)
+    // Settings keys: present values validated/applied; absent keys keep defaults.
+    let cur: std.json.Cursor = std.json.Cursor.new(w.settings)
+    if cur.kind()? != .Object { return .None }
+    let fit: std.json.Cursor = cur
+    loop {
+        match fit.next_field()? {
+            .None => break,
+            .Some(f) => {
+                let k: str = f.key_str()?
+                let raw_b: [u8] = f.value.raw()?
+                let raw: str = std.text.from_utf8_lossy(raw_b)
+                if !settings_apply_json_field(mut mut_reg, k.clone(), raw, now_min * 60) {
+                    return .None
+                }
+            }
+        }
+    }
+    // Categories
+    let cats: Vec<Category> = []
+    for c in w.categories {
+        if !valid_name(c.name.clone()) { return .None }
+        if !is_abs_path(c.folder.clone()) { return .None }
+        cats.push(Category {
+            name: c.name.clone(),
+            folder: c.folder.clone(),
+            extensions: c.extensions.clone(),
+            sites: c.sites.clone(),
+            builtin: c.builtin,
+        })
+    }
+    mut_reg.categories = cats
+    // Queues
+    let qs: Vec<Queue> = []
+    let mut_max_q: u32 = 1
+    for q in w.queues {
+        if q.id == 0 { return .None }
+        let items: Vec<bloodidm.job.JobId> = []
+        for it in q.items {
+            match bloodidm.job.JobId.from_wire(it.clone()) {
+                .Some(id) => items.push(id),
+                .None => return .None,
+            }
+        }
+        let s: Schedule = Schedule {
+            start_enabled: q.schedule.enabledStart,
+            stop_enabled: q.schedule.enabledStop,
+            start_minute: q.schedule.startMinute,
+            stop_minute: q.schedule.stopMinute,
+            days: q.schedule.days,
+            one_time: match q.schedule.oneTime {
+                .Some(d) => .Some(Date { year: d.year, month: d.month, day: d.day }),
+                .None => .None,
+            },
+            repeat_minutes: q.schedule.repeatMinutes,
+            retry_cap: q.schedule.retryCap,
+        };
+        if !default_schedule_ok(s.clone()) {
+            // schedule defaults still valid; reject impossible values
+            if q.schedule.startMinute > 1439 || q.schedule.stopMinute > 1439 { return .None }
+            if (q.schedule.days & 128) != 0 { return .None }
+            if q.schedule.repeatMinutes != 0 && (q.schedule.repeatMinutes < 5 || q.schedule.repeatMinutes > 1440) { return .None }
+        }
+        if q.concurrency < 1 || q.concurrency > QUEUE_MAX_CONCURRENCY { return .None }
+        if q.id > mut_max_q { mut_max_q = q.id }
+        qs.push(Queue {
+            id: bloodidm.job.QueueId { raw: q.id },
+            name: q.name.clone(),
+            items: items,
+            concurrency: q.concurrency,
+            active: q.active,
+            schedule: s,
+        })
+    }
+    // Ensure Main always exists.
+    let has_main: bool = false
+    for q in qs { if q.id == MAIN_QUEUE_ID { has_main = true } }
+    if !has_main {
+        let mq: Queue = Queue {
+            id: MAIN_QUEUE_ID,
+            name: MAIN_QUEUE_NAME.clone(),
+            items: [],
+            concurrency: QUEUE_DEFAULT_CONCURRENCY,
+            active: false,
+            schedule: default_schedule(),
+        }
+        qs.push(mq)
+    }
+    mut_reg.queues = qs
+    if mut_reg.next_queue_id < mut_max_q + 1 { mut_reg.next_queue_id = mut_max_q + 1 }
+    if mut_reg.next_queue_id < 2 { mut_reg.next_queue_id = 2 }
+    // Fire logs
+    let fls: Vec<(bloodidm.job.QueueId, FireLog)> = []
+    for fl in w.fireLogs {
+        fls.push((bloodidm.job.QueueId { raw: fl.queueId }, FireLog { start_key: fl.startKey, stop_key: fl.stopKey }))
+    }
+    mut_reg.fire_logs = fls
+    // Meter
+    if w.meter.windowMinutes == 0 || w.meter.bytes.len() != w.meter.windowMinutes + 1 { return .None }
+    mut_reg.meter = QuotaMeter {
+        window_minutes: w.meter.windowMinutes,
+        head_minute: w.meter.headMinute,
+        bytes: w.meter.bytes.clone(),
+    }
+    if mut_reg.meter.window_minutes % 60 != 0 { return .None }
+    // Jobs
+    let jobs: Vec<bloodidm.job.Job> = []
+    let known: u64 = 0
+    for jw in w.jobs {
+        let jid: bloodidm.job.JobId = match bloodidm.job.JobId.from_wire(jw.id.clone()) {
+            .Some(v) => v,
+            .None => return .None,
+        };
+        let u_res: Result<bloodidm.url.Url, bloodidm.url.UrlError> = try {
+            Result<bloodidm.url.Url, bloodidm.url.UrlError>.Ok { value: bloodidm.url.parse(jw.url.clone())? }
+        } catch {
+            e => Result<bloodidm.url.Url, bloodidm.url.UrlError>.Err { error: e },
+        }
+        let u: bloodidm.url.Url = match move u_res { .Ok(v) => v, .Err(_) => return .None }
+        let ou_res: Result<bloodidm.url.Url, bloodidm.url.UrlError> = try {
+            Result<bloodidm.url.Url, bloodidm.url.UrlError>.Ok { value: bloodidm.url.parse(jw.originUrl.clone())? }
+        } catch {
+            e => Result<bloodidm.url.Url, bloodidm.url.UrlError>.Err { error: e },
+        }
+        let ou: bloodidm.url.Url = match move ou_res { .Ok(v) => v, .Err(_) => return .None }
+        let st: bloodidm.job.JobState = match state_from_wire(jw.state.clone()) {
+            .Some(v) => v,
+            .None => return .None,
+        }
+        let po: Option<bloodidm.job.PauseOrigin> = match jw.pauseOrigin {
+            .None => .None,
+            .Some(ps) => match pause_origin_from_wire(ps.clone()) {
+                .Some(v) => .Some(v),
+                .None => return .None,
+            },
+        }
+        let fopt: Option<bloodidm.job.JobFail> = match jw.fail {
+            .None => .None,
+            .Some(fw) => match fail_from_wire(fw.code.clone()) {
+                .Some(fc) => .Some(bloodidm.job.JobFail { code: fc, message: fw.message.clone() }),
+                .None => return .None,
+            },
+        }
+        let mut_st: bloodidm.job.JobState = st
+        let mut_po: Option<bloodidm.job.PauseOrigin> = po
+        if st == .Connecting || st == .Downloading || st == .Assembling {
+            mut_st = .Paused
+            mut_po = .Some(bloodidm.job.PauseOrigin.QueueStop)
+        }
+        let mut_mc: u32 = jw.maxConnections
+        if mut_mc < MIN_CONNECTIONS { mut_mc = MIN_CONNECTIONS }
+        if mut_mc > MAX_CONNECTIONS { mut_mc = MAX_CONNECTIONS }
+        let job: bloodidm.job.Job = bloodidm.job.Job {
+            id: jid,
+            url: u.clone(),
+            origin_url: ou.clone(),
+            category: jw.category.clone(),
+            dest_dir: jw.destDir.clone(),
+            suggested_filename: jw.suggestedFilename.clone(),
+            filename: jw.filename.clone(),
+            state: mut_st,
+            total_size: jw.totalSize,
+            downloaded: jw.downloaded,
+            ranges_supported: jw.rangesSupported,
+            validator: bloodidm.job.Validator { etag: jw.etag.clone(), last_modified: jw.lastModified.clone() },
+            connections: 0,
+            speed_bps: 0,
+            max_connections: mut_mc,
+            speed_cap_bps: jw.speedCapBps,
+            queue_id: bloodidm.job.QueueId { raw: jw.queueId },
+            headers: [],
+            attempts: jw.attempts,
+            retry_at_s: jw.retryAtS,
+            stop_requested: .None,
+            pause_origin: mut_po,
+            fail: fopt,
+            created_at_s: jw.createdAtS,
+            updated_at_s: jw.updatedAtS,
+            next_segment_id: 0,
+        }
+        if jid.raw > known { known = jid.raw }
+        jobs.push(job)
+    }
+    // Jobs in ascending id order.
+    let sorted: Vec<bloodidm.job.Job> = []
+    let used: Vec<bool> = []
+    for _ in 0..jobs.len() { used.push(false) }
+    let mut_k: u64 = 0
+    while mut_k < jobs.len() {
+        let mut_best: u64 = 0
+        let mut_found: bool = false
+        let mut_i: u64 = 0
+        while mut_i < jobs.len() {
+            if !used[mut_i] {
+                if !mut_found || jobs[mut_i].id.raw < jobs[mut_best].id.raw {
+                    mut_best = mut_i
+                    mut_found = true
+                }
+            }
+            mut_i += 1
+        }
+        used[mut_best] = true
+        sorted.push(jobs[mut_best].clone())
+        mut_k += 1
+    }
+    mut_reg.jobs = sorted
+    let next_from_file: u64 = if w.nextJobId > 0 { w.nextJobId - 1 } else { 0 }
+    let hi: u64 = if next_from_file > known { next_from_file } else { known }
+    mut_reg.next_job_id = hi + 1
+    .Some(mut_reg)
+}
+
+pub fn decode_state(
+    text: str,
+    data_dir: str,
+    downloads_dir: str,
+    temp_override: Option<str>,
+    now_min: u64,
+) -> Option<Registry> {
+    let r: Result<Option<Registry>, std.json.Bad> = try {
+        Result<Option<Registry>, std.json.Bad>.Ok {
+            value: decode_state_core(text, data_dir, downloads_dir, temp_override, now_min)?,
+        }
+    } catch {
+        e => Result<Option<Registry>, std.json.Bad>.Err { error: e },
+    }
+    match move r {
+        .Ok(v) => v,
+        .Err(_) => .None,
+    }
+}

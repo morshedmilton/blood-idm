@@ -1,0 +1,105 @@
+// Logical API error shared by the queue and the JSON-RPC layer (§6.2, §6.3).
+namespace bloodidm.api
+
+@derive(Eq, Show)
+pub enum ApiError {
+    InvalidParam { field: str }
+    TooLarge { field: str, limit: u64 }
+    NotFound { field: str }
+    Duplicate { job_id: str }
+    BadState { state: str }
+    Internal
+}
+
+priv fn json_quote(s: str) -> str {
+    let bs: u8 = 92
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_byte('"')
+    for i in 0..s.len() {
+        let c: u8 = s.byte(i)
+        if c == '"' || c == bs {
+            b.push_byte(bs)
+            b.push_byte(c)
+        } else if c == 10 {
+            b.push_byte(bs)
+            b.push_byte('n')
+        } else if c == 13 {
+            b.push_byte(bs)
+            b.push_byte('r')
+        } else if c == 9 {
+            b.push_byte(bs)
+            b.push_byte('t')
+        } else if c < 32 {
+            b.push_byte('?')
+        } else {
+            b.push_byte(c)
+        }
+    }
+    b.push_byte('"')
+    std.text.from_utf8_lossy(b.view_of())
+}
+
+pub fn ApiError.jsonrpc_code(e: ApiError) -> i32 {
+    let _ = e
+    -32000
+}
+
+pub fn ApiError.wire_code(e: ApiError) -> str {
+    match e {
+        .InvalidParam { .. } => "E_INVALID_PARAM",
+        .TooLarge { .. } => "E_TOO_LARGE",
+        .NotFound { .. } => "E_NOT_FOUND",
+        .Duplicate { .. } => "E_DUPLICATE",
+        .BadState { .. } => "E_STATE",
+        .Internal => "E_INTERNAL",
+    }
+}
+
+pub fn ApiError.message(e: ApiError) -> str {
+    match e {
+        .InvalidParam { .. } => "invalid parameter",
+        .TooLarge { .. } => "value too large",
+        .NotFound { .. } => "not found",
+        .Duplicate { .. } => "an active job with this URL exists",
+        .BadState { .. } => "action not valid in this state",
+        .Internal => "internal error",
+    }
+}
+
+pub fn ApiError.data_json(e: ApiError) -> str {
+    match e {
+        .InvalidParam { field } => {
+            let s: str = "{\"code\":\"E_INVALID_PARAM\",\"field\":"
+            s.push(json_quote(field.clone()))
+            s.push("}")
+            s
+        }
+        .TooLarge { field, limit } => {
+            let s: str = "{\"code\":\"E_TOO_LARGE\",\"field\":"
+            s.push(json_quote(field.clone()))
+            s.push(",\"limit\":")
+            std.text.push_u64(mut s, limit)
+            s.push("}")
+            s
+        }
+        .NotFound { field } => {
+            let s: str = "{\"code\":\"E_NOT_FOUND\",\"field\":"
+            s.push(json_quote(field.clone()))
+            s.push("}")
+            s
+        }
+        .Duplicate { job_id } => {
+            let s: str = "{\"code\":\"E_DUPLICATE\",\"jobId\":"
+            s.push(json_quote(job_id.clone()))
+            s.push("}")
+            s
+        }
+        .BadState { state } => {
+            let s: str = "{\"code\":\"E_STATE\",\"state\":"
+            s.push(json_quote(state.clone()))
+            s.push("}")
+            s
+        }
+        .Internal => "{\"code\":\"E_INTERNAL\"}".clone(),
+    }
+}

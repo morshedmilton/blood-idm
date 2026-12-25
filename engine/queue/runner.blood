@@ -1,0 +1,476 @@
+// Runner loop: pump jobs, fork transfers and progress monitors, fold records, persist state (§4.6).
+namespace bloodidm.queue
+
+priv struct DispatchJob {
+    job: bloodidm.job.Job
+    cfg: bloodidm.transfer.RunConfig
+}
+
+priv struct PassResult {
+    started: Vec<DispatchJob>
+    delete_jobs: Vec<bloodidm.job.JobId>
+    processed: Vec<bloodidm.job.JobId>
+    dirty: bool
+}
+
+priv enum RunnerErr {
+    Store(bloodidm.store.StoreError)
+    Io(std.sys.IoError)
+}
+
+priv fn runner_fail(e: RunnerErr) fails { bloodidm.store.StoreError, std.sys.IoError } {
+    match e {
+        .Store(x) => fail x.clone(),
+        .Io(x) => fail x.clone(),
+    }
+}
+
+
+pub fn EngineHandle.wake(h: EngineHandle) -> () {
+    let _ = std.sync.Sink.try_send<RunnerEvent>(h.wake_sink, RunnerEvent.Wake)
+}
+
+priv fn persist_state(reg_sh: std.sync.Shared<std.sync.Mutex<RegistryCore>>, store: bloodidm.store.Store) -> Result<(), RunnerErr> needs { std.sys.Fs } {
+    let text: str = std.sync.Shared.with_mutex<RegistryCore, str>(reg_sh, |mut core: RegistryCore| -> str {
+        let reg: Registry = reg_of_core(core.clone())
+        encode_state(reg)
+    })
+    let r: Result<(), RunnerErr> = try {
+        Result<(), RunnerErr>.Ok { value: store.write_state(text)? }
+    } catch {
+        std.sys.IoError { kind, path } => Result<(), RunnerErr>.Err { error: RunnerErr.Io(std.sys.io(kind, path)) },
+        e => Result<(), RunnerErr>.Err { error: RunnerErr.Store(e.clone()) },
+    }
+    r
+}
+
+priv fn request_pause_all(reg_sh: std.sync.Shared<std.sync.Mutex<RegistryCore>>) -> () {
+    let _ = std.sync.Shared.with_mutex<RegistryCore, ()>(reg_sh, |mut core: RegistryCore| {
+        for i in 0..core.jobs.len() {
+            let st: bloodidm.job.JobState = core.jobs[i].state
+            if (st == .Connecting || st == .Downloading) && core.jobs[i].stop_requested.is_none() {
+                core.jobs[i].stop_requested = .Some(bloodidm.job.StopReason.Pause)
+            }
+        }
+    })
+}
+
+// --- local civil time for the scheduler tick --------------------------------
+
+priv fn floor_div(a: i64, b: i64) -> i64 {
+    let q: i64 = a / b
+    if (a % b != 0) && ((a < 0) != (b < 0)) { q - 1 } else { q }
+}
+
+priv fn floor_mod(a: i64, b: i64) -> i64 {
+    a - floor_div(a, b) * b
+}
+
+priv fn civil_from_days(z: i64) -> Date {
+    let zz: i64 = z + 719468
+    let era: i64 = floor_div(if zz >= 0 { zz } else { zz - 146096 }, 146097)
+    let doe: i64 = zz - era * 146097
+    let yoe: i64 = (doe - floor_div(doe, 1460) + floor_div(doe, 36524) - floor_div(doe, 146096)) / 365
+    let y: i64 = yoe + era * 400
+    let doy: i64 = doe - (365 * yoe + floor_div(yoe, 4) - floor_div(yoe, 100))
+    let mp: i64 = (5 * doy + 2) / 153
+    let d: i64 = doy - (153 * mp + 2) / 5 + 1
+    let m: i64 = mp + (if mp < 10 { 3 } else { -9 })
+    let year: i64 = y + (if m <= 2 { 1 } else { 0 })
+    Date { year: year.to_u16(), month: m.to_u8(), day: d.to_u8() }
+}
+
+priv fn scheduler_pass(mut reg: Registry, now_s: u64, now_min: u64) -> bool needs { std.tasks.Tasks, std.sys.Clock } {
+    let wall: std.time.Timestamp = std.sys.Clock.wall()
+    let off_r: Result<i64, std.sys.IoError> = try {
+        Result<i64, std.sys.IoError>.Ok { value: std.sys.Clock.zone_offset(wall)? }
+    } catch {
+        e => Result<i64, std.sys.IoError>.Err { error: e },
+    }
+    let off: i64 = match move off_r { .Ok(v) => v, .Err(_) => 0 }
+    let secs: i64 = floor_div(wall.ns, 1_000_000_000) + off
+    let days: i64 = floor_div(secs, 86400)
+    let secs_day: i64 = floor_mod(secs, 86400)
+    let minute: u16 = (secs_day / 60).to_u16()
+    let wd_i: i64 = floor_mod(days + 3, 7)
+    let day: u8 = wd_i.to_u8()
+    let date: Date = civil_from_days(days)
+    let now_key: u64 = now_min
+    let dirty: bool = false
+    let names: Vec<str> = []
+    for q in reg.queues { names.push(q.name.clone()) }
+    for name in names {
+        let qi: u64 = match find_queue_idx_by_name(reg, name.clone()) { .Some(i) => i, .None => continue }
+        let qid: bloodidm.job.QueueId = reg.queues[qi].id
+        let sched: Schedule = reg.queues[qi].schedule.clone()
+        let log: FireLog = get_fire_log(reg, qid)
+        match due(sched, day, minute, date, now_key, log) {
+            .None => (),
+            .Some(.Stop) => {
+                let sr: Result<Queue, bloodidm.api.ApiError> = try {
+                    Result<Queue, bloodidm.api.ApiError>.Ok { value: queue_stop(mut reg, name.clone(), now_s)? }
+                } catch {
+                    e => Result<Queue, bloodidm.api.ApiError>.Err { error: e },
+                }
+                match move sr { .Ok(_) => (), .Err(_) => () }
+                let nl: FireLog = FireLog { start_key: log.start_key, stop_key: .Some(now_key) }
+                set_fire_log(mut reg, qid, nl)
+                dirty = true
+            }
+            .Some(.Start) => {
+                let sr: Result<Queue, bloodidm.api.ApiError> = try {
+                    Result<Queue, bloodidm.api.ApiError>.Ok { value: queue_start(mut reg, name.clone(), now_s)? }
+                } catch {
+                    e => Result<Queue, bloodidm.api.ApiError>.Err { error: e },
+                }
+                match move sr { .Ok(_) => (), .Err(_) => () }
+                let nl: FireLog = FireLog { start_key: .Some(now_key), stop_key: log.stop_key }
+                set_fire_log(mut reg, qid, nl)
+                if reg.queues[qi].schedule.one_time.is_some() {
+                    reg.queues[qi].schedule.start_enabled = false
+                }
+                dirty = true
+            },
+        }
+    }
+    dirty
+}
+
+priv fn get_fire_log(reg: Registry, qid: bloodidm.job.QueueId) -> FireLog {
+    for fl in reg.fire_logs {
+        if fl.0 == qid { return fl.1 }
+    }
+    FireLog { start_key: .None, stop_key: .None }
+}
+
+priv fn set_fire_log(mut reg: Registry, qid: bloodidm.job.QueueId, log: FireLog) -> () {
+    let out: Vec<(bloodidm.job.QueueId, FireLog)> = []
+    let seen: bool = false
+    for fl in reg.fire_logs {
+        if fl.0 == qid {
+            out.push((qid, log))
+            seen = true
+        } else {
+            out.push((fl.0, fl.1))
+        }
+    }
+    if !seen { out.push((qid, log)) }
+    reg.fire_logs = out
+}
+
+// --- job task, progress monitor and stop watcher -----------------------------
+
+priv fn apply_progress_one(reg_sh: std.sync.Shared<std.sync.Mutex<RegistryCore>>, pr: bloodidm.transfer.Progress, now_s: u64) needs { std.tasks.Tasks } {
+    let _ = std.sync.Shared.with_mutex<RegistryCore, ()>(reg_sh, |mut core: RegistryCore| {
+        let reg: Registry = reg_of_core(core.clone())
+        apply_progress(mut reg, pr.clone(), now_s)
+        enforce_quota(mut reg, now_s)
+        core = core_of(reg)
+    })
+}
+
+priv fn monitor_progress(
+    rx: std.sync.Receiver<bloodidm.transfer.Progress>,
+    reg_sh: std.sync.Shared<std.sync.Mutex<RegistryCore>>,
+) needs { std.tasks.Tasks, std.sys.Clock } {
+    loop {
+        match rx.recv_timeout(50_000_000) {
+            .Ok(p) => {
+                let now_s: u64 = wall_now_s()
+                apply_progress_one(reg_sh, p, now_s)
+            }
+            .Err(std.sync.RecvTimeoutError.Timeout) => (),
+            .Err(std.sync.RecvTimeoutError.Closed) => break,
+        }
+    }
+}
+
+priv fn watcher_loop(
+    tok: std.tasks.CancelToken,
+    jid: bloodidm.job.JobId,
+    reg_sh: std.sync.Shared<std.sync.Mutex<RegistryCore>>,
+) needs { std.tasks.Tasks } {
+    loop {
+        if tok.is_cancelled() { break }
+        let stop_req: bool = std.sync.Shared.with_mutex<RegistryCore, bool>(reg_sh, |mut core: RegistryCore| -> bool {
+            match find_job_core(core, jid) {
+                .Some(i) => core.jobs[i].stop_requested.is_some(),
+                .None => false,
+            }
+        })
+        if stop_req {
+            tok.cancel()
+            break
+        }
+        if tok.wait_timeout(20_000_000) { break }
+    }
+}
+
+priv fn find_job_core(core: RegistryCore, id: bloodidm.job.JobId) -> Option<u64> {
+    for i in 0..core.jobs.len() {
+        if core.jobs[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+priv fn job_task(
+    jid: bloodidm.job.JobId,
+    reg_sh: std.sync.Shared<std.sync.Mutex<RegistryCore>>,
+    event_sink: std.sync.Sink<RunnerEvent>,
+    store: bloodidm.store.Store,
+    dispatch: std.sync.Shared<std.sync.Mutex<Vec<DispatchJob>>>,
+) needs { std.tasks.Tasks, std.sys.Clock, std.sys.Fs, bloodidm.queue.JobExec } {
+    // Claim the snapshot queued by the runner loop.
+    let dsh: std.sync.Shared<std.sync.Mutex<Vec<DispatchJob>>> = dispatch.share()
+    defer std.sync.Shared.release_mutex<Vec<DispatchJob>>(move dsh)
+    let item_opt: Option<DispatchJob> = std.sync.Shared.with_mutex<Vec<DispatchJob>, Option<DispatchJob>>(dsh, |mut v: Vec<DispatchJob>| -> Option<DispatchJob> {
+        let idx: Option<u64> = .None
+        for i in 0..v.len() {
+            if v[i].job.id == jid { idx = .Some(i) }
+        }
+        match idx {
+            .Some(i) => v.try_remove(i),
+            .None => .None,
+        }
+    })
+    let item: DispatchJob = match move item_opt {
+        .Some(x) => x,
+        .None => {
+            let sk0: std.sync.Sink<RunnerEvent> = event_sink.share()
+            let _ = std.sync.Sink.send<RunnerEvent>(sk0, RunnerEvent.Record(RunRecord { job: jid, outcome: .Failed, fail: .Internal, detail: 0 }))
+            std.sync.Sink.release(move sk0)
+            return
+        }
+    }
+    let job: bloodidm.job.Job = item.job.clone()
+    let cfg: bloodidm.transfer.RunConfig = item.cfg
+    let res: JobExecResult = if std.tasks.Tasks.width() == 1 {
+        // Inline Tasks.Deterministic: run synchronously, then fold queued progress.
+        let cs: std.tasks.CancelSource = std.tasks.CancelSource.new()
+        let tok: std.tasks.CancelToken = cs.token()
+        let ch: std.sync.Channel<bloodidm.transfer.Progress> = std.sync.Channel.new<bloodidm.transfer.Progress>(0)
+        let sk: std.sync.Sink<bloodidm.transfer.Progress> = ch.sink()
+        let out: JobExecResult = JobExec.run(job.clone(), cfg, tok, store, move sk)
+        let now_s: u64 = wall_now_s()
+        let evs: Vec<bloodidm.transfer.Progress> = std.sync.Channel.into_vec<bloodidm.transfer.Progress>(move ch)
+        for i in 0..evs.len() {
+            apply_progress_one(reg_sh, evs[i], now_s)
+        }
+        std.tasks.CancelSource.close(move cs)
+        out
+    } else {
+        let stop_cs: std.tasks.CancelSource = std.tasks.CancelSource.new()
+        let stop_tok: std.tasks.CancelToken = stop_cs.token()
+        let pch: std.sync.Channel<bloodidm.transfer.Progress> = std.sync.Channel.new<bloodidm.transfer.Progress>(0)
+        let psink: std.sync.Sink<bloodidm.transfer.Progress> = pch.sink()
+        let out: JobExecResult = std.sync.Channel.with_receiver<bloodidm.transfer.Progress, JobExecResult>(pch, |rx: std.sync.Receiver<bloodidm.transfer.Progress>| -> JobExecResult {
+            scope(max_concurrency = 4) {
+                let mon = fork {
+                    let r2: std.sync.Receiver<bloodidm.transfer.Progress> = rx.share()
+                    defer std.sync.Receiver.release<bloodidm.transfer.Progress>(move r2)
+                    monitor_progress(r2, reg_sh)
+                }
+                let watch = fork {
+                    watcher_loop(stop_tok, jid, reg_sh)
+                }
+                let r_out: JobExecResult = JobExec.run(job.clone(), cfg, stop_tok, store, move psink)
+                stop_tok.cancel()
+                std.tasks.Task.join_ok(move watch)
+                std.tasks.Task.join_ok(move mon)
+                r_out
+            }
+        })
+        std.sync.Channel.release<bloodidm.transfer.Progress>(move pch)
+        std.tasks.CancelSource.close(move stop_cs)
+        out
+    }
+    let rec: RunRecord = RunRecord { job: jid, outcome: res.outcome, fail: res.fail, detail: res.detail }
+    let sk: std.sync.Sink<RunnerEvent> = event_sink.share()
+    let _ = std.sync.Sink.send<RunnerEvent>(sk, RunnerEvent.Record(rec))
+    std.sync.Sink.release(move sk)
+}
+
+// --- runner loop ------------------------------------------------------------
+
+pub fn run_engine(h: EngineHandle, ctl: bloodidm.transfer.Control) -> () needs { std.sys.Net, std.sys.Fs, std.sys.Clock, std.tasks.Tasks, bloodidm.queue.JobExec } fails { bloodidm.store.StoreError, std.sys.IoError } {
+    let reg_sh: std.sync.Shared<std.sync.Mutex<RegistryCore>> = h.reg.share()
+    defer std.sync.Shared.release_mutex<RegistryCore>(move reg_sh)
+    let event_sink: std.sync.Sink<RunnerEvent> = h.wake_sink.share()
+    defer std.sync.Sink.release(move event_sink)
+    let store: bloodidm.store.Store = bloodidm.store.Store { data_dir: h.store.data_dir.clone(), temp_root: h.store.temp_root.clone() }
+    let res: Result<(), RunnerErr> = std.sync.Channel.with_receiver<RunnerEvent, Result<(), RunnerErr>>(h.events, |rx: std.sync.Receiver<RunnerEvent>| -> Result<(), RunnerErr> {
+        run_engine_inner(reg_sh, event_sink, store, rx, ctl)
+    })
+    match move res {
+        .Ok(_) => (),
+        .Err(e) => match e {
+            .Store(x) => fail x,
+            .Io(x) => fail x,
+        },
+    }
+}
+
+priv fn run_engine_inner(
+    reg_sh: std.sync.Shared<std.sync.Mutex<RegistryCore>>,
+    event_sink: std.sync.Sink<RunnerEvent>,
+    store: bloodidm.store.Store,
+    rx: std.sync.Receiver<RunnerEvent>,
+    ctl: bloodidm.transfer.Control,
+) -> Result<(), RunnerErr> needs { std.sys.Net, std.sys.Fs, std.sys.Clock, std.tasks.Tasks, bloodidm.queue.JobExec } {
+    let dispatch: std.sync.Shared<std.sync.Mutex<Vec<DispatchJob>>> = std.sync.Shared.new_mutex<Vec<DispatchJob>>([])
+    defer std.sync.Shared.release_mutex<Vec<DispatchJob>>(move dispatch)
+    let out: Result<(), RunnerErr> = scope(max_concurrency = 64) {
+        let tasks: Vec<std.tasks.Task<(), std.tasks.NoError>> = Vec.new_linear<std.tasks.Task<(), std.tasks.NoError>>()
+        defer {
+            std.Vec.drain_with<std.tasks.Task<(), std.tasks.NoError>>(move tasks, |move t: std.tasks.Task<(), std.tasks.NoError>| {
+                std.tasks.Task.join_ok(move t)
+            })
+        }
+        let active_ids: Vec<bloodidm.job.JobId> = []
+        let pending_records: Vec<RunRecord> = []
+        let shutdown: bool = false
+        let last_min: Option<u64> = .None
+        let first_pass: bool = true
+        let result: Result<(), RunnerErr> = loop {
+            if ctl.stop.is_cancelled() && !shutdown {
+                shutdown = true
+                request_pause_all(reg_sh)
+            }
+            if shutdown && active_ids.len() == 0 {
+                break Result<(), RunnerErr>.Ok { value: () }
+            }
+            let mut_do: bool = false
+            if first_pass {
+                mut_do = true
+                first_pass = false
+            } else {
+                let wait_ns: u64 = if shutdown { 50_000_000 } else { TICK_NS }
+                let ev: Result<RunnerEvent, std.sync.RecvTimeoutError> = rx.recv_timeout(wait_ns)
+                match move ev {
+                    .Ok(RunnerEvent.Wake) => mut_do = true,
+                    .Ok(RunnerEvent.Record(rec)) => {
+                        pending_records.push(rec)
+                        mut_do = true
+                    }
+                    .Ok(RunnerEvent.Shutdown) => {
+                        if !shutdown {
+                            shutdown = true
+                            request_pause_all(reg_sh)
+                        }
+                    }
+                    .Err(std.sync.RecvTimeoutError.Timeout) => mut_do = true,
+                    .Err(std.sync.RecvTimeoutError.Closed) => {
+                        if !shutdown {
+                            shutdown = true
+                            request_pause_all(reg_sh)
+                        }
+                    }
+                }
+            }
+            if !mut_do { continue }
+            let now_s: u64 = wall_now_s()
+            let now_min: u64 = now_s / 60
+            let check_sched: bool = match last_min {
+                .Some(v) => v != now_min,
+                .None => true,
+            }
+            if check_sched { last_min = .Some(now_min) }
+            let pass: PassResult = std.sync.Shared.with_mutex<RegistryCore, PassResult>(reg_sh, |mut core: RegistryCore| -> PassResult {
+                let reg: Registry = reg_of_core(core.clone())
+                let started: Vec<DispatchJob> = []
+                let del: Vec<bloodidm.job.JobId> = []
+                let proc: Vec<bloodidm.job.JobId> = []
+                let mut_dirty: bool = false
+                for i in 0..pending_records.len() {
+                    let rec: RunRecord = pending_records[i]
+                    let eff: RecordEffect = record(mut reg, rec, now_s)
+                    match eff {
+                        .DeleteParts { job } => del.push(job),
+                        .None => (),
+                    }
+                    proc.push(rec.job)
+                    mut_dirty = true
+                }
+                enforce_quota(mut reg, now_s)
+                if check_sched {
+                    if scheduler_pass(mut reg, now_s, now_min) { mut_dirty = true }
+                }
+                if !shutdown {
+                    let ids: Vec<bloodidm.job.JobId> = pump(mut reg, now_s)
+                    for id in ids {
+                        match find_job_idx(reg, id) {
+                            .Some(ji) => {
+                                let job: bloodidm.job.Job = reg.jobs[ji].clone()
+                                let cfg: bloodidm.transfer.RunConfig = run_config_for(reg.clone(), job.clone())
+                                started.push(DispatchJob { job: job.clone(), cfg: cfg.clone() })
+                                mut_dirty = true
+                            }
+                            .None => (),
+                        }
+                    }
+                }
+                core = core_of(reg)
+                PassResult { started: started, delete_jobs: del, processed: proc, dirty: mut_dirty }
+            })
+            pending_records = []
+            // Apply side effects outside the registry lock.
+            for dj in pass.processed {
+                let kept: Vec<bloodidm.job.JobId> = []
+                for i in 0..active_ids.len() {
+                    let x: bloodidm.job.JobId = active_ids[i]
+                    if x != dj { kept.push(x) }
+                }
+                active_ids = kept
+            }
+            let del_err: Option<RunnerErr> = .None
+            for jid in pass.delete_jobs {
+                let rr: Result<(), RunnerErr> = try {
+                    Result<(), RunnerErr>.Ok { value: store.remove_job_data(jid)? }
+                } catch {
+                    std.sys.IoError { kind, path } => Result<(), RunnerErr>.Err { error: RunnerErr.Io(std.sys.io(kind, path)) },
+                    e => Result<(), RunnerErr>.Err { error: RunnerErr.Store(e.clone()) },
+                }
+                match move rr {
+                    .Ok(_) => (),
+                    .Err(e) => {
+                        del_err = .Some(e)
+                        break
+                    }
+                }
+            }
+            match del_err {
+                .Some(e) => break Result<(), RunnerErr>.Err { error: e },
+                .None => (),
+            }
+            // Queue snapshots, then fork one task per started job.
+            let started_vec: Vec<DispatchJob> = pass.started
+            if started_vec.len() > 0 {
+                let _ = std.sync.Shared.with_mutex<Vec<DispatchJob>, ()>(dispatch, |mut v: Vec<DispatchJob>| {
+                    for i in 0..started_vec.len() {
+                        v.push(DispatchJob { job: started_vec[i].job.clone(), cfg: started_vec[i].cfg.clone() })
+                    }
+                })
+            }
+            for i in 0..started_vec.len() {
+                let jid_raw_c: u64 = started_vec[i].job.id.raw
+                active_ids.push(bloodidm.job.JobId { raw: jid_raw_c })
+                let t: std.tasks.Task<(), std.tasks.NoError> = fork {
+                    let jid_in: bloodidm.job.JobId = bloodidm.job.JobId { raw: jid_raw_c }
+                    job_task(jid_in, reg_sh, event_sink, store, dispatch)
+                }
+                tasks.push_linear(move t)
+            }
+            if pass.dirty {
+                match persist_state(reg_sh, store) {
+                    .Ok(_) => (),
+                    .Err(e) => break Result<(), RunnerErr>.Err { error: e },
+                }
+            }
+            if shutdown && active_ids.len() == 0 {
+                break Result<(), RunnerErr>.Ok { value: () }
+            }
+        };
+        result
+    };
+    out
+}

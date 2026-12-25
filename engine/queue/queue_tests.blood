@@ -1,0 +1,776 @@
+// Pure and hand-built Registry tests for §4 (§4.3-§4.5, §4.8).
+namespace bloodidm.queue
+
+priv fn test_reg() -> Registry {
+    default_registry("C:/data".clone(), "C:/Downloads".clone(), .None, 0)
+}
+
+priv fn spec_of(url_text: str, name: Option<str>, category: Option<str>, queue: Option<str>, start: bool) -> bloodidm.job.DownloadSpec fails { bloodidm.url.UrlError } {
+    bloodidm.job.DownloadSpec {
+        url: bloodidm.url.parse(url_text)?,
+        filename: name.clone(),
+        headers: [],
+        cookies: [],
+        referer: .None,
+        category: category.clone(),
+        queue: queue.clone(),
+        start: start,
+    }
+}
+
+priv fn job_id_raw(id: bloodidm.job.JobId) -> u64 { id.raw }
+
+priv fn expect_invalid_param(field_want: str, move r: Result<(), bloodidm.api.ApiError>) -> () {
+    match move r {
+        .Ok(_) => assert false,
+        .Err(e) => match e {
+            bloodidm.api.ApiError.InvalidParam { field } => assert field == field_want,
+            _ => assert false,
+        },
+    }
+}
+
+test "due follows the §4.3.1 evaluation order and duplicate guards" {
+    let s: Schedule = default_schedule()
+    let d: Date = Date { year: 2026, month: 12, day: 25 }
+    let fl: FireLog = FireLog { start_key: .None, stop_key: .None }
+    assert due(s.clone(), 0, 0, d, 100, fl) == .None
+    // stop fires first and at most once per minute
+    s.stop_enabled = true
+    s.stop_minute = 450
+    assert due(s.clone(), 0, 450, d, 100, fl) == .Some(.Stop)
+    let seen_stop: FireLog = FireLog { start_key: .None, stop_key: .Some(100) }
+    assert due(s.clone(), 0, 450, d, 100, seen_stop) == .None
+    // start at start_minute on an enabled weekday
+    s.start_enabled = true
+    s.start_minute = 1380
+    s.days = 127
+    assert due(s.clone(), 3, 1380, d, 100, fl) == .Some(.Start)
+    assert due(s.clone(), 0, 1380, d, 100, FireLog { start_key: .Some(100), stop_key: .None }) == .None
+    s.days = 1
+    assert due(s.clone(), 0, 1380, d, 100, fl) == .Some(.Start)
+    assert due(s.clone(), 1, 1380, d, 100, fl) == .None
+    // one-time date ignores days and fires only on that date
+    s.one_time = .Some(Date { year: 2026, month: 12, day: 25 })
+    s.days = 0
+    assert due(s.clone(), 4, 1380, d, 100, fl) == .Some(.Start)
+    assert due(s.clone(), 4, 1380, Date { year: 2026, month: 12, day: 26 }, 100, fl) == .None
+    // repeating start every 30 minutes between start and stop
+    let r: Schedule = default_schedule()
+    r.start_enabled = true
+    r.stop_enabled = true
+    r.start_minute = 600
+    r.stop_minute = 720
+    r.repeat_minutes = 30
+    r.days = 127
+    assert due(r.clone(), 0, 600, d, 1, fl) == .Some(.Start)
+    assert due(r.clone(), 0, 630, d, 2, fl) == .Some(.Start)
+    assert due(r.clone(), 0, 615, d, 2, fl) == .None
+    assert due(r.clone(), 0, 720, d, 2, fl) == .Some(.Stop)
+    assert due(r.clone(), 0, 750, d, 2, fl) == .None
+    assert due(r.clone(), 0, 630, d, 2, FireLog { start_key: .Some(2), stop_key: .None }) == .None
+    // one-time schedules do not repeat
+    r.one_time = .Some(d)
+    assert due(r.clone(), 0, 630, d, 2, fl) == .None
+}
+
+test "QuotaMeter rolls its window, honours the boundary minute and clock steps" {
+    let m: QuotaMeter = QuotaMeter.new(1, 100)
+    assert m.window_minutes == 60 && m.bytes.len() == 61 && m.head_minute == 100
+    m.add(100, 50)
+    assert m.used(100) == 50 && m.used(160) == 50 && m.used(161) == 0
+    m.add(101, 20)
+    assert m.used(101) == 70
+    m.add(100, 999)
+    assert m.used(101) == 70
+    m.add(162, 5)
+    assert m.used(162) == 5
+    assert m.used(222) == 5 && m.used(223) == 0
+    let m2: QuotaMeter = QuotaMeter.new(24, 0)
+    assert m2.bytes.len() == 1441
+    m2.add(0, std.u64.MAX)
+    m2.add(0, 10)
+    assert m2.used(0) == std.u64.MAX
+    let q: Quota = Quota { enabled: true, megabytes: 1, window_hours: 24 }
+    let m3: QuotaMeter = QuotaMeter.new(1, 0)
+    m3.add(0, 999_999)
+    assert !m3.exceeded(0, q)
+    m3.add(0, 1)
+    assert m3.exceeded(0, q)
+    assert !m3.exceeded(0, Quota { enabled: false, megabytes: 1, window_hours: 1 })
+    assert !m3.exceeded(0, Quota { enabled: true, megabytes: 0, window_hours: 1 })
+    let mut_reg: Registry = test_reg()
+    mut_reg.settings.quota = Quota { enabled: false, megabytes: 5, window_hours: 1 }
+    mut_reg.meter = QuotaMeter.new(1, 0)
+    mut_reg.meter.add(0, 1234)
+    let v0: QuotaView = quota_status(mut_reg, 0)
+    assert v0.enabled == false && v0.used_bytes == 1234 && v0.limit_bytes == 0 && !v0.exceeded
+    mut_reg.settings.quota.enabled = true
+    let v1: QuotaView = quota_status(mut_reg, 0)
+    assert v1.limit_bytes == 5_000_000 && !v1.exceeded
+    mut_reg.meter.add(0, 5_000_000)
+    assert quota_status(mut_reg, 0).exceeded
+}
+
+test "pump starts eligible jobs under queue concurrency and retry rules" {
+    let mut_reg: Registry = test_reg()
+    let s1: bloodidm.job.DownloadSpec = spec_of("http://example.com/1.bin", .None, .None, .None, false)?
+    let s2: bloodidm.job.DownloadSpec = spec_of("http://example.com/2.bin", .None, .None, .None, false)?
+    let s3: bloodidm.job.DownloadSpec = spec_of("http://example.com/3.bin", .None, .None, .None, false)?
+    let j1: bloodidm.job.Job = add_job(mut mut_reg, s1, 0)?
+    let j2: bloodidm.job.Job = add_job(mut mut_reg, s2, 0)?
+    let j3: bloodidm.job.Job = add_job(mut mut_reg, s3, 0)?
+    // inactive queue starts nothing
+    assert pump(mut mut_reg, 0).len() == 0
+    mut_reg.queues[0].active = true
+    mut_reg.queues[0].concurrency = 2
+    let started: Vec<bloodidm.job.JobId> = pump(mut mut_reg, 0)
+    assert started.len() == 2 && started[0] == j1.id && started[1] == j2.id
+    assert mut_reg.jobs[0].state == .Connecting && mut_reg.jobs[1].state == .Connecting
+    assert pump(mut mut_reg, 0).len() == 0
+    // Assembling holds a slot
+    set_job_state(mut mut_reg.jobs[0], .Downloading, 1)
+    set_job_state(mut mut_reg.jobs[0], .Assembling, 2)
+    set_job_state(mut mut_reg.jobs[1], .Downloading, 2)
+    mut_reg.queues[0].concurrency = 1
+    assert pump(mut mut_reg, 5).len() == 0
+    set_job_state(mut mut_reg.jobs[0], .Complete, 3)
+    mut_reg.queues[0].items = [j2.id, j3.id]
+    set_job_state(mut mut_reg.jobs[1], .Complete, 3)
+    let st2: Vec<bloodidm.job.JobId> = pump(mut mut_reg, 5)
+    assert st2.len() == 1 && st2[0] == j3.id
+    // queued retry_at waits
+    let s4: bloodidm.job.DownloadSpec = spec_of("http://example.com/4.bin", .None, .None, .None, false)?
+    let j4: bloodidm.job.Job = add_job(mut mut_reg, s4, 0)?
+    mut_reg.jobs[3].retry_at_s = 50
+    mut_reg.queues[0].items = [j4.id]
+    mut_reg.queues[0].concurrency = 1
+    assert pump(mut mut_reg, 49).len() == 0
+    let st3: Vec<bloodidm.job.JobId> = pump(mut mut_reg, 50)
+    assert st3.len() == 1 && st3[0] == j4.id
+    // reap: Error retry allowed only when active and cap allows
+    let q2: Queue = queue_create(mut mut_reg, "Night".clone())?
+    let s5: bloodidm.job.DownloadSpec = spec_of("http://example.com/5.bin", .None, .None, .Some("Night"), false)?
+    let j5: bloodidm.job.Job = add_job(mut mut_reg, s5, 0)?
+    let sched: Schedule = default_schedule()
+    sched.retry_cap = .Some(1)
+    let _ = queue_set_schedule(mut mut_reg, "Night".clone(), sched)?
+    mut_reg.queues[1].active = true
+    mut_reg.jobs[4].state = .Error
+    mut_reg.jobs[4].attempts = 1
+    mut_reg.jobs[4].retry_at_s = 10
+    mut_reg.queues[1].items = [j5.id]
+    assert pump(mut mut_reg, 20).len() == 0 // attempts 1 is not < cap 1
+    mut_reg.jobs[4].attempts = 0
+    let st4: Vec<bloodidm.job.JobId> = pump(mut mut_reg, 20)
+    assert st4.len() == 1 && st4[0] == j5.id && mut_reg.jobs[4].state == .Connecting && mut_reg.jobs[4].fail.is_none()
+    // quota exceeded starts nothing
+    mut_reg.settings.quota = Quota { enabled: true, megabytes: 1, window_hours: 1 }
+    mut_reg.meter = QuotaMeter.new(1, 0)
+    mut_reg.meter.add(0, 1_000_000)
+    let s6: bloodidm.job.DownloadSpec = spec_of("http://example.com/6.bin", .None, .None, .None, false)?
+    let _j6: bloodidm.job.Job = add_job(mut mut_reg, s6, 0)?
+    mut_reg.queues[0].items.push(_j6.id)
+    mut_reg.queues[0].concurrency = 5
+    assert pump(mut mut_reg, 60).len() == 0
+}
+
+test "record folds Complete and Stopped outcomes per the table" {
+    let mut_reg: Registry = test_reg()
+    mut_reg.queues[0].active = true
+    let sp: bloodidm.job.DownloadSpec = spec_of("http://example.com/a.bin", .None, .None, .None, false)?
+    let j1: bloodidm.job.Job = add_job(mut mut_reg, sp, 0)?
+    mut_reg.queues[0].items = [j1.id]
+    set_job_state(mut mut_reg.jobs[0], .Connecting, 0)
+    let eff: RecordEffect = record(mut mut_reg, RunRecord { job: j1.id, outcome: .Complete, fail: .Internal, detail: 0 }, 5)
+    match eff { .None => (), _ => assert false }
+    assert mut_reg.jobs[0].state == .Complete
+    assert mut_reg.queues[0].items.len() == 0
+
+    let sp2: bloodidm.job.DownloadSpec = spec_of("http://example.com/b.bin", .None, .None, .None, false)?
+    let j2: bloodidm.job.Job = add_job(mut mut_reg, sp2, 0)?
+    set_job_state(mut mut_reg.jobs[1], .Connecting, 0)
+    mut_reg.jobs[1].stop_requested = .Some(bloodidm.job.StopReason.Pause)
+    let _ = record(mut mut_reg, RunRecord { job: j2.id, outcome: .Stopped, fail: .Internal, detail: 0 }, 6)
+    assert mut_reg.jobs[1].state == .Paused && mut_reg.jobs[1].pause_origin == .Some(.User)
+    assert mut_reg.jobs[1].stop_requested.is_none()
+    assert mut_reg.queues[0].items.len() == 1
+
+    let sp3: bloodidm.job.DownloadSpec = spec_of("http://example.com/c.bin", .None, .None, .None, false)?
+    let j3: bloodidm.job.Job = add_job(mut mut_reg, sp3, 0)?
+    set_job_state(mut mut_reg.jobs[2], .Downloading, 0)
+    mut_reg.jobs[2].stop_requested = .Some(bloodidm.job.StopReason.StopQueue)
+    let _ = record(mut mut_reg, RunRecord { job: j3.id, outcome: .Stopped, fail: .Internal, detail: 0 }, 7)
+    assert mut_reg.jobs[2].state == .Paused && mut_reg.jobs[2].pause_origin == .Some(.QueueStop)
+
+    let sp4: bloodidm.job.DownloadSpec = spec_of("http://example.com/d.bin", .None, .None, .None, false)?
+    let j4: bloodidm.job.Job = add_job(mut mut_reg, sp4, 0)?
+    set_job_state(mut mut_reg.jobs[3], .Downloading, 0)
+    mut_reg.jobs[3].stop_requested = .Some(bloodidm.job.StopReason.Quota)
+    mut_reg.jobs[3].retry_at_s = 99
+    let _ = record(mut mut_reg, RunRecord { job: j4.id, outcome: .Stopped, fail: .Internal, detail: 0 }, 8)
+    assert mut_reg.jobs[3].state == .Queued && mut_reg.jobs[3].pause_origin.is_none()
+    assert mut_reg.jobs[3].retry_at_s == 0
+
+    mut_reg.queues[0].active = false
+    let sp5: bloodidm.job.DownloadSpec = spec_of("http://example.com/e.bin", .None, .None, .None, false)?
+    let j5: bloodidm.job.Job = add_job(mut mut_reg, sp5, 0)?
+    set_job_state(mut mut_reg.jobs[4], .Connecting, 0)
+    mut_reg.jobs[4].stop_requested = .Some(bloodidm.job.StopReason.Quota)
+    let _ = record(mut mut_reg, RunRecord { job: j5.id, outcome: .Stopped, fail: .Internal, detail: 0 }, 9)
+    assert mut_reg.jobs[4].state == .Paused && mut_reg.jobs[4].pause_origin == .Some(.Quota)
+
+    mut_reg.queues[0].active = true
+    let sp6: bloodidm.job.DownloadSpec = spec_of("http://example.com/f.bin", .None, .None, .None, false)?
+    let j6: bloodidm.job.Job = add_job(mut mut_reg, sp6, 0)?
+    set_job_state(mut mut_reg.jobs[5], .Connecting, 0)
+    mut_reg.jobs[5].stop_requested = .Some(bloodidm.job.StopReason.Cancel)
+    let eff6: RecordEffect = record(mut mut_reg, RunRecord { job: j6.id, outcome: .Stopped, fail: .Internal, detail: 0 }, 10)
+    match eff6 { .DeleteParts { job } => assert job == j6.id, _ => assert false }
+    assert mut_reg.jobs[5].state == .Cancelled
+    let has6: bool = false
+    for it in mut_reg.queues[0].items { if it == j6.id { has6 = true } }
+    assert !has6
+
+    let eff_missing: RecordEffect = record(mut mut_reg, RunRecord { job: bloodidm.job.JobId { raw: 999 }, outcome: .Complete, fail: .Internal, detail: 0 }, 1)
+    match eff_missing { .None => (), _ => assert false }
+}
+
+test "record Failed maps the message, increments attempts and retries after 30s" {
+    let mut_reg: Registry = test_reg()
+    mut_reg.queues[0].active = true
+    let sp7: bloodidm.job.DownloadSpec = spec_of("http://example.com/g.bin", .None, .None, .None, false)?
+    let sp8: bloodidm.job.DownloadSpec = spec_of("http://example.com/h.bin", .None, .None, .None, false)?
+    let j7: bloodidm.job.Job = add_job(mut mut_reg, sp7, 0)?
+    let j8: bloodidm.job.Job = add_job(mut mut_reg, sp8, 0)?
+    mut_reg.queues[0].items = [j7.id, j8.id]
+    set_job_state(mut mut_reg.jobs[0], .Connecting, 0)
+    set_job_state(mut mut_reg.jobs[1], .Connecting, 0)
+    let eff7: RecordEffect = record(mut mut_reg, RunRecord { job: j7.id, outcome: .Failed, fail: .Http, detail: 404 }, 100)
+    match eff7 { .None => (), _ => assert false }
+    assert mut_reg.jobs[0].state == .Error && mut_reg.jobs[0].attempts == 1
+    assert mut_reg.jobs[0].retry_at_s == 130
+    match mut_reg.jobs[0].fail {
+        .Some(f) => assert f.code == .Http && f.message == "server answered 404",
+        .None => assert false,
+    }
+    assert mut_reg.queues[0].items[0] == j8.id && mut_reg.queues[0].items[1] == j7.id
+    let sc: Schedule = default_schedule()
+    sc.retry_cap = .Some(1)
+    let _ = queue_set_schedule(mut mut_reg, "Main".clone(), sc)?
+    let _ = record(mut mut_reg, RunRecord { job: j7.id, outcome: .Failed, fail: .Storage, detail: 0 }, 200)
+    assert mut_reg.jobs[0].attempts == 2 && mut_reg.jobs[0].retry_at_s == 0
+}
+
+test "apply_progress folds bytes/state and enforce_quota cancels running jobs" {
+    provide { std.tasks.Tasks = std.tasks.Tasks.Deterministic, std.sys.Clock.Fixed } {
+        let mut_reg: Registry = test_reg()
+        let sp: bloodidm.job.DownloadSpec = spec_of("http://example.com/p.bin", .None, .None, .None, false)?
+        let j: bloodidm.job.Job = add_job(mut mut_reg, sp, 0)?
+        set_job_state(mut mut_reg.jobs[0], .Connecting, 0)
+        let p: bloodidm.transfer.Progress = bloodidm.transfer.Progress {
+            job: j.id, state: .Downloading, downloaded: 1000, total: .Some(5000), connections: 2, rate_bps: 500,
+        }
+        apply_progress(mut mut_reg, p, 125)
+        assert mut_reg.jobs[0].state == .Downloading && mut_reg.jobs[0].downloaded == 1000
+        assert mut_reg.jobs[0].connections == 2 && mut_reg.jobs[0].speed_bps == 500
+        assert mut_reg.jobs[0].total_size == .Some(5000)
+        assert mut_reg.meter.used(125 / 60) == 1000
+        let p2: bloodidm.transfer.Progress = bloodidm.transfer.Progress {
+            job: j.id, state: .Downloading, downloaded: 1500, total: .None, connections: 1, rate_bps: 250,
+        }
+        apply_progress(mut mut_reg, p2, 125)
+        assert mut_reg.meter.used(125 / 60) == 1500 && mut_reg.jobs[0].total_size == .Some(5000)
+        set_job_state(mut mut_reg.jobs[0], .Paused, 126)
+        let p3: bloodidm.transfer.Progress = bloodidm.transfer.Progress {
+            job: j.id, state: .Downloading, downloaded: 1500, total: .Some(5000), connections: 1, rate_bps: 250,
+        }
+        apply_progress(mut mut_reg, p3, 127)
+        assert mut_reg.jobs[0].state == .Paused
+
+        let s2: bloodidm.job.DownloadSpec = spec_of("http://example.com/q1.bin", .None, .None, .None, false)?
+        let s3: bloodidm.job.DownloadSpec = spec_of("http://example.com/q2.bin", .None, .None, .None, false)?
+        let j2: bloodidm.job.Job = add_job(mut mut_reg, s2, 0)?
+        let j3: bloodidm.job.Job = add_job(mut mut_reg, s3, 0)?
+        set_job_state(mut mut_reg.jobs[1], .Connecting, 0)
+        set_job_state(mut mut_reg.jobs[1], .Downloading, 1)
+        set_job_state(mut mut_reg.jobs[2], .Connecting, 0)
+        set_job_state(mut mut_reg.jobs[2], .Downloading, 1)
+        set_job_state(mut mut_reg.jobs[2], .Assembling, 2)
+        mut_reg.settings.quota = Quota { enabled: true, megabytes: 1, window_hours: 1 }
+        mut_reg.meter = QuotaMeter.new(1, 100)
+        mut_reg.meter.add(100, 1_000_000)
+        scope(max_concurrency = 4) {
+            let tok = std.tasks.scope_token()
+            mut_reg.runs.push(RunSlot { job: j2.id, stop: tok })
+            mut_reg.runs.push(RunSlot { job: j3.id, stop: tok })
+            enforce_quota(mut mut_reg, 100 * 60)
+            assert tok.is_cancelled()
+            assert mut_reg.jobs[1].stop_requested == .Some(.Quota)
+            assert mut_reg.jobs[2].stop_requested.is_none()
+        }
+    }
+}
+
+test "seed defaults, assign_category and effective_max_connections" {
+    let mut_reg: Registry = test_reg()
+    assert mut_reg.categories.len() == 6
+    assert mut_reg.categories[0].name == "Archives" && mut_reg.categories[0].builtin
+    assert mut_reg.categories[5].name == CATCH_ALL_CATEGORY
+    assert mut_reg.categories[0].folder.contains("BloodIDM") && mut_reg.categories[0].folder.contains("Archives")
+    let u1: bloodidm.url.Url = bloodidm.url.parse("http://example.com/a.ZIP")?
+    assert assign_category(mut_reg.categories.clone(), u1.clone(), .None) == "Archives"
+    let u2: bloodidm.url.Url = bloodidm.url.parse("http://example.com/noext")?
+    assert assign_category(mut_reg.categories.clone(), u2, .None) == CATCH_ALL_CATEGORY
+    let u3: bloodidm.url.Url = bloodidm.url.parse("http://example.com/a.bin")?
+    assert assign_category(mut_reg.categories.clone(), u3.clone(), .Some("song.MP3".clone())) == "Audio"
+    assert assign_category(mut_reg.categories.clone(), u3.clone(), .Some("".clone())) == CATCH_ALL_CATEGORY
+    let c: Category = category_add(mut mut_reg, "Pics".clone(), "C:/Pics".clone(), [".PNG".clone(), "jpg".clone()], ["*.example.com".clone(), "cdn.test".clone()])?
+    assert c.extensions.len() == 2 && c.extensions[0] == "png" && c.sites[0] == "*.example.com"
+    let uh: bloodidm.url.Url = bloodidm.url.parse("http://img.example.com/x.png")?
+    assert assign_category(mut_reg.categories.clone(), uh, .None) == "Pics"
+    let ue: bloodidm.url.Url = bloodidm.url.parse("http://example.com/x.png")?
+    assert assign_category(mut_reg.categories.clone(), ue, .None) == CATCH_ALL_CATEGORY
+    let uc: bloodidm.url.Url = bloodidm.url.parse("http://CDN.TEST/x.jpg")?
+    assert assign_category(mut_reg.categories.clone(), uc, .None) == "Pics"
+    mut_reg.settings.max_connections = 6
+    let cap1: SiteCap = SiteCap { site: "Example.COM".clone(), max_connections: 3 }
+    mut_reg.settings.per_site_caps.push(cap1)
+    let jj: bloodidm.job.DownloadSpec = spec_of("http://example.com/f.zip", .None, .None, .None, false)?
+    let j: bloodidm.job.Job = add_job(mut mut_reg, jj.clone(), 0)?
+    assert j.max_connections == 3
+    assert effective_max_connections(mut_reg, j.clone()) == 3
+    mut_reg.jobs[0].max_connections = 1
+    assert effective_max_connections(mut_reg, mut_reg.jobs[0].clone()) == 1
+    mut_reg.jobs[0].max_connections = 40
+    assert effective_max_connections(mut_reg, mut_reg.jobs[0].clone()) == 3
+    let s_other: bloodidm.job.DownloadSpec = spec_of("http://other.test/f.zip", .None, .None, .None, false)?
+    let j_other: bloodidm.job.Job = bloodidm.job.begin_job(bloodidm.job.JobId { raw: 50 }, s_other, "Archives".clone(), "C:/d".clone(), MAIN_QUEUE_ID, 16, .None, 0)
+    assert effective_max_connections(mut_reg, j_other) == 6
+}
+
+test "settings catalogue defaults, ext-visible get and atomic set validation" {
+    let mut_reg: Registry = test_reg()
+    let exts: Vec<(str, str)> = settings_get(mut_reg, .None)?
+    assert exts.len() == 2
+    assert exts[0].0 == "capture.file_types" && exts[0].1.contains("\"zip\"")
+    assert exts[1].0 == "capture.excluded_sites" && exts[1].1 == "[]"
+    let ks: Vec<str> = ["general.max_connections".clone(), "general.speed_cap_bps".clone(), "general.temp_dir".clone()]
+    let vals: Vec<(str, str)> = settings_get(mut_reg, .Some(ks))?
+    assert vals[0].1 == "8" && vals[1].1 == "null" && vals[2].1.contains("tmp")
+    let unknown: Result<Vec<(str, str)>, bloodidm.api.ApiError> = try {
+        Result<Vec<(str, str)>, bloodidm.api.ApiError>.Ok { value: settings_get(mut_reg, .Some(["nope".clone()]))? }
+    } catch {
+        e => Result<Vec<(str, str)>, bloodidm.api.ApiError>.Err { error: e },
+    }
+    match move unknown {
+        .Err(e) => match e {
+            bloodidm.api.ApiError.InvalidParam { field } => assert field == "nope",
+            _ => assert false,
+        },
+        .Ok(_) => assert false,
+    }
+    let bad: Vec<(str, str)> = [
+        ("general.max_connections".clone(), "4".clone()),
+        ("general.speed_cap_bps".clone(), "0".clone()),
+    ]
+    let r: Result<Vec<(str, str)>, bloodidm.api.ApiError> = try {
+        Result<Vec<(str, str)>, bloodidm.api.ApiError>.Ok { value: settings_set(mut mut_reg, bad, 120)? }
+    } catch {
+        e => Result<Vec<(str, str)>, bloodidm.api.ApiError>.Err { error: e },
+    }
+    match move r {
+        .Err(e) => match e {
+            bloodidm.api.ApiError.InvalidParam { field } => assert field == "values.general.speed_cap_bps",
+            _ => assert false,
+        },
+        .Ok(_) => assert false,
+    }
+    assert mut_reg.settings.max_connections == 8
+    mut_reg.meter = QuotaMeter.new(24, 0)
+    mut_reg.meter.add(0, 500)
+    let good: Vec<(str, str)> = [
+        ("general.max_connections".clone(), "4".clone()),
+        ("general.speed_cap_bps".clone(), "1000000".clone()),
+        ("network.per_site_caps".clone(), "[{\"site\":\"a.test\",\"maxConnections\":2}]".clone()),
+        ("limits.quota_enabled".clone(), "true".clone()),
+        ("limits.quota_megabytes".clone(), "50".clone()),
+        ("limits.quota_window_hours".clone(), "2".clone()),
+        ("capture.excluded_sites".clone(), "[\"ads.test\"]".clone()),
+    ]
+    let _ = settings_set(mut mut_reg, good, 3600)?
+    assert mut_reg.settings.max_connections == 4
+    assert mut_reg.settings.speed_cap_bps == .Some(1_000_000)
+    assert mut_reg.settings.per_site_caps.len() == 1 && mut_reg.settings.per_site_caps[0].max_connections == 2
+    assert mut_reg.settings.quota.enabled && mut_reg.settings.quota.megabytes == 50 && mut_reg.settings.quota.window_hours == 2
+    assert mut_reg.meter.window_minutes == 120 && mut_reg.meter.bytes.len() == 121
+    assert mut_reg.meter.used(0) == 0
+    assert mut_reg.settings.capture_excluded_sites[0] == "ads.test"
+    let cases: Vec<(str, str)> = [
+        ("general.max_connections".clone(), "17".clone()),
+        ("general.temp_dir".clone(), "\"relative\\\\dir\"".clone()),
+        ("limits.quota_window_hours".clone(), "25".clone()),
+        ("limits.quota_megabytes".clone(), "-1".clone()),
+        ("capture.file_types".clone(), "[\"ZIP\"]".clone()),
+        ("capture.excluded_sites".clone(), "[\"bad site\"]".clone()),
+        ("network.per_site_caps".clone(), "[{\"site\":\"a\",\"maxConnections\":17}]".clone()),
+    ]
+    for kv in cases {
+        let one: Vec<(str, str)> = [(kv.0.clone(), kv.1.clone())]
+        let rr: Result<Vec<(str, str)>, bloodidm.api.ApiError> = try {
+            Result<Vec<(str, str)>, bloodidm.api.ApiError>.Ok { value: settings_set(mut mut_reg, one, 3600)? }
+        } catch {
+            e => Result<Vec<(str, str)>, bloodidm.api.ApiError>.Err { error: e },
+        }
+        match move rr { .Err(_) => (), .Ok(_) => assert false }
+    }
+    let empty: Vec<(str, str)> = []
+    let re: Result<Vec<(str, str)>, bloodidm.api.ApiError> = try {
+        Result<Vec<(str, str)>, bloodidm.api.ApiError>.Ok { value: settings_set(mut mut_reg, empty, 3600)? }
+    } catch {
+        e => Result<Vec<(str, str)>, bloodidm.api.ApiError>.Err { error: e },
+    }
+    match move re { .Err(_) => (), .Ok(_) => assert false }
+    assert fail_message(.Http, 404) == "server answered 404"
+    assert fail_message(.Auth, 0) == "server requires authorization"
+    assert fail_message(.NoSpace, 0) == "not enough disk space"
+    assert fail_message(.Storage, 0) == "storage error"
+    assert fail_message(.Protocol, 0) == "protocol error"
+    assert fail_message(.Network, 0) == "network error"
+    assert fail_message(.Unsupported, 0) == "unsupported"
+    assert fail_message(.Internal, 0) == "internal error"
+}
+
+test "add_job duplicate/placement, batch_add, job_list and set_limits" {
+    let mut_reg: Registry = test_reg()
+    mut_reg.queues[0].active = false
+    let s1: bloodidm.job.DownloadSpec = spec_of("http://example.com/a.zip", .None, .None, .None, true)?
+    let j1: bloodidm.job.Job = add_job(mut mut_reg, s1, 50)?
+    assert j1.id.raw == 1 && j1.category == "Archives" && j1.dest_dir.contains("Archives")
+    assert j1.state == .Queued && j1.max_connections == 8 && j1.speed_cap_bps.is_none()
+    assert mut_reg.queues[0].active && mut_reg.queues[0].items[0] == j1.id
+    assert mut_reg.next_job_id == 2
+    // Duplicate active job (Queued counts)
+    let sdup: bloodidm.job.DownloadSpec = spec_of("http://example.com/a.zip", .None, .None, .None, false)?
+    let dup_r: Result<bloodidm.job.Job, bloodidm.api.ApiError> = try {
+        Result<bloodidm.job.Job, bloodidm.api.ApiError>.Ok { value: add_job(mut mut_reg, sdup.clone(), 51)? }
+    } catch {
+        e => Result<bloodidm.job.Job, bloodidm.api.ApiError>.Err { error: e },
+    }
+    match move dup_r {
+        .Err(e) => match e {
+            bloodidm.api.ApiError.Duplicate { job_id } => assert job_id == "1",
+            _ => assert false,
+        },
+        .Ok(_) => assert false,
+    }
+    // Unknown category/queue
+    let sbadcat: bloodidm.job.DownloadSpec = spec_of("http://example.com/b.zip", .None, .Some("Nope".clone()), .None, false)?
+    let r_bc: Result<bloodidm.job.Job, bloodidm.api.ApiError> = try {
+        Result<bloodidm.job.Job, bloodidm.api.ApiError>.Ok { value: add_job(mut mut_reg, sbadcat, 52)? }
+    } catch { e => Result<bloodidm.job.Job, bloodidm.api.ApiError>.Err { error: e } }
+    match move r_bc {
+        .Err(e) => match e { bloodidm.api.ApiError.InvalidParam { field } => assert field == "category", _ => assert false },
+        .Ok(_) => assert false,
+    }
+    let sbadq: bloodidm.job.DownloadSpec = spec_of("http://example.com/b.zip", .None, .None, .Some("Nope".clone()), false)?
+    let r_bq: Result<bloodidm.job.Job, bloodidm.api.ApiError> = try {
+        Result<bloodidm.job.Job, bloodidm.api.ApiError>.Ok { value: add_job(mut mut_reg, sbadq, 52)? }
+    } catch { e => Result<bloodidm.job.Job, bloodidm.api.ApiError>.Err { error: e } }
+    match move r_bq {
+        .Err(e) => match e { bloodidm.api.ApiError.InvalidParam { field } => assert field == "queue", _ => assert false },
+        .Ok(_) => assert false,
+    }
+    // Start=false appends and leaves the active flag unchanged.
+    let s2: bloodidm.job.DownloadSpec = spec_of("http://example.com/b.pdf", .None, .None, .None, false)?
+    let j2: bloodidm.job.Job = add_job(mut mut_reg, s2, 53)?
+    assert j2.category == "Documents" && j2.id.raw == 2
+    assert mut_reg.queues[0].items.len() == 2 && mut_reg.queues[0].items[1] == j2.id
+    // Error/Complete/Cancelled are not duplicates.
+    mut_reg.jobs[0].state = .Error
+    let sa: bloodidm.job.DownloadSpec = spec_of("http://example.com/a.zip", .None, .None, .None, false)?
+    let j3: bloodidm.job.Job = add_job(mut mut_reg, sa, 54)?
+    assert j3.id.raw == 3
+    // batch_add continues after errors
+    let b1: bloodidm.job.DownloadSpec = spec_of("http://example.com/a.zip", .None, .None, .None, false)?
+    let b2: bloodidm.job.DownloadSpec = spec_of("http://example.com/c.mp4", .None, .None, .None, false)?
+    let bs: Vec<bloodidm.job.DownloadSpec> = [b1, b2]
+    let items: Vec<BatchItem> = batch_add(mut mut_reg, bs, 55)
+    assert items.len() == 2
+    match items[0] { .Err { code, message } => assert code == "E_DUPLICATE" && message.contains("active job"), _ => assert false }
+    match items[1] { .Ok { id } => assert id.raw == 4, _ => assert false }
+    // job_list filters
+    let all: Vec<bloodidm.job.Job> = job_list(mut_reg, .None, .None)
+    assert all.len() == 4
+    let errs: Vec<bloodidm.job.Job> = job_list(mut_reg, .None, .Some("error".clone()))
+    assert errs.len() == 1 && errs[0].id.raw == 1
+    assert job_list(mut_reg, .Some("main".clone()), .None).len() == 4
+    assert job_list(mut_reg, .Some("missing".clone()), .None).len() == 0
+    assert job_list(mut_reg, .None, .Some("bogus".clone())).len() == 0
+    // set_limits validation and defaults
+    let r_sp: Result<bloodidm.job.Job, bloodidm.api.ApiError> = try {
+        Result<bloodidm.job.Job, bloodidm.api.ApiError>.Ok { value: set_limits(mut mut_reg, j2.id, .Some(0), .None, 60)? }
+    } catch { e => Result<bloodidm.job.Job, bloodidm.api.ApiError>.Err { error: e } }
+    match move r_sp { .Err(e) => match e { bloodidm.api.ApiError.InvalidParam { field } => assert field == "speedCapBps", _ => assert false }, .Ok(_) => assert false }
+    let r_mc: Result<bloodidm.job.Job, bloodidm.api.ApiError> = try {
+        Result<bloodidm.job.Job, bloodidm.api.ApiError>.Ok { value: set_limits(mut mut_reg, j2.id, .None, .Some(17), 60)? }
+    } catch { e => Result<bloodidm.job.Job, bloodidm.api.ApiError>.Err { error: e } }
+    match move r_mc { .Err(e) => match e { bloodidm.api.ApiError.InvalidParam { field } => assert field == "maxConnections", _ => assert false }, .Ok(_) => assert false }
+    let set1: bloodidm.job.Job = set_limits(mut mut_reg, j2.id, .Some(500), .Some(4), 61)?
+    assert set1.speed_cap_bps == .Some(500) && set1.max_connections == 4 && set1.updated_at_s == 61
+    mut_reg.settings.per_site_caps.push(SiteCap { site: "example.com".clone(), max_connections: 2 })
+    let set2: bloodidm.job.Job = set_limits(mut mut_reg, j2.id, .None, .None, 62)?
+    assert set2.speed_cap_bps.is_none() && set2.max_connections == 2
+}
+
+test "pause, resume and cancel follow the state table and cancel run tokens" {
+    provide { std.tasks.Tasks = std.tasks.Tasks.Deterministic, std.sys.Clock.Fixed } {
+        let mut_reg: Registry = test_reg()
+        mut_reg.queues[0].active = true
+        let s1: bloodidm.job.DownloadSpec = spec_of("http://example.com/1.bin", .None, .None, .None, false)?
+        let s2: bloodidm.job.DownloadSpec = spec_of("http://example.com/2.bin", .None, .None, .None, false)?
+        let s3: bloodidm.job.DownloadSpec = spec_of("http://example.com/3.bin", .None, .None, .None, false)?
+        let s4: bloodidm.job.DownloadSpec = spec_of("http://example.com/4.bin", .None, .None, .None, false)?
+        let s5: bloodidm.job.DownloadSpec = spec_of("http://example.com/5.bin", .None, .None, .None, false)?
+        let j1: bloodidm.job.Job = add_job(mut mut_reg, s1, 0)?
+        let j2: bloodidm.job.Job = add_job(mut mut_reg, s2, 0)?
+        let j3: bloodidm.job.Job = add_job(mut mut_reg, s3, 0)?
+        let j4: bloodidm.job.Job = add_job(mut mut_reg, s4, 0)?
+        let j5: bloodidm.job.Job = add_job(mut mut_reg, s5, 0)?
+        // Queued -> Paused -> Queued
+        let p: bloodidm.job.Job = pause(mut mut_reg, j1.id, 10)?
+        assert p.state == .Paused && p.pause_origin == .Some(.User)
+        let p_again: bloodidm.job.Job = pause(mut mut_reg, j1.id, 11)?
+        assert p_again.state == .Paused
+        let r: bloodidm.job.Job = resume(mut mut_reg, j1.id, 12)?
+        assert r.state == .Queued && r.pause_origin.is_none() && r.retry_at_s == 0
+        // Error -> Queued resets attempts
+        set_job_state(mut mut_reg.jobs[3], .Connecting, 0)
+        set_job_state(mut mut_reg.jobs[3], .Error, 1)
+        mut_reg.jobs[3].attempts = 3
+        mut_reg.jobs[3].retry_at_s = 77
+        let r4: bloodidm.job.Job = resume(mut mut_reg, j4.id, 13)?
+        assert r4.state == .Queued && r4.attempts == 0 && r4.retry_at_s == 0
+        // active Pause cancels the run token
+        scope(max_concurrency = 4) {
+            let tok: std.tasks.CancelToken = std.tasks.scope_token()
+            set_job_state(mut mut_reg.jobs[1], .Connecting, 0)
+            set_job_state(mut mut_reg.jobs[1], .Downloading, 1)
+            mut_reg.runs.push(RunSlot { job: j2.id, stop: tok })
+            let pj: bloodidm.job.Job = pause(mut mut_reg, j2.id, 20)?
+            assert pj.state == .Downloading && pj.stop_requested == .Some(.Pause)
+            assert tok.is_cancelled()
+            let rj: bloodidm.job.Job = resume(mut mut_reg, j2.id, 21)?
+            assert rj.state == .Downloading
+            // Assembling pause is rejected
+            set_job_state(mut mut_reg.jobs[1], .Assembling, 22)
+            let bad: Result<bloodidm.job.Job, bloodidm.api.ApiError> = try {
+                Result<bloodidm.job.Job, bloodidm.api.ApiError>.Ok { value: pause(mut mut_reg, j2.id, 23)? }
+            } catch { e => Result<bloodidm.job.Job, bloodidm.api.ApiError>.Err { error: e } }
+            match move bad {
+                .Err(e) => match e { bloodidm.api.ApiError.BadState { state } => assert state == "assembling", _ => assert false },
+                .Ok(_) => assert false,
+            }
+            mut_reg.runs = []
+        }
+        // active Cancel cancels the run token
+        scope(max_concurrency = 4) {
+            let tok2: std.tasks.CancelToken = std.tasks.scope_token()
+            set_job_state(mut mut_reg.jobs[2], .Connecting, 0)
+            mut_reg.jobs[2].stop_requested = .None
+            mut_reg.runs = []
+            mut_reg.runs.push(RunSlot { job: j3.id, stop: tok2 })
+            let cj: bloodidm.job.Job = cancel(mut mut_reg, j3.id, 30)?
+            assert cj.state == .Connecting && cj.stop_requested == .Some(.Cancel)
+            assert tok2.is_cancelled()
+            mut_reg.runs = []
+        }
+        // Queued cancel transitions and removes from items; Cancelled is idempotent
+        let c1: bloodidm.job.Job = cancel(mut mut_reg, j1.id, 31)?
+        assert c1.state == .Cancelled
+        let has1: bool = false
+        for it in mut_reg.queues[0].items { if it == j1.id { has1 = true } }
+        assert !has1
+        let c1b: bloodidm.job.Job = cancel(mut mut_reg, j1.id, 32)?
+        assert c1b.state == .Cancelled
+        // Complete is terminal for pause/resume/cancel
+        set_job_state(mut mut_reg.jobs[4], .Connecting, 0)
+        set_job_state(mut mut_reg.jobs[4], .Complete, 1)
+        let b1: Result<bloodidm.job.Job, bloodidm.api.ApiError> = try { Result<bloodidm.job.Job, bloodidm.api.ApiError>.Ok { value: pause(mut mut_reg, j5.id, 40)? } } catch { e => Result<bloodidm.job.Job, bloodidm.api.ApiError>.Err { error: e } }
+        match move b1 { .Err(e) => match e { bloodidm.api.ApiError.BadState { state } => assert state == "complete", _ => assert false }, .Ok(_) => assert false }
+        let b2: Result<bloodidm.job.Job, bloodidm.api.ApiError> = try { Result<bloodidm.job.Job, bloodidm.api.ApiError>.Ok { value: resume(mut mut_reg, j5.id, 40)? } } catch { e => Result<bloodidm.job.Job, bloodidm.api.ApiError>.Err { error: e } }
+        match move b2 { .Err(_) => (), .Ok(_) => assert false }
+        let b3: Result<bloodidm.job.Job, bloodidm.api.ApiError> = try { Result<bloodidm.job.Job, bloodidm.api.ApiError>.Ok { value: cancel(mut mut_reg, j5.id, 40)? } } catch { e => Result<bloodidm.job.Job, bloodidm.api.ApiError>.Err { error: e } }
+        match move b3 { .Err(_) => (), .Ok(_) => assert false }
+        let nf: Result<bloodidm.job.Job, bloodidm.api.ApiError> = try { Result<bloodidm.job.Job, bloodidm.api.ApiError>.Ok { value: pause(mut mut_reg, bloodidm.job.JobId { raw: 999 }, 40)? } } catch { e => Result<bloodidm.job.Job, bloodidm.api.ApiError>.Err { error: e } }
+        match move nf { .Err(e) => match e { bloodidm.api.ApiError.NotFound { field } => assert field == "jobId", _ => assert false }, .Ok(_) => assert false }
+    }
+}
+
+test "queue lifecycle, schedule validation and membership mutations" {
+    provide { std.tasks.Tasks = std.tasks.Tasks.Deterministic, std.sys.Clock.Fixed } {
+        let mut_reg: Registry = test_reg()
+        let q: Queue = queue_create(mut mut_reg, "Night".clone())?
+        assert q.id.raw == 2 && q.concurrency == 1 && !q.active && q.schedule.start_minute == 1380
+        assert mut_reg.next_queue_id == 3
+        let dup: Result<Queue, bloodidm.api.ApiError> = try { Result<Queue, bloodidm.api.ApiError>.Ok { value: queue_create(mut mut_reg, "night".clone())? } } catch { e => Result<Queue, bloodidm.api.ApiError>.Err { error: e } }
+        match move dup { .Err(e) => match e { bloodidm.api.ApiError.InvalidParam { field } => assert field == "name", _ => assert false }, .Ok(_) => assert false }
+        // concurrency validation
+        let c0: Result<Queue, bloodidm.api.ApiError> = try { Result<Queue, bloodidm.api.ApiError>.Ok { value: queue_set_concurrency(mut mut_reg, "Night".clone(), 0)? } } catch { e => Result<Queue, bloodidm.api.ApiError>.Err { error: e } }
+        match move c0 { .Err(e) => match e { bloodidm.api.ApiError.InvalidParam { field } => assert field == "concurrency", _ => assert false }, .Ok(_) => assert false }
+        let c11: Result<Queue, bloodidm.api.ApiError> = try { Result<Queue, bloodidm.api.ApiError>.Ok { value: queue_set_concurrency(mut mut_reg, "Night".clone(), 11)? } } catch { e => Result<Queue, bloodidm.api.ApiError>.Err { error: e } }
+        match move c11 { .Err(_) => (), .Ok(_) => assert false }
+        assert queue_set_concurrency(mut mut_reg, "Night".clone(), 3)?.concurrency == 3
+        // schedule validation
+        let s: Schedule = default_schedule()
+        s.start_minute = 1440
+        let e1: Result<Queue, bloodidm.api.ApiError> = try { Result<Queue, bloodidm.api.ApiError>.Ok { value: queue_set_schedule(mut mut_reg, "Night".clone(), s.clone())? } } catch { e => Result<Queue, bloodidm.api.ApiError>.Err { error: e } }
+        match move e1 { .Err(e) => match e { bloodidm.api.ApiError.InvalidParam { field } => assert field == "schedule.startMinute", _ => assert false }, .Ok(_) => assert false }
+        let s2: Schedule = default_schedule()
+        s2.days = 128
+        let e2: Result<Queue, bloodidm.api.ApiError> = try { Result<Queue, bloodidm.api.ApiError>.Ok { value: queue_set_schedule(mut mut_reg, "Night".clone(), s2)? } } catch { e => Result<Queue, bloodidm.api.ApiError>.Err { error: e } }
+        match move e2 { .Err(e) => match e { bloodidm.api.ApiError.InvalidParam { field } => assert field == "schedule.days", _ => assert false }, .Ok(_) => assert false }
+        let s3: Schedule = default_schedule()
+        s3.repeat_minutes = 4
+        let e3: Result<Queue, bloodidm.api.ApiError> = try { Result<Queue, bloodidm.api.ApiError>.Ok { value: queue_set_schedule(mut mut_reg, "Night".clone(), s3)? } } catch { e => Result<Queue, bloodidm.api.ApiError>.Err { error: e } }
+        match move e3 { .Err(e) => match e { bloodidm.api.ApiError.InvalidParam { field } => assert field == "schedule.repeatMinutes", _ => assert false }, .Ok(_) => assert false }
+        let s4: Schedule = default_schedule()
+        s4.one_time = .Some(Date { year: 2026, month: 2, day: 30 })
+        let e4: Result<Queue, bloodidm.api.ApiError> = try { Result<Queue, bloodidm.api.ApiError>.Ok { value: queue_set_schedule(mut mut_reg, "Night".clone(), s4)? } } catch { e => Result<Queue, bloodidm.api.ApiError>.Err { error: e } }
+        match move e4 { .Err(e) => match e { bloodidm.api.ApiError.InvalidParam { field } => assert field == "schedule.oneTime", _ => assert false }, .Ok(_) => assert false }
+        let s5: Schedule = default_schedule()
+        s5.retry_cap = .Some(1001)
+        let e5: Result<Queue, bloodidm.api.ApiError> = try { Result<Queue, bloodidm.api.ApiError>.Ok { value: queue_set_schedule(mut mut_reg, "Night".clone(), s5)? } } catch { e => Result<Queue, bloodidm.api.ApiError>.Err { error: e } }
+        match move e5 { .Err(e) => match e { bloodidm.api.ApiError.InvalidParam { field } => assert field == "schedule.retryCap", _ => assert false }, .Ok(_) => assert false }
+        // membership: add start=true moves to index 0 and activates
+        let sp1: bloodidm.job.DownloadSpec = spec_of("http://example.com/1.bin", .None, .None, .Some("Night".clone()), true)?
+        let j1: bloodidm.job.Job = add_job(mut mut_reg, sp1, 5)?
+        assert j1.queue_id.raw == 2 && mut_reg.queues[1].active && mut_reg.queues[1].items[0] == j1.id
+        let sp2: bloodidm.job.DownloadSpec = spec_of("http://example.com/2.bin", .None, .None, .None, false)?
+        let j2: bloodidm.job.Job = add_job(mut mut_reg, sp2, 6)?
+        // move j2 into Night and back to Main
+        let m1: bloodidm.job.Job = queue_add_job(mut mut_reg, "Night".clone(), j2.id, 7)?
+        assert m1.queue_id.raw == 2 && mut_reg.queues[1].items[1] == j2.id
+        let m2: bloodidm.job.Job = queue_remove_job(mut mut_reg, "Night".clone(), j2.id, 8)?
+        assert m2.queue_id.raw == 1 && mut_reg.queues[1].items.len() == 1 && mut_reg.queues[0].items[mut_reg.queues[0].items.len() - 1] == j2.id
+        // Main cannot be a remove target
+        let rm_main: Result<bloodidm.job.Job, bloodidm.api.ApiError> = try { Result<bloodidm.job.Job, bloodidm.api.ApiError>.Ok { value: queue_remove_job(mut mut_reg, "Main".clone(), j2.id, 9)? } } catch { e => Result<bloodidm.job.Job, bloodidm.api.ApiError>.Err { error: e } }
+        match move rm_main { .Err(e) => match e { bloodidm.api.ApiError.InvalidParam { field } => assert field == "queue", _ => assert false }, .Ok(_) => assert false }
+        // queue_start resumes QueueStop/Quota paused items, never User-paused
+        pause(mut mut_reg, j1.id, 10)?
+        let sp3: bloodidm.job.DownloadSpec = spec_of("http://example.com/3.bin", .None, .None, .Some("Night".clone()), false)?
+        let j3: bloodidm.job.Job = add_job(mut mut_reg, sp3, 11)?
+        let sp4: bloodidm.job.DownloadSpec = spec_of("http://example.com/4.bin", .None, .None, .Some("Night".clone()), false)?
+        let j4: bloodidm.job.Job = add_job(mut mut_reg, sp4, 11)?
+        pause(mut mut_reg, j3.id, 12)?
+        mut_reg.jobs[2].pause_origin = .Some(.QueueStop)
+        pause(mut mut_reg, j4.id, 12)?
+        mut_reg.jobs[3].pause_origin = .Some(.Quota)
+        mut_reg.queues[1].active = false
+        let started_q: Queue = queue_start(mut mut_reg, "Night".clone(), 13)?
+        assert started_q.active
+        assert mut_reg.jobs[0].state == .Paused && mut_reg.jobs[0].pause_origin == .Some(.User)
+        assert mut_reg.jobs[2].state == .Queued && mut_reg.jobs[2].pause_origin.is_none()
+        assert mut_reg.jobs[3].state == .Queued && mut_reg.jobs[3].pause_origin.is_none()
+        // queue_stop cancels active tokens, ignores Assembling
+        set_job_state(mut mut_reg.jobs[2], .Connecting, 14)
+        set_job_state(mut mut_reg.jobs[3], .Connecting, 14)
+        set_job_state(mut mut_reg.jobs[3], .Downloading, 15)
+        set_job_state(mut mut_reg.jobs[3], .Assembling, 16)
+        scope(max_concurrency = 4) {
+            let tok: std.tasks.CancelToken = std.tasks.scope_token()
+            mut_reg.runs = []
+            mut_reg.runs.push(RunSlot { job: j3.id, stop: tok })
+            let stopped_q: Queue = queue_stop(mut mut_reg, "Night".clone(), 17)?
+            assert !stopped_q.active
+            assert mut_reg.jobs[2].stop_requested == .Some(.StopQueue)
+            assert tok.is_cancelled()
+            assert mut_reg.jobs[3].stop_requested.is_none()
+            mut_reg.runs = []
+        }
+        // queue_remove moves Error and non-terminal items to Main, drops fire logs
+        let q3: Queue = queue_create(mut mut_reg, "Tmp".clone())?
+        let sp5: bloodidm.job.DownloadSpec = spec_of("http://example.com/5.bin", .None, .None, .Some("Tmp".clone()), false)?
+        let j5: bloodidm.job.Job = add_job(mut mut_reg, sp5, 20)?
+        mut_reg.jobs[4].state = .Error
+        mut_reg.fire_logs.push((q3.id, FireLog { start_key: .Some(1), stop_key: .None }))
+        queue_remove(mut mut_reg, "Tmp".clone(), 21)?
+        assert find_queue_idx_by_name(mut_reg, "Tmp".clone()).is_none()
+        assert mut_reg.jobs[4].queue_id == MAIN_QUEUE_ID
+        let in_main: bool = false
+        for it in mut_reg.queues[0].items { if it == j5.id { in_main = true } }
+        assert in_main
+        assert mut_reg.fire_logs.len() == 0
+        let rm0: Result<(), bloodidm.api.ApiError> = try { Result<(), bloodidm.api.ApiError>.Ok { value: queue_remove(mut mut_reg, "Main".clone(), 22)? } } catch { e => Result<(), bloodidm.api.ApiError>.Err { error: e } }
+        match move rm0 { .Err(e) => match e { bloodidm.api.ApiError.InvalidParam { field } => assert field == "queue", _ => assert false }, .Ok(_) => assert false }
+        let rmu: Result<(), bloodidm.api.ApiError> = try { Result<(), bloodidm.api.ApiError>.Ok { value: queue_remove(mut mut_reg, "None".clone(), 22)? } } catch { e => Result<(), bloodidm.api.ApiError>.Err { error: e } }
+        match move rmu { .Err(e) => match e { bloodidm.api.ApiError.NotFound { field } => assert field == "queue", _ => assert false }, .Ok(_) => assert false }
+    }
+}
+
+test "category CRUD validation and MediaTable found identity" {
+    let mut_reg: Registry = test_reg()
+    let c: Category = category_add(mut mut_reg, "Books".clone(), "C:/Books".clone(), [".EPUB".clone(), "pdf".clone()], ["*.books.test".clone()])?
+    assert c.name == "Books" && !c.builtin && c.extensions[0] == "epub"
+    assert find_category_idx(mut_reg, "books".clone()).is_some()
+    let dup: Result<Category, bloodidm.api.ApiError> = try { Result<Category, bloodidm.api.ApiError>.Ok { value: category_add(mut mut_reg, "bib".clone(), "relative".clone(), [], [])? } } catch { e => Result<Category, bloodidm.api.ApiError>.Err { error: e } }
+    match move dup { .Err(e) => match e { bloodidm.api.ApiError.InvalidParam { field } => assert field == "folder", _ => assert false }, .Ok(_) => assert false }
+    let dup2: Result<Category, bloodidm.api.ApiError> = try { Result<Category, bloodidm.api.ApiError>.Ok { value: category_add(mut mut_reg, "books".clone(), "C:/x".clone(), [], [])? } } catch { e => Result<Category, bloodidm.api.ApiError>.Err { error: e } }
+    match move dup2 { .Err(e) => match e { bloodidm.api.ApiError.InvalidParam { field } => assert field == "name", _ => assert false }, .Ok(_) => assert false }
+    let bad_ext: Result<Category, bloodidm.api.ApiError> = try { Result<Category, bloodidm.api.ApiError>.Ok { value: category_add(mut mut_reg, "Bad".clone(), "C:/x".clone(), ["a b".clone()], [])? } } catch { e => Result<Category, bloodidm.api.ApiError>.Err { error: e } }
+    match move bad_ext { .Err(e) => match e { bloodidm.api.ApiError.InvalidParam { field } => assert field == "extensions", _ => assert false }, .Ok(_) => assert false }
+    let bad_site: Result<Category, bloodidm.api.ApiError> = try { Result<Category, bloodidm.api.ApiError>.Ok { value: category_add(mut mut_reg, "Bad".clone(), "C:/x".clone(), [], ["*bad.test".clone()])? } } catch { e => Result<Category, bloodidm.api.ApiError>.Err { error: e } }
+    match move bad_site { .Err(e) => match e { bloodidm.api.ApiError.InvalidParam { field } => assert field == "sites", _ => assert false }, .Ok(_) => assert false }
+    // update
+    let u: Category = category_update(mut mut_reg, "books".clone(), .Some("C:/NewBooks".clone()), .Some(["mobi".clone()]), .None)?
+    assert u.folder.contains("NewBooks") && u.extensions[0] == "mobi" && u.sites[0] == "*.books.test"
+    let ub: Result<Category, bloodidm.api.ApiError> = try { Result<Category, bloodidm.api.ApiError>.Ok { value: category_update(mut mut_reg, "Books".clone(), .Some("relative".clone()), .None, .None)? } } catch { e => Result<Category, bloodidm.api.ApiError>.Err { error: e } }
+    match move ub { .Err(e) => match e { bloodidm.api.ApiError.InvalidParam { field } => assert field == "folder", _ => assert false }, .Ok(_) => assert false }
+    // builtin cannot be removed; custom can
+    let rb: Result<(), bloodidm.api.ApiError> = try { Result<(), bloodidm.api.ApiError>.Ok { value: category_remove(mut mut_reg, "Other".clone())? } } catch { e => Result<(), bloodidm.api.ApiError>.Err { error: e } }
+    match move rb { .Err(e) => match e { bloodidm.api.ApiError.InvalidParam { field } => assert field == "name", _ => assert false }, .Ok(_) => assert false }
+    category_remove(mut mut_reg, "books".clone())?
+    assert find_category_idx(mut_reg, "Books".clone()).is_none()
+    let rn: Result<(), bloodidm.api.ApiError> = try { Result<(), bloodidm.api.ApiError>.Ok { value: category_remove(mut mut_reg, "Nope".clone())? } } catch { e => Result<(), bloodidm.api.ApiError>.Err { error: e } }
+    match move rn { .Err(e) => match e { bloodidm.api.ApiError.NotFound { field } => assert field == "name", _ => assert false }, .Ok(_) => assert false }
+    // MediaTable identity and bounded drop-oldest
+    let mut_t: MediaTable = MediaTable { rows: [], next_id: 1 }
+    let e1: MediaEntry = MediaEntry { url: "u1".clone(), page_url: "p1".clone(), kind: "video".clone(), title: .None, mime: .None, size: .None, headers: [], cookies: [] }
+    let id1: str = mut_t.found(e1.clone())
+    assert id1 == "m1" && mut_t.found(e1.clone()) == id1
+    let e2: MediaEntry = MediaEntry { url: "u2".clone(), page_url: "p1".clone(), kind: "audio".clone(), title: .None, mime: .None, size: .None, headers: [], cookies: [] }
+    assert mut_t.found(e2) == "m2"
+    let i: u64 = 0
+    while i < MEDIA_TABLE_MAX {
+        let ux: str = "x"
+        std.text.push_u64(mut ux, i)
+        let ex: MediaEntry = MediaEntry { url: ux, page_url: "y".clone(), kind: "video".clone(), title: .None, mime: .None, size: .None, headers: [], cookies: [] }
+        let _ = mut_t.found(ex)
+        i += 1
+    }
+    assert mut_t.rows.len() == MEDIA_TABLE_MAX
+    let again: str = mut_t.found(e1.clone())
+    assert again != id1 && again == "m515"
+}
+
+test "ApiError wire codes, messages and data_json follow §6.3" {
+    let inv: bloodidm.api.ApiError = bloodidm.api.ApiError.InvalidParam { field: "url".clone() }
+    let big: bloodidm.api.ApiError = bloodidm.api.ApiError.TooLarge { field: "items".clone(), limit: 200 }
+    let nf: bloodidm.api.ApiError = bloodidm.api.ApiError.NotFound { field: "jobId".clone() }
+    let dup: bloodidm.api.ApiError = bloodidm.api.ApiError.Duplicate { job_id: "7".clone() }
+    let bs: bloodidm.api.ApiError = bloodidm.api.ApiError.BadState { state: "complete".clone() }
+    let int: bloodidm.api.ApiError = bloodidm.api.ApiError.Internal
+    assert inv.jsonrpc_code() == -32000 && int.jsonrpc_code() == -32000
+    assert inv.wire_code() == "E_INVALID_PARAM" && big.wire_code() == "E_TOO_LARGE"
+    assert nf.wire_code() == "E_NOT_FOUND" && dup.wire_code() == "E_DUPLICATE"
+    assert bs.wire_code() == "E_STATE" && int.wire_code() == "E_INTERNAL"
+    assert inv.message() == "invalid parameter" && big.message() == "value too large"
+    assert nf.message() == "not found" && dup.message() == "an active job with this URL exists"
+    assert bs.message() == "action not valid in this state" && int.message() == "internal error"
+    assert inv.data_json() == "{\"code\":\"E_INVALID_PARAM\",\"field\":\"url\"}"
+    assert big.data_json() == "{\"code\":\"E_TOO_LARGE\",\"field\":\"items\",\"limit\":200}"
+    assert nf.data_json() == "{\"code\":\"E_NOT_FOUND\",\"field\":\"jobId\"}"
+    assert dup.data_json() == "{\"code\":\"E_DUPLICATE\",\"jobId\":\"7\"}"
+    assert bs.data_json() == "{\"code\":\"E_STATE\",\"state\":\"complete\"}"
+    assert int.data_json() == "{\"code\":\"E_INTERNAL\"}"
+}

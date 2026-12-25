@@ -1,0 +1,342 @@
+// Shared helpers: defaults, validation, JSON text escaping (§4.4, §4.5, §4.10).
+namespace bloodidm.queue
+
+pub fn json_quote(s: str) -> str {
+    let bs: u8 = 92
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_byte('"')
+    for i in 0..s.len() {
+        let c: u8 = s.byte(i)
+        if c == '"' || c == bs {
+            b.push_byte(bs)
+            b.push_byte(c)
+        } else if c == 10 {
+            b.push_byte(bs)
+            b.push_byte('n')
+        } else if c == 13 {
+            b.push_byte(bs)
+            b.push_byte('r')
+        } else if c == 9 {
+            b.push_byte(bs)
+            b.push_byte('t')
+        } else if c < 32 {
+            b.push_byte(bs)
+            b.push_byte('u')
+            b.push_byte('0')
+            b.push_byte('0')
+            let hx: str = "0123456789abcdef"
+            b.push_byte(hx.byte((c >> 4).to_u64()))
+            b.push_byte(hx.byte((c & 15).to_u64()))
+        } else {
+            b.push_byte(c)
+        }
+    }
+    b.push_byte('"')
+    std.text.from_utf8_lossy(b.view_of())
+}
+
+pub fn fail_wire(c: bloodidm.job.FailCode) -> str {
+    match c {
+        .Http => "http",
+        .Auth => "auth",
+        .Network => "network",
+        .NoSpace => "no_space",
+        .Storage => "storage",
+        .Unsupported => "unsupported",
+        .Protocol => "protocol",
+        .Internal => "internal",
+    }
+}
+
+pub fn fail_from_wire(s: str) -> Option<bloodidm.job.FailCode> {
+    if s == "http" { return .Some(.Http) }
+    if s == "auth" { return .Some(.Auth) }
+    if s == "network" { return .Some(.Network) }
+    if s == "no_space" { return .Some(.NoSpace) }
+    if s == "storage" { return .Some(.Storage) }
+    if s == "unsupported" { return .Some(.Unsupported) }
+    if s == "protocol" { return .Some(.Protocol) }
+    if s == "internal" { return .Some(.Internal) }
+    .None
+}
+
+pub fn valid_name(s: str) -> bool {
+    if s.len() == 0 || s.len() > 64 { return false }
+    for i in 0..s.len() {
+        let c: u8 = s.byte(i)
+        if c < 32 || c == 127 { return false }
+    }
+    true
+}
+
+pub fn is_abs_path(p: str) -> bool {
+    std.path.is_abs_in(std.path.host_flavor(), p)
+}
+
+pub fn default_schedule() -> Schedule {
+    Schedule {
+        start_enabled: false,
+        stop_enabled: false,
+        start_minute: 1380,
+        stop_minute: 450,
+        days: 127,
+        one_time: .None,
+        repeat_minutes: 0,
+        retry_cap: .None,
+    }
+}
+
+pub fn default_schedule_ok(s: Schedule) -> bool {
+    if s.start_minute > 1439 || s.stop_minute > 1439 { return false }
+    if (s.days & 128) != 0 { return false }
+    if s.repeat_minutes != 0 && (s.repeat_minutes < 5 || s.repeat_minutes > 1440) { return false }
+    match s.retry_cap {
+        .Some(c) => if c > 1000 { return false },
+        .None => (),
+    }
+    match s.one_time {
+        .Some(d) => if !valid_date(d) { return false },
+        .None => (),
+    }
+    true
+}
+
+pub fn leap_year(y: u16) -> bool {
+    let yi: u64 = y.to_u64()
+    yi % 4 == 0 && (yi % 100 != 0 || yi % 400 == 0)
+}
+
+pub fn days_in_month(y: u16, m: u8) -> u8 {
+    match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => if leap_year(y) { 29 } else { 28 },
+        _ => 0,
+    }
+}
+
+pub fn valid_date(d: Date) -> bool {
+    if d.month < 1 || d.month > 12 { return false }
+    let maxd: u8 = days_in_month(d.year, d.month)
+    d.day >= 1 && d.day <= maxd
+}
+
+pub fn default_capture_types() -> Vec<str> {
+    let v: Vec<str> = []
+    let raw: [str; 24] = [
+        "zip", "rar", "7z", "tar", "gz", "iso", "exe", "msi", "msix", "appx",
+        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx",
+        "mp3", "flac", "mp4", "mkv", "avi", "mov", "webm",
+    ]
+    for s in raw { v.push(s.clone()) }
+    v
+}
+
+pub fn default_settings(data_dir: str, temp_override: Option<str>) -> Settings {
+    let tmp: str = match temp_override {
+        .Some(t) => t.clone(),
+        .None => std.path.join(data_dir.clone(), "tmp"),
+    }
+    Settings {
+        max_connections: DEFAULT_MAX_CONNECTIONS,
+        speed_cap_bps: .None,
+        temp_dir: tmp,
+        per_site_caps: [],
+        quota: Quota { enabled: false, megabytes: 0, window_hours: 24 },
+        capture_file_types: default_capture_types(),
+        capture_excluded_sites: [],
+    }
+}
+
+priv fn cat_row(downloads_dir: str, name: str, exts: [str]) -> Category {
+    let base: str = std.path.join(downloads_dir.clone(), "BloodIDM")
+    let ex: Vec<str> = []
+    for e in exts { ex.push(e.clone()) }
+    Category {
+        name: name.clone(),
+        folder: std.path.join(base, name.clone()),
+        extensions: ex,
+        sites: [],
+        builtin: true,
+    }
+}
+
+pub fn seeded_categories(downloads_dir: str) -> Vec<Category> {
+    let cats: Vec<Category> = []
+    cats.push(cat_row(downloads_dir.clone(), "Archives".clone(), ["zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "iso", "cab"]))
+    cats.push(cat_row(downloads_dir.clone(), "Documents".clone(), ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rtf", "odt", "ods", "epub"]))
+    cats.push(cat_row(downloads_dir.clone(), "Audio".clone(), ["mp3", "wav", "flac", "aac", "ogg", "m4a", "opus", "wma"]))
+    cats.push(cat_row(downloads_dir.clone(), "Programs".clone(), ["exe", "msi", "msix", "appx", "msp", "bat", "cmd"]))
+    cats.push(cat_row(downloads_dir.clone(), "Video".clone(), ["mp4", "mkv", "avi", "mov", "webm", "wmv", "flv", "ts", "m4v", "mpg", "mpeg"]))
+    cats.push(cat_row(downloads_dir.clone(), CATCH_ALL_CATEGORY.clone(), []))
+    cats
+}
+
+pub fn default_registry(data_dir: str, downloads_dir: str, temp_override: Option<str>, now_min: u64) -> Registry {
+    let q: Queue = Queue {
+        id: MAIN_QUEUE_ID,
+        name: MAIN_QUEUE_NAME.clone(),
+        items: [],
+        concurrency: QUEUE_DEFAULT_CONCURRENCY,
+        active: false,
+        schedule: default_schedule(),
+    }
+    let qs: Vec<Queue> = []
+    qs.push(q)
+    Registry {
+        jobs: [],
+        queues: qs,
+        categories: seeded_categories(downloads_dir),
+        settings: default_settings(data_dir, temp_override),
+        meter: QuotaMeter.new(24, now_min),
+        fire_logs: [],
+        media: MediaTable { rows: [], next_id: 1 },
+        runs: [],
+        next_job_id: 1,
+        next_queue_id: 2,
+    }
+}
+
+pub fn find_job_idx(reg: Registry, id: bloodidm.job.JobId) -> Option<u64> {
+    for i in 0..reg.jobs.len() {
+        if reg.jobs[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+pub fn find_queue_idx_by_id(reg: Registry, id: bloodidm.job.QueueId) -> Option<u64> {
+    for i in 0..reg.queues.len() {
+        if reg.queues[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+pub fn find_queue_idx_by_name(reg: Registry, name: str) -> Option<u64> {
+    for i in 0..reg.queues.len() {
+        if std.text.eq_ignore_ascii_case(reg.queues[i].name, name) { return .Some(i) }
+    }
+    .None
+}
+
+pub fn find_category_idx(reg: Registry, name: str) -> Option<u64> {
+    for i in 0..reg.categories.len() {
+        if std.text.eq_ignore_ascii_case(reg.categories[i].name, name) { return .Some(i) }
+    }
+    .None
+}
+
+pub fn queue_items_remove(reg: Registry, id: bloodidm.job.JobId) -> Vec<bloodidm.job.JobId> {
+    let out: Vec<bloodidm.job.JobId> = []
+    for i in 0..reg.queues.len() {
+        for j in 0..reg.queues[i].items.len() {
+            let it: bloodidm.job.JobId = reg.queues[i].items[j]
+            if it != id { out.push(it) }
+        }
+    }
+    out
+}
+
+pub fn queue_clear_id(mut reg: Registry, id: bloodidm.job.JobId) -> () {
+    let i: u64 = 0
+    while i < reg.queues.len() {
+        let items: Vec<bloodidm.job.JobId> = []
+        for j in 0..reg.queues[i].items.len() {
+            let it: bloodidm.job.JobId = reg.queues[i].items[j]
+            if it != id { items.push(it) }
+        }
+        reg.queues[i].items = items
+        i += 1
+    }
+}
+
+pub fn queue_move_to_end(mut reg: Registry, qid: bloodidm.job.QueueId, id: bloodidm.job.JobId) -> () {
+    match find_queue_idx_by_id(reg, qid) {
+        .Some(qi) => {
+            let items: Vec<bloodidm.job.JobId> = []
+            for j in 0..reg.queues[qi].items.len() {
+                let it: bloodidm.job.JobId = reg.queues[qi].items[j]
+                if it != id { items.push(it) }
+            }
+            items.push(id)
+            reg.queues[qi].items = items
+        }
+        .None => (),
+    }
+}
+
+pub fn category_site_matches(host: str, patterns: Vec<str>) -> bool {
+    if patterns.len() == 0 { return true }
+    for p in patterns {
+        if std.text.eq_ignore_ascii_case(host, p) { return true }
+        if std.text.starts_with(p, "*.") {
+            let suffix: str = p[1..].clone()
+            if host.len() > suffix.len() && std.text.ends_with(host, suffix) { return true }
+        }
+    }
+    false
+}
+
+pub fn is_ext_char(c: u8) -> bool {
+    (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
+}
+
+pub fn normalize_extension(raw: str) -> Option<str> {
+    let s: str = std.text.ascii_lower_str(raw)
+    let mut_start: u64 = 0
+    while mut_start < s.len() && s.byte(mut_start) == '.' { mut_start += 1 }
+    let body: str = s[mut_start..].clone()
+    if body.len() == 0 || body.len() > 16 { return .None }
+    for i in 0..body.len() {
+        if !is_ext_char(body.byte(i)) { return .None }
+    }
+    .Some(body)
+}
+
+pub fn valid_site_pattern(p: str) -> bool {
+    if p.len() == 0 || p.len() > 253 { return false }
+    let start: u64 = if std.text.starts_with(p, "*.") { 2 } else { 0 }
+    if start == p.len() { return false }
+    if start == 0 {
+        for i in 0..p.len() {
+            if p.byte(i) == '*' { return false }
+        }
+    } else {
+        for i in 2..p.len() {
+            if p.byte(i) == '*' { return false }
+        }
+    }
+    for i in 0..p.len() {
+        let c: u8 = p.byte(i)
+        let ok: bool = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+            || c == '.' || c == '-' || (i == 0 && start == 2 && c == '*')
+        if !ok { return false }
+    }
+    true
+}
+
+pub fn normalize_sites(sites: Vec<str>) -> Option<Vec<str>> {
+    if sites.len() > 256 { return .None }
+    let out: Vec<str> = []
+    for s in sites {
+        let low: str = std.text.ascii_lower_str(s)
+        if !valid_site_pattern(low.clone()) { return .None }
+        out.push(low)
+    }
+    .Some(out)
+}
+
+pub fn normalize_extensions(exts: Vec<str>) -> Option<Vec<str>> {
+    if exts.len() > 256 { return .None }
+    let out: Vec<str> = []
+    for e in exts {
+        match normalize_extension(e) {
+            .Some(n) => {
+                let seen: bool = false
+                for o in out { if o == n { seen = true } }
+                if !seen { out.push(n) }
+            }
+            .None => return .None,
+        }
+    }
+    .Some(out)
+}

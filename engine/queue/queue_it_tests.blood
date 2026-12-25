@@ -1,0 +1,375 @@
+// Native boot and runner-loop tests for §4.3/§4.6.
+namespace bloodidm.queue
+
+priv fn it_desc_json(port: u16, token: str, pid: u32) -> str {
+    let s: str = "{\"version\":1,\"port\":"
+    std.text.push_u64(mut s, port.to_u64())
+    s.push(",\"token\":")
+    s.push(json_quote(token.clone()))
+    s.push(",\"pid\":")
+    std.text.push_u64(mut s, pid.to_u64())
+    s.push("}")
+    s
+}
+
+priv fn it_ping_serve(listener: std.os.Fd) needs { std.sys.Net, std.sys.Clock } {
+    let conn_r: Result<std.os.Fd, std.sys.IoError> = try {
+        Result<std.os.Fd, std.sys.IoError>.Ok { value: std.sys.Net.accept(listener)? }
+    } catch {
+        e => Result<std.os.Fd, std.sys.IoError>.Err { error: e },
+    }
+    let conn: std.os.Fd = match move conn_r { .Ok(v) => v, .Err(_) => return }
+    defer std.sys.Net.close_quiet(move conn)
+    let raw: std.bytes.Bytes = std.bytes.Bytes.new()
+    let rd: Result<u64, std.sys.IoError> = try {
+        Result<u64, std.sys.IoError>.Ok { value: std.sys.Net.recv_upto(conn, mut raw, 4096)? }
+    } catch {
+        e => Result<u64, std.sys.IoError>.Err { error: e },
+    }
+    match move rd { .Ok(_) => (), .Err(_) => return }
+    let body: str = "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"ok\":true,\"engine\":\"1.0.0\"}}"
+    let resp: str = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "
+    std.text.push_u64(mut resp, body.len())
+    resp.push("\r\nConnection: close\r\n\r\n")
+    resp.push(body)
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    out.push_str(resp)
+    let se: Result<(), std.sys.IoError> = try {
+        Result<(), std.sys.IoError>.Ok { value: std.sys.Net.send(conn, out.view_of())? }
+    } catch {
+        e => Result<(), std.sys.IoError>.Err { error: e },
+    }
+    match move se { .Ok(_) => (), .Err(_) => () }
+}
+
+priv fn it_temp(data_dir: str) -> str {
+    std.path.join(data_dir.clone(), "tmp")
+}
+
+test "boot: live descriptor + ping fails AlreadyRunning without writes; dead pid and silent port succeed" {
+    provide {
+        std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Live,
+        bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32,
+        std.tasks.Tasks = std.tasks.PoolTasks
+    } {
+        let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("queue-boot-single")?
+        defer { std.r#test.TempDir.close_quiet(move td) }
+        let data_dir: str = td.join("data")?
+        let dl_dir: str = td.join("dl")?
+        std.sys.Fs.make_dir_all(data_dir.clone())?
+        let listener: std.os.Fd = std.sys.Net.listen(std.sys.SocketAddr.V4 { ip: std.sys.Ipv4Addr.LOCALHOST, port: 0 }, std.sys.ListenOptions { backlog: 4 })?
+        defer std.sys.Net.close_quiet(move listener)
+        let port: u16 = std.sys.Net.local_port(listener) ?? 0u16
+        let token: str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        let pid: u32 = bloodidm.os.current_pid()
+        let api_path: str = std.path.join(data_dir.clone(), "api.json")
+        let desc: str = it_desc_json(port, token.clone(), pid)
+        std.sys.write_text(api_path.clone(), desc.clone())?
+        let cfg: BootConfig = BootConfig { data_dir: data_dir.clone(), downloads_dir: dl_dir.clone(), temp_dir: .Some(it_temp(data_dir.clone())) }
+        scope(max_concurrency = 4) {
+            let srv = fork { it_ping_serve(listener) }
+            let r: Result<EngineHandle, u32> = try {
+                Result<EngineHandle, u32>.Ok { value: boot(cfg.clone())? }
+            } catch {
+                AlreadyRunning { pid: p } => Result<EngineHandle, u32>.Err { error: p },
+                _ => Result<EngineHandle, u32>.Err { error: 0u32 },
+            }
+            std.tasks.Task.join_ok(move srv)
+            match move r {
+                .Ok(h) => {
+                    EngineHandle.close(move h)
+                    assert false
+                }
+                .Err(p) => assert p == pid,
+            }
+        }
+        assert !(std.sys.Fs.exists(std.path.join(data_dir.clone(), "state.json"))?)
+        assert std.sys.Fs.read_text(api_path)? == desc
+        // dead pid -> stale, boot succeeds
+        std.sys.write_text(std.path.join(data_dir.clone(), "api.json"), it_desc_json(port, token, 0xFFFF_FFFEu32))?
+        let cfg2: BootConfig = BootConfig { data_dir: data_dir.clone(), downloads_dir: dl_dir.clone(), temp_dir: .Some(it_temp(data_dir.clone())) }
+        let h2: EngineHandle = boot(cfg2)?
+        EngineHandle.close(move h2)
+        // silent listener + live pid -> ping times out (1 s) and boot succeeds
+        let silent: std.os.Fd = std.sys.Net.listen(std.sys.SocketAddr.V4 { ip: std.sys.Ipv4Addr.LOCALHOST, port: 0 }, std.sys.ListenOptions { backlog: 4 })?
+        defer std.sys.Net.close_quiet(move silent)
+        let port2: u16 = std.sys.Net.local_port(silent) ?? 0u16
+        std.sys.write_text(std.path.join(data_dir.clone(), "api.json"), it_desc_json(port2, token, pid))?
+        let cfg3: BootConfig = BootConfig { data_dir: data_dir.clone(), downloads_dir: dl_dir.clone(), temp_dir: .Some(it_temp(data_dir.clone())) }
+        let h3: EngineHandle = boot(cfg3)?
+        EngineHandle.close(move h3)
+    }
+}
+
+test "boot: corrupt index is quarantined with a log line and defaults are seeded" {
+    provide {
+        std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Fixed,
+        bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32
+    } {
+        let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("queue-boot-corrupt")?
+        defer { std.r#test.TempDir.close_quiet(move td) }
+        let data_dir: str = td.join("data")?
+        let dl_dir: str = td.join("dl")?
+        std.sys.Fs.make_dir_all(data_dir.clone())?
+        let state_path: str = std.path.join(data_dir.clone(), "state.json")
+        std.sys.write_text(state_path.clone(), "not json".clone())?
+        let cfg: BootConfig = BootConfig { data_dir: data_dir.clone(), downloads_dir: dl_dir.clone(), temp_dir: .Some(it_temp(data_dir.clone())) }
+        let h: EngineHandle = boot(cfg)?
+        let cats: u64 = std.sync.Shared.with_mutex<RegistryCore, u64>(h.reg, |mut core: RegistryCore| -> u64 { core.categories.len() })
+        let nid: u64 = std.sync.Shared.with_mutex<RegistryCore, u64>(h.reg, |mut core: RegistryCore| -> u64 { core.next_job_id })
+        assert cats == 6 && nid == 1
+        EngineHandle.close(move h)
+        let corrupt: str = std.path.join(data_dir.clone(), "state.json.corrupt-0")
+        assert std.sys.Fs.exists(corrupt.clone())?
+        assert !(std.sys.Fs.exists(state_path.clone())?)
+        let log_text: str = std.sys.Fs.read_text(std.path.join(data_dir.clone(), "engine.log"))?
+        assert log_text.contains("quarantined ") && log_text.contains("state.json.corrupt-0")
+    }
+}
+
+test "boot: temp-root re-derive, orphan log and next_job_id continuity" {
+    provide {
+        std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Fixed,
+        bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32
+    } {
+        let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("queue-boot-rederive")?
+        defer { std.r#test.TempDir.close_quiet(move td) }
+        let data_dir: str = td.join("data")?
+        let dl_dir: str = td.join("dl")?
+        let tmp_dir: str = td.join("tmp")?
+        std.sys.Fs.make_dir_all(tmp_dir.clone())?
+        let st: bloodidm.store.Store = bloodidm.store.Store.open(bloodidm.store.StoreConfig { data_dir: data_dir.clone(), temp_dir: tmp_dir.clone() })?
+        // valid job.bloodpart for id 7
+        let rec: bloodidm.store.ResumeRecord = bloodidm.store.ResumeRecord {
+            job_id: bloodidm.job.JobId { raw: 7 },
+            url: "http://example.com/seven.zip".clone(),
+            dest_dir: dl_dir.clone(),
+            filename: .Some("seven.zip".clone()),
+            method: "GET".clone(),
+            total_size: .Some(100),
+            ranges_supported: true,
+            validator: bloodidm.job.Validator { etag: .Some("e7".clone()), last_modified: .None },
+            queue_id: 1,
+            state: .Downloading,
+            headers: [],
+            segments: [bloodidm.store.Segment { id: 0, start: 0, end: .Some(99), done: 40 }],
+            saved_at_s: 0,
+        }
+        st.ensure_part(bloodidm.job.JobId { raw: 7 }, 0)?
+        let pbytes: [u8] = [1u8; 40]
+        st.append_part(bloodidm.job.JobId { raw: 7 }, 0, pbytes)?
+        st.save_resume(rec)?
+        // orphan folder id 9
+        std.sys.Fs.make_dir_all(std.path.join(tmp_dir.clone(), "9".clone()))?
+        let cfg: BootConfig = BootConfig { data_dir: data_dir.clone(), downloads_dir: dl_dir.clone(), temp_dir: .Some(tmp_dir.clone()) }
+        let h: EngineHandle = boot(cfg)?
+        let jobs_n: u64 = std.sync.Shared.with_mutex<RegistryCore, u64>(h.reg, |mut core: RegistryCore| -> u64 { core.jobs.len() })
+        let nid: u64 = std.sync.Shared.with_mutex<RegistryCore, u64>(h.reg, |mut core: RegistryCore| -> u64 { core.next_job_id })
+        assert jobs_n == 1 && nid == 10
+        std.sync.Shared.with_mutex<RegistryCore, ()>(h.reg, |mut core: RegistryCore| {
+            let j: bloodidm.job.Job = core.jobs[0]
+            assert j.id.raw == 7 && j.state == .Paused && j.pause_origin == .Some(.QueueStop)
+            assert j.category == CATCH_ALL_CATEGORY && j.filename == .Some("seven.zip".clone())
+            assert j.downloaded == 40 && j.queue_id == MAIN_QUEUE_ID
+            assert core.queues[0].items[0] == j.id
+        })
+        EngineHandle.close(move h)
+        let log_text: str = std.sys.Fs.read_text(std.path.join(data_dir.clone(), "engine.log"))?
+        assert log_text.contains("orphan ") && log_text.contains("9")
+    }
+}
+
+test "boot: loaded index resumes interrupted jobs as Paused/QueueStop and keeps nextJobId" {
+    provide {
+        std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Fixed,
+        bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32
+    } {
+        let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("queue-boot-index")?
+        defer { std.r#test.TempDir.close_quiet(move td) }
+        let data_dir: str = td.join("data")?
+        let dl_dir: str = td.join("dl")?
+        let tmp_dir: str = td.join("tmp")?
+        let st: bloodidm.store.Store = bloodidm.store.Store.open(bloodidm.store.StoreConfig { data_dir: data_dir.clone(), temp_dir: tmp_dir.clone() })?
+        let mut_reg: Registry = default_registry(data_dir.clone(), dl_dir.clone(), .Some(tmp_dir.clone()), 0)
+        let sp: bloodidm.job.DownloadSpec = bloodidm.job.DownloadSpec {
+            url: bloodidm.url.parse("http://example.com/a.zip")?,
+            filename: .None, headers: [], cookies: [], referer: .None,
+            category: .None, queue: .None, start: false,
+        }
+        let j: bloodidm.job.Job = add_job(mut mut_reg, sp, 100)?
+        set_job_state(mut mut_reg.jobs[0], .Connecting, 100)
+        set_job_state(mut mut_reg.jobs[0], .Downloading, 101)
+        mut_reg.next_job_id = 42
+        let text: str = encode_state(mut_reg.clone())
+        st.write_state(text)?
+        let sp2: bloodidm.job.DownloadSpec = bloodidm.job.DownloadSpec {
+            url: bloodidm.url.parse("http://example.com/b.zip")?,
+            filename: .None, headers: [], cookies: [], referer: .None,
+            category: .None, queue: .None, start: false,
+        }
+        let cfg: BootConfig = BootConfig { data_dir: data_dir.clone(), downloads_dir: dl_dir.clone(), temp_dir: .Some(tmp_dir.clone()) }
+        let h: EngineHandle = boot(cfg)?
+        let nid: u64 = std.sync.Shared.with_mutex<RegistryCore, u64>(h.reg, |mut core: RegistryCore| -> u64 { core.next_job_id })
+        assert nid == 42
+        std.sync.Shared.with_mutex<RegistryCore, ()>(h.reg, |mut core: RegistryCore| {
+            assert core.jobs[0].state == .Paused && core.jobs[0].pause_origin == .Some(.QueueStop)
+            assert core.jobs[0].fail.is_none() && core.jobs[0].stop_requested.is_none()
+        })
+        let new_id: u64 = std.sync.Shared.with_mutex<RegistryCore, u64>(h.reg, |mut core: RegistryCore| -> u64 {
+            let reg2: Registry = reg_of_core(core.clone())
+            let r: Result<bloodidm.job.Job, bloodidm.api.ApiError> = try {
+                Result<bloodidm.job.Job, bloodidm.api.ApiError>.Ok { value: add_job(mut reg2, sp2, 0)? }
+            } catch {
+                e => Result<bloodidm.job.Job, bloodidm.api.ApiError>.Err { error: e },
+            }
+            match move r {
+                .Ok(j) => {
+                    let nid: u64 = j.id.raw
+                    core = core_of(reg2)
+                    nid
+                }
+                .Err(_) => 0u64,
+            }
+        })
+        assert new_id == 42
+        EngineHandle.close(move h)
+    }
+}
+
+
+// Fake transfer for the runner-loop test: Complete for /ok, Failed(404) for /fail.
+priv layer FakeExec: JobExec {
+    fn run(
+        job: bloodidm.job.Job,
+        cfg: bloodidm.transfer.RunConfig,
+        stop: std.tasks.CancelToken,
+        store: bloodidm.store.Store,
+        move progress: std.sync.Sink<bloodidm.transfer.Progress>,
+    ) -> JobExecResult {
+        let _ = cfg
+        let _ = stop
+        let _ = store
+        let failing: bool = job.url.path.contains("fail")
+        let done_n: u64 = if failing { 5 } else { 10 }
+        let prog: bloodidm.transfer.Progress = bloodidm.transfer.Progress {
+            job: job.id,
+            state: .Downloading,
+            downloaded: done_n,
+            total: .Some(10),
+            connections: 1,
+            rate_bps: 0,
+        }
+        let _ = std.sync.Sink.send<bloodidm.transfer.Progress>(progress, prog)
+        std.sync.Sink.close<bloodidm.transfer.Progress>(progress)
+        std.sync.Sink.release<bloodidm.transfer.Progress>(move progress)
+        if failing {
+            JobExecResult { outcome: .Failed, fail: .Http, detail: 404 }
+        } else {
+            JobExecResult { outcome: .Complete, fail: .Internal, detail: 0 }
+        }
+    }
+}
+
+test "run_engine pumps fake transfers, folds outcomes and persists state" {
+    provide {
+        std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Fixed,
+        std.tasks.Tasks = std.tasks.Tasks.Deterministic,
+        bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32,
+        FakeExec
+    } {
+        let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("queue-runner")?
+        defer { std.r#test.TempDir.close_quiet(move td) }
+        let data_dir: str = td.join("data")?
+        let dl_dir: str = td.join("dl")?
+        let tmp_dir: str = td.join("tmp")?
+        let st: bloodidm.store.Store = bloodidm.store.Store.open(bloodidm.store.StoreConfig { data_dir: data_dir.clone(), temp_dir: tmp_dir.clone() })?
+        let reg0: Registry = default_registry(data_dir.clone(), dl_dir.clone(), .Some(tmp_dir.clone()), 0)
+        let sp_ok: bloodidm.job.DownloadSpec = spec_of("http://example.com/ok.bin", .None, .None, .None, false)?
+        let sp_fail: bloodidm.job.DownloadSpec = spec_of("http://example.com/fail.bin", .None, .None, .None, false)?
+        let mut_reg: Registry = reg0
+        let j1: bloodidm.job.Job = add_job(mut mut_reg, sp_ok, 0)?
+        let j2: bloodidm.job.Job = add_job(mut mut_reg, sp_fail, 0)?
+        assert j1.id.raw == 1 && j2.id.raw == 2
+        mut_reg.queues[0].active = true
+        mut_reg.queues[0].concurrency = 2
+        let text: str = encode_state(mut_reg.clone())
+        st.write_state(text)?
+        let cfg: BootConfig = BootConfig { data_dir: data_dir.clone(), downloads_dir: dl_dir.clone(), temp_dir: .Some(tmp_dir.clone()) }
+        let h: EngineHandle = boot(cfg)?
+        let ctl_cs: std.tasks.CancelSource = std.tasks.CancelSource.new()
+        defer std.tasks.CancelSource.close(move ctl_cs)
+        let stop_tok: std.tasks.CancelToken = ctl_cs.token()
+        // Queue Shutdown before the runner starts; the initial pass pumps both jobs inline.
+        let ss: std.sync.Sink<RunnerEvent> = h.wake_sink.share()
+        let _ = std.sync.Sink.try_send<RunnerEvent>(ss, RunnerEvent.Shutdown)
+        std.sync.Sink.release(move ss)
+        let run_failed: bool = try {
+            run_engine(h, bloodidm.transfer.Control { stop: stop_tok })?
+            false
+        } catch {
+            _ => true,
+        }
+        if !run_failed {
+            std.sync.Shared.with_mutex<RegistryCore, ()>(h.reg, |mut core: RegistryCore| {
+                assert core.jobs[0].state == .Complete && core.jobs[0].downloaded == 10
+                assert core.jobs[0].fail.is_none()
+                assert core.jobs[1].state == .Error && core.jobs[1].attempts == 1
+                assert core.jobs[1].retry_at_s == 30
+                match core.jobs[1].fail {
+                    .Some(f) => assert f.code == .Http && f.message == "server answered 404",
+                    .None => assert false,
+                }
+                assert core.jobs[1].downloaded == 5
+            })
+        }
+        EngineHandle.close(move h)
+        assert !run_failed
+        let saved: Option<str> = st.read_state()?
+        match saved {
+            .Some(txt) => {
+                assert txt.contains("\"state\":\"complete\"")
+                assert txt.contains("\"state\":\"error\"")
+            }
+            .None => assert false,
+        }
+    }
+}
+
+test "remove_job requires terminal state, deletes job data and optional destination" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32 } {
+        let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("queue-remove")?
+        defer { std.r#test.TempDir.close_quiet(move td) }
+        let data_dir: str = td.join("data")?
+        let tmp_dir: str = td.join("tmp")?
+        let dl_dir: str = td.join("dl")?
+        let st: bloodidm.store.Store = bloodidm.store.Store.open(bloodidm.store.StoreConfig { data_dir: data_dir.clone(), temp_dir: tmp_dir.clone() })?
+        let mut_reg: Registry = default_registry(data_dir.clone(), dl_dir.clone(), .Some(tmp_dir.clone()), 0)
+        let sp: bloodidm.job.DownloadSpec = spec_of("http://example.com/x.bin", .None, .None, .None, false)?
+        let j: bloodidm.job.Job = add_job(mut mut_reg, sp, 0)?
+        st.ensure_part(j.id, 0)?
+        let b: [u8] = [1u8; 8]
+        st.append_part(j.id, 0, b)?
+        // non-terminal
+        let got_bad: bool = try {
+            remove_job(mut mut_reg, j.id, false, st)?
+            false
+        } catch {
+            bloodidm.api.ApiError.BadState { state } => state == "queued",
+            _ => false,
+        }
+        assert got_bad
+        // complete + delete destination
+        set_job_state(mut mut_reg.jobs[0], .Connecting, 0)
+        set_job_state(mut mut_reg.jobs[0], .Downloading, 1)
+        set_job_state(mut mut_reg.jobs[0], .Assembling, 2)
+        set_job_state(mut mut_reg.jobs[0], .Complete, 3)
+        mut_reg.jobs[0].filename = .Some("x.bin".clone())
+        mut_reg.jobs[0].dest_dir = dl_dir.clone()
+        std.sys.Fs.make_dir_all(dl_dir.clone())?
+        std.sys.write_text(std.path.join(dl_dir.clone(), "x.bin".clone()), "old".clone())?
+        remove_job(mut mut_reg, j.id, true, st)?
+        assert mut_reg.jobs.len() == 0
+        assert !(std.sys.Fs.exists(std.path.join(st.temp_root.clone(), bloodidm.job.JobId.to_wire(j.id)))?)
+        assert !(std.sys.Fs.exists(std.path.join(dl_dir.clone(), "x.bin".clone()))?)
+    }
+}

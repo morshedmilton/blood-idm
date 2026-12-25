@@ -1,0 +1,216 @@
+// Queue CRUD and membership mutations (§4.3 queues table).
+namespace bloodidm.queue
+
+pub fn queue_list(reg: Registry) -> Vec<Queue> {
+    reg.queues.clone()
+}
+
+pub fn queue_create(mut reg: Registry, name: str) -> Queue fails { bloodidm.api.ApiError } {
+    if !valid_name(name.clone()) { fail bloodidm.api.ApiError.InvalidParam { field: "name".clone() } }
+    if find_queue_idx_by_name(reg, name.clone()).is_some() {
+        fail bloodidm.api.ApiError.InvalidParam { field: "name".clone() }
+    }
+    let q: Queue = Queue {
+        id: bloodidm.job.QueueId { raw: reg.next_queue_id },
+        name: name.clone(),
+        items: [],
+        concurrency: QUEUE_DEFAULT_CONCURRENCY,
+        active: false,
+        schedule: default_schedule(),
+    }
+    reg.next_queue_id += 1
+    reg.queues.push(q.clone())
+    q
+}
+
+pub fn queue_remove(mut reg: Registry, name: str, now_s: u64) -> () fails { bloodidm.api.ApiError } {
+    let qi: u64 = match find_queue_idx_by_name(reg, name.clone()) {
+        .Some(i) => i,
+        .None => fail bloodidm.api.ApiError.NotFound { field: "queue".clone() },
+    }
+    let qid: bloodidm.job.QueueId = reg.queues[qi].id
+    if qid == MAIN_QUEUE_ID {
+        fail bloodidm.api.ApiError.InvalidParam { field: "queue".clone() }
+    }
+    let main_i: u64 = match find_queue_idx_by_id(reg, MAIN_QUEUE_ID) {
+        .Some(i) => i,
+        .None => fail bloodidm.api.ApiError.Internal,
+    }
+    let moving: Vec<bloodidm.job.JobId> = reg.queues[qi].items.clone()
+    for id in moving {
+        match find_job_idx(reg, id) {
+            .Some(ji) => {
+                let st: bloodidm.job.JobState = reg.jobs[ji].state
+                if st != .Complete && st != .Cancelled {
+                    reg.jobs[ji].queue_id = MAIN_QUEUE_ID
+                    reg.jobs[ji].updated_at_s = now_s
+                    if main_i > qi { reg.queues[main_i].items.push(id) }
+                    else { reg.queues[main_i].items.push(id) }
+                }
+            }
+            .None => (),
+        }
+    }
+    let out_q: Vec<Queue> = []
+    for i in 0..reg.queues.len() {
+        if i != qi { out_q.push(reg.queues[i].clone()) }
+    }
+    reg.queues = out_q
+    let out_f: Vec<(bloodidm.job.QueueId, FireLog)> = []
+    for fl in reg.fire_logs {
+        if fl.0 != qid { out_f.push(fl) }
+    }
+    reg.fire_logs = out_f
+}
+
+pub fn queue_start(mut reg: Registry, name: str, now_s: u64) -> Queue fails { bloodidm.api.ApiError } {
+    let qi: u64 = match find_queue_idx_by_name(reg, name.clone()) {
+        .Some(i) => i,
+        .None => fail bloodidm.api.ApiError.NotFound { field: "queue".clone() },
+    }
+    reg.queues[qi].active = true
+    let items: Vec<bloodidm.job.JobId> = reg.queues[qi].items.clone()
+    for id in items {
+        match find_job_idx(reg, id) {
+            .Some(ji) => {
+                if reg.jobs[ji].state == .Paused {
+                    let origin: Option<bloodidm.job.PauseOrigin> = reg.jobs[ji].pause_origin
+                    let auto: bool = match origin {
+                        .Some(.QueueStop) => true,
+                        .Some(.Quota) => true,
+                        _ => false,
+                    }
+                    if auto {
+                        set_job_state(mut reg.jobs[ji], .Queued, now_s)
+                        reg.jobs[ji].retry_at_s = 0
+                        reg.jobs[ji].pause_origin = .None
+                    }
+                }
+            }
+            .None => (),
+        }
+    }
+    reg.queues[qi].clone()
+}
+
+pub fn queue_stop(mut reg: Registry, name: str, now_s: u64) -> Queue needs { std.tasks.Tasks } fails { bloodidm.api.ApiError } {
+    let qi: u64 = match find_queue_idx_by_name(reg, name.clone()) {
+        .Some(i) => i,
+        .None => fail bloodidm.api.ApiError.NotFound { field: "queue".clone() },
+    }
+    reg.queues[qi].active = false
+    let items: Vec<bloodidm.job.JobId> = reg.queues[qi].items.clone()
+    for id in items {
+        match find_job_idx(reg, id) {
+            .Some(ji) => {
+                let st: bloodidm.job.JobState = reg.jobs[ji].state
+                if st == .Connecting || st == .Downloading {
+                    reg.jobs[ji].stop_requested = .Some(bloodidm.job.StopReason.StopQueue)
+                    match run_token_of(reg, id) {
+                        .Some(tok) => tok.cancel(),
+                        .None => (),
+                    }
+                }
+            }
+            .None => (),
+        }
+    }
+    let _ = now_s
+    reg.queues[qi].clone()
+}
+
+pub fn queue_add_job(mut reg: Registry, queue: str, id: bloodidm.job.JobId, now_s: u64) -> bloodidm.job.Job fails { bloodidm.api.ApiError } {
+    let qi: u64 = match find_queue_idx_by_name(reg, queue.clone()) {
+        .Some(i) => i,
+        .None => fail bloodidm.api.ApiError.NotFound { field: "queue".clone() },
+    }
+    let ji: u64 = match find_job_idx(reg, id) {
+        .Some(i) => i,
+        .None => fail bloodidm.api.ApiError.NotFound { field: "jobId".clone() },
+    }
+    let st: bloodidm.job.JobState = reg.jobs[ji].state
+    if st != .Queued && st != .Paused {
+        fail bloodidm.api.ApiError.BadState { state: bloodidm.job.JobState.wire(st) }
+    }
+    queue_clear_id(mut reg, id)
+    let qid: bloodidm.job.QueueId = reg.queues[qi].id
+    reg.queues[qi].items.push(id)
+    reg.jobs[ji].queue_id = qid
+    reg.jobs[ji].updated_at_s = now_s
+    reg.jobs[ji].clone()
+}
+
+pub fn queue_remove_job(mut reg: Registry, queue: str, id: bloodidm.job.JobId, now_s: u64) -> bloodidm.job.Job fails { bloodidm.api.ApiError } {
+    let qi: u64 = match find_queue_idx_by_name(reg, queue.clone()) {
+        .Some(i) => i,
+        .None => fail bloodidm.api.ApiError.NotFound { field: "queue".clone() },
+    }
+    if reg.queues[qi].id == MAIN_QUEUE_ID {
+        fail bloodidm.api.ApiError.InvalidParam { field: "queue".clone() }
+    }
+    let ji: u64 = match find_job_idx(reg, id) {
+        .Some(i) => i,
+        .None => fail bloodidm.api.ApiError.NotFound { field: "jobId".clone() },
+    }
+    let st: bloodidm.job.JobState = reg.jobs[ji].state
+    if st != .Queued && st != .Paused {
+        fail bloodidm.api.ApiError.BadState { state: bloodidm.job.JobState.wire(st) }
+    }
+    let in_q: bool = false
+    for it in reg.queues[qi].items {
+        if it == id { in_q = true }
+    }
+    if !in_q { fail bloodidm.api.ApiError.NotFound { field: "jobId".clone() } }
+    let main_i: u64 = match find_queue_idx_by_id(reg, MAIN_QUEUE_ID) {
+        .Some(i) => i,
+        .None => fail bloodidm.api.ApiError.Internal,
+    }
+    queue_clear_id(mut reg, id)
+    reg.queues[main_i].items.push(id)
+    reg.jobs[ji].queue_id = MAIN_QUEUE_ID
+    reg.jobs[ji].updated_at_s = now_s
+    reg.jobs[ji].clone()
+}
+
+pub fn queue_set_concurrency(mut reg: Registry, queue: str, concurrency: u32) -> Queue fails { bloodidm.api.ApiError } {
+    let qi: u64 = match find_queue_idx_by_name(reg, queue.clone()) {
+        .Some(i) => i,
+        .None => fail bloodidm.api.ApiError.NotFound { field: "queue".clone() },
+    }
+    if concurrency < 1 || concurrency > QUEUE_MAX_CONCURRENCY {
+        fail bloodidm.api.ApiError.InvalidParam { field: "concurrency".clone() }
+    }
+    reg.queues[qi].concurrency = concurrency
+    reg.queues[qi].clone()
+}
+
+priv fn schedule_field_error(s: Schedule) -> Option<str> {
+    if s.start_minute > 1439 { return .Some("schedule.startMinute".clone()) }
+    if s.stop_minute > 1439 { return .Some("schedule.stopMinute".clone()) }
+    if (s.days & 128) != 0 { return .Some("schedule.days".clone()) }
+    match s.one_time {
+        .Some(d) => if !valid_date(d) { return .Some("schedule.oneTime".clone()) },
+        .None => (),
+    }
+    if s.repeat_minutes != 0 && (s.repeat_minutes < 5 || s.repeat_minutes > 1440) {
+        return .Some("schedule.repeatMinutes".clone())
+    }
+    match s.retry_cap {
+        .Some(c) => if c > 1000 { return .Some("schedule.retryCap".clone()) },
+        .None => (),
+    }
+    .None
+}
+
+pub fn queue_set_schedule(mut reg: Registry, queue: str, s: Schedule) -> Queue fails { bloodidm.api.ApiError } {
+    let qi: u64 = match find_queue_idx_by_name(reg, queue.clone()) {
+        .Some(i) => i,
+        .None => fail bloodidm.api.ApiError.NotFound { field: "queue".clone() },
+    }
+    match schedule_field_error(s.clone()) {
+        .Some(field) => fail bloodidm.api.ApiError.InvalidParam { field: field },
+        .None => (),
+    }
+    reg.queues[qi].schedule = s.clone()
+    reg.queues[qi].clone()
+}

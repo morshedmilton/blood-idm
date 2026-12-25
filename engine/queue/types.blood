@@ -1,0 +1,171 @@
+// Queue, scheduler and limits types (§4.2).
+namespace bloodidm.queue
+
+pub const ENGINE_VERSION: str = "1.0.0"
+pub const DEFAULT_MAX_CONNECTIONS: u32 = 8
+pub const MIN_CONNECTIONS: u32 = 1
+pub const MAX_CONNECTIONS: u32 = 16
+pub const MAIN_QUEUE_ID: bloodidm.job.QueueId = bloodidm.job.QueueId { raw: 1 }
+pub const MAIN_QUEUE_NAME: str = "Main"
+pub const QUEUE_DEFAULT_CONCURRENCY: u32 = 1
+pub const QUEUE_MAX_CONCURRENCY: u32 = 10
+pub const TICK_NS: u64 = 30_000_000_000
+pub const QUEUE_RETRY_DELAY_S: u64 = 30
+pub const QUOTA_BYTES_PER_MB: u64 = 1_000_000
+pub const CATCH_ALL_CATEGORY: str = "Other"
+pub const MEDIA_TABLE_MAX: u64 = 512
+pub const EXIT_ALREADY_RUNNING: u8 = 3
+pub const API_MAX_BODY_BYTES: u64 = 2_097_152
+
+@derive(Copy, Eq, Show)
+pub struct Date { pub year: u16, pub month: u8, pub day: u8 }
+
+@derive(Copy, Eq, Show)
+pub enum Trigger { Start, Stop }
+
+@derive(Copy)
+pub struct FireLog { pub start_key: Option<u64>, pub stop_key: Option<u64> }
+
+pub struct Schedule {
+    pub start_enabled: bool
+    pub stop_enabled: bool
+    pub start_minute: u16
+    pub stop_minute: u16
+    pub days: u8
+    pub one_time: Option<Date>
+    pub repeat_minutes: u32
+    pub retry_cap: Option<u32>
+}
+
+pub struct Queue {
+    pub id: bloodidm.job.QueueId
+    pub name: str
+    pub items: Vec<bloodidm.job.JobId>
+    pub concurrency: u32
+    pub active: bool
+    pub schedule: Schedule
+}
+
+pub struct Category {
+    pub name: str
+    pub folder: str
+    pub extensions: Vec<str>
+    pub sites: Vec<str>
+    pub builtin: bool
+}
+
+pub struct SiteCap { pub site: str, pub max_connections: u32 }
+
+@derive(Copy, Eq, Show)
+pub struct Quota { pub enabled: bool, pub megabytes: u64, pub window_hours: u16 }
+
+pub struct QuotaMeter {
+    pub window_minutes: u64
+    pub head_minute: u64
+    pub bytes: Vec<u64>
+}
+
+pub struct Settings {
+    pub max_connections: u32
+    pub speed_cap_bps: Option<u64>
+    pub temp_dir: str
+    pub per_site_caps: Vec<SiteCap>
+    pub quota: Quota
+    pub capture_file_types: Vec<str>
+    pub capture_excluded_sites: Vec<str>
+}
+
+pub struct MediaEntry {
+    pub url: str
+    pub page_url: str
+    pub kind: str
+    pub title: Option<str>
+    pub mime: Option<str>
+    pub size: Option<u64>
+    pub headers: Vec<bloodidm.job.Header>
+    pub cookies: Vec<bloodidm.job.Cookie>
+}
+
+priv struct MediaRow { url: str, page_url: str, id: str }
+
+/// In-memory only; never persisted.
+pub struct MediaTable {
+    priv rows: Vec<MediaRow>
+    priv next_id: u64
+}
+
+pub struct RunSlot { pub job: bloodidm.job.JobId, pub stop: std.tasks.CancelToken }
+
+pub struct Registry {
+    pub jobs: Vec<bloodidm.job.Job>
+    pub queues: Vec<Queue>
+    pub categories: Vec<Category>
+    pub settings: Settings
+    pub meter: QuotaMeter
+    pub fire_logs: Vec<(bloodidm.job.QueueId, FireLog)>
+    pub media: MediaTable
+    pub runs: Vec<RunSlot>
+    pub next_job_id: u64
+    pub next_queue_id: u32
+}
+
+@derive(Copy, Eq, Show)
+pub enum OutcomeTag { Complete, Stopped, Failed }
+
+@derive(Copy, Eq, Show)
+pub struct RunRecord {
+    pub job: bloodidm.job.JobId
+    pub outcome: OutcomeTag
+    pub fail: bloodidm.job.FailCode
+    pub detail: u16
+}
+
+@derive(Copy)
+pub enum RecordEffect { None, DeleteParts { job: bloodidm.job.JobId } }
+
+@derive(Copy, Eq, Show)
+pub enum RunnerEvent { Wake, Record(RunRecord), Shutdown }
+
+pub struct BootConfig {
+    pub data_dir: str
+    pub downloads_dir: str
+    pub temp_dir: Option<str>
+}
+
+/// Portable Registry mirror used behind the engine handle (RunSlot tokens are scope-bound).
+pub struct RegistryCore {
+    pub jobs: Vec<bloodidm.job.Job>
+    pub queues: Vec<Queue>
+    pub categories: Vec<Category>
+    pub settings: Settings
+    pub meter: QuotaMeter
+    pub fire_logs: Vec<(bloodidm.job.QueueId, FireLog)>
+    pub media: MediaTable
+    pub next_job_id: u64
+    pub next_queue_id: u32
+}
+
+/// Opaque engine handle: shared registry, runner event channel/sink and store handle.
+pub struct EngineHandle {
+    priv reg: std.sync.Shared<std.sync.Mutex<RegistryCore>>
+    priv store: bloodidm.store.Store
+    priv events: std.sync.Channel<RunnerEvent>
+    priv wake_sink: std.sync.Sink<RunnerEvent>
+}
+
+pub fn EngineHandle.close(move h: EngineHandle) {
+    let EngineHandle { reg, store: _s, events, wake_sink } = move h
+    std.sync.Sink.release(move wake_sink)
+    std.sync.Channel.release(move events)
+    std.sync.Shared.release_mutex<RegistryCore>(move reg)
+}
+
+/// boot found a live engine.
+pub struct AlreadyRunning { pub pid: u32 }
+
+pub struct QuotaView { pub enabled: bool, pub used_bytes: u64, pub limit_bytes: u64, pub exceeded: bool }
+
+pub enum BatchItem {
+    Ok { id: bloodidm.job.JobId }
+    Err { code: str, message: str }
+}

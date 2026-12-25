@@ -1,0 +1,310 @@
+// Settings catalogue and atomic set validation (§4.5, §4.10).
+namespace bloodidm.queue
+
+@derive(std.Json)
+priv struct WireSiteCap { site: str, maxConnections: u32 }
+
+pub fn settings_key_known(key: str) -> bool {
+    key == "general.max_connections"
+        || key == "general.speed_cap_bps"
+        || key == "general.temp_dir"
+        || key == "network.per_site_caps"
+        || key == "limits.quota_enabled"
+        || key == "limits.quota_megabytes"
+        || key == "limits.quota_window_hours"
+        || key == "capture.file_types"
+        || key == "capture.excluded_sites"
+}
+
+priv fn json_str_array(vals: Vec<str>) -> str {
+    let s: str = "["
+    let first: bool = true
+    for v in vals {
+        if !first { s.push(",") }
+        s.push(json_quote(v.clone()))
+        first = false
+    }
+    s.push("]")
+    s
+}
+
+priv fn json_site_caps(caps: Vec<SiteCap>) -> str {
+    let s: str = "["
+    let first: bool = true
+    for c in caps {
+        if !first { s.push(",") }
+        s.push("{\"site\":")
+        s.push(json_quote(c.site.clone()))
+        s.push(",\"maxConnections\":")
+        std.text.push_u64(mut s, c.max_connections.to_u64())
+        s.push("}")
+        first = false
+    }
+    s.push("]")
+    s
+}
+
+priv fn value_json(reg: Registry, key: str) -> Option<str> {
+    if key == "general.max_connections" {
+        let s: str = ""
+        std.text.push_u64(mut s, reg.settings.max_connections.to_u64())
+        return .Some(s)
+    }
+    if key == "general.speed_cap_bps" {
+        return .Some(match reg.settings.speed_cap_bps {
+            .Some(v) => {
+                let s: str = ""
+                std.text.push_u64(mut s, v)
+                s
+            }
+            .None => "null".clone(),
+        })
+    }
+    if key == "general.temp_dir" { return .Some(json_quote(reg.settings.temp_dir.clone())) }
+    if key == "network.per_site_caps" { return .Some(json_site_caps(reg.settings.per_site_caps.clone())) }
+    if key == "limits.quota_enabled" {
+        return .Some(if reg.settings.quota.enabled { "true".clone() } else { "false".clone() })
+    }
+    if key == "limits.quota_megabytes" {
+        let s: str = ""
+        std.text.push_u64(mut s, reg.settings.quota.megabytes)
+        return .Some(s)
+    }
+    if key == "limits.quota_window_hours" {
+        let s: str = ""
+        std.text.push_u64(mut s, reg.settings.quota.window_hours.to_u64())
+        return .Some(s)
+    }
+    if key == "capture.file_types" { return .Some(json_str_array(reg.settings.capture_file_types.clone())) }
+    if key == "capture.excluded_sites" { return .Some(json_str_array(reg.settings.capture_excluded_sites.clone())) }
+    .None
+}
+
+pub fn settings_get(reg: Registry, keys: Option<Vec<str>>) -> Vec<(str, str)> fails { bloodidm.api.ApiError } {
+    let out: Vec<(str, str)> = []
+    match keys {
+        .None => {
+            let ks: [str; 2] = ["capture.file_types", "capture.excluded_sites"]
+            for k in ks {
+                let v: str = value_json(reg, k.clone()) ?? "null".clone()
+                out.push((k.clone(), v))
+            }
+        }
+        .Some(ks) => {
+            for k in ks {
+                if !settings_key_known(k.clone()) {
+                    fail bloodidm.api.ApiError.InvalidParam { field: k.clone() }
+                }
+                let v: str = value_json(reg, k.clone()) ?? "null".clone()
+                out.push((k.clone(), v))
+            }
+        }
+    }
+    out
+}
+
+priv fn decode_value<T: std.Json>(text: str) -> Option<T> {
+    let r: Result<T, std.json.Bad> = try {
+        Result<T, std.json.Bad>.Ok { value: std.json.decode<T>(text)? }
+    } catch {
+        e => Result<T, std.json.Bad>.Err { error: e },
+    }
+    match move r {
+        .Ok(v) => .Some(v),
+        .Err(_) => .None,
+    }
+}
+
+priv fn valid_capture_ext(e: str) -> bool {
+    if e.len() == 0 || e.len() > 16 { return false }
+    for i in 0..e.len() {
+        let c: u8 = e.byte(i)
+        if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) { return false }
+    }
+    true
+}
+
+priv fn valid_capture_site(s: str) -> bool {
+    if s.len() == 0 || s.len() > 253 { return false }
+    for i in 0..s.len() {
+        let c: u8 = s.byte(i)
+        let ok: bool = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '*' || c == '-'
+        if !ok { return false }
+    }
+    true
+}
+
+priv fn validate_setting(key: str, raw: str) -> bool {
+    if !settings_key_known(key.clone()) { return false }
+    if raw.len() > 8192 { return false }
+    if key == "general.max_connections" {
+        let v: Option<u32> = decode_value<u32>(raw)
+        return match v { .Some(n) => n >= 1 && n <= 16, .None => false }
+    }
+    if key == "general.speed_cap_bps" {
+        if raw == "null" { return true }
+        let v: Option<u64> = decode_value<u64>(raw)
+        return match v { .Some(n) => n >= 1 && n <= 1_000_000_000_000, .None => false }
+    }
+    if key == "general.temp_dir" {
+        let v: Option<str> = decode_value<str>(raw)
+        return match v { .Some(p) => is_abs_path(p), .None => false }
+    }
+    if key == "network.per_site_caps" {
+        let v: Option<Vec<WireSiteCap>> = decode_value<Vec<WireSiteCap>>(raw)
+        return match v {
+            .Some(caps) => {
+                if caps.len() > 256 { return false }
+                for c in caps {
+                    if c.site.len() < 1 || c.site.len() > 253 { return false }
+                    if c.maxConnections < 1 || c.maxConnections > 16 { return false }
+                    for i in 0..c.site.len() {
+                        let ch: u8 = c.site.byte(i)
+                        if ch < 32 || ch == 127 { return false }
+                    }
+                }
+                true
+            }
+            .None => false,
+        }
+    }
+    if key == "limits.quota_enabled" {
+        let v: Option<bool> = decode_value<bool>(raw)
+        return v.is_some()
+    }
+    if key == "limits.quota_megabytes" {
+        let v: Option<u64> = decode_value<u64>(raw)
+        return match v { .Some(n) => n <= 10_000_000, .None => false }
+    }
+    if key == "limits.quota_window_hours" {
+        let v: Option<u32> = decode_value<u32>(raw)
+        return match v { .Some(n) => n >= 1 && n <= 24, .None => false }
+    }
+    if key == "capture.file_types" {
+        let v: Option<Vec<str>> = decode_value<Vec<str>>(raw)
+        return match v {
+            .Some(xs) => {
+                if xs.len() > 256 { return false }
+                for e in xs { if !valid_capture_ext(e) { return false } }
+                true
+            }
+            .None => false,
+        }
+    }
+    if key == "capture.excluded_sites" {
+        let v: Option<Vec<str>> = decode_value<Vec<str>>(raw)
+        return match v {
+            .Some(xs) => {
+                if xs.len() > 256 { return false }
+                for e in xs { if !valid_capture_site(e) { return false } }
+                true
+            }
+            .None => false,
+        }
+    }
+    false
+}
+
+priv fn apply_setting(mut reg: Registry, key: str, raw: str, now_s: u64) -> () {
+    if key == "general.max_connections" {
+        let v: Option<u32> = decode_value<u32>(raw)
+        match v { .Some(n) => reg.settings.max_connections = n, .None => () }
+    } else if key == "general.speed_cap_bps" {
+        if raw == "null" {
+            reg.settings.speed_cap_bps = .None
+        } else {
+            let v: Option<u64> = decode_value<u64>(raw)
+            match v { .Some(n) => reg.settings.speed_cap_bps = .Some(n), .None => () }
+        }
+    } else if key == "general.temp_dir" {
+        let v: Option<str> = decode_value<str>(raw)
+        match v { .Some(p) => reg.settings.temp_dir = p, .None => () }
+    } else if key == "network.per_site_caps" {
+        let v: Option<Vec<WireSiteCap>> = decode_value<Vec<WireSiteCap>>(raw)
+        match v {
+            .Some(caps) => {
+                let out: Vec<SiteCap> = []
+                for c in caps {
+                    out.push(SiteCap { site: c.site.clone(), max_connections: c.maxConnections })
+                }
+                reg.settings.per_site_caps = out
+            }
+            .None => (),
+        }
+    } else if key == "limits.quota_enabled" {
+        let v: Option<bool> = decode_value<bool>(raw)
+        match v { .Some(b) => reg.settings.quota.enabled = b, .None => () }
+    } else if key == "limits.quota_megabytes" {
+        let v: Option<u64> = decode_value<u64>(raw)
+        match v { .Some(n) => reg.settings.quota.megabytes = n, .None => () }
+    } else if key == "limits.quota_window_hours" {
+        let v: Option<u16> = decode_value<u16>(raw)
+        match v {
+            .Some(n) => {
+                let old: u16 = reg.settings.quota.window_hours
+                reg.settings.quota.window_hours = n
+                if n != old {
+                    reg.meter = QuotaMeter.new(n, now_s / 60)
+                }
+            }
+            .None => (),
+        }
+    } else if key == "capture.file_types" {
+        let v: Option<Vec<str>> = decode_value<Vec<str>>(raw)
+        match v { .Some(xs) => reg.settings.capture_file_types = xs, .None => () }
+    } else if key == "capture.excluded_sites" {
+        let v: Option<Vec<str>> = decode_value<Vec<str>>(raw)
+        match v { .Some(xs) => reg.settings.capture_excluded_sites = xs, .None => () }
+    }
+}
+
+pub fn settings_set(mut reg: Registry, values: Vec<(str, str)>, now_s: u64) -> Vec<(str, str)> fails { bloodidm.api.ApiError } {
+    if values.len() == 0 || values.len() > 64 {
+        fail bloodidm.api.ApiError.InvalidParam { field: "values".clone() }
+    }
+    for kv in values {
+        if !validate_setting(kv.0.clone(), kv.1.clone()) {
+            let f: str = "values."
+            f.push(kv.0.clone())
+            fail bloodidm.api.ApiError.InvalidParam { field: f }
+        }
+    }
+    for kv in values {
+        apply_setting(mut reg, kv.0.clone(), kv.1.clone(), now_s)
+    }
+    values.clone()
+}
+
+pub fn settings_catalogue_json(reg: Registry) -> str {
+    let ks: [str; 9] = [
+        "general.max_connections",
+        "general.speed_cap_bps",
+        "general.temp_dir",
+        "network.per_site_caps",
+        "limits.quota_enabled",
+        "limits.quota_megabytes",
+        "limits.quota_window_hours",
+        "capture.file_types",
+        "capture.excluded_sites",
+    ]
+    let s: str = "{"
+    let first: bool = true
+    for k in ks {
+        if !first { s.push(",") }
+        s.push(json_quote(k.clone()))
+        s.push(":")
+        let v: str = value_json(reg, k.clone()) ?? "null".clone()
+        s.push(v)
+        first = false
+    }
+    s.push("}")
+    s
+}
+
+/// Applies one catalogue key from a raw JSON value; true when known and valid (unknown keys are ignored).
+pub fn settings_apply_json_field(mut reg: Registry, key: str, raw: str, now_s: u64) -> bool {
+    if !settings_key_known(key.clone()) { return true }
+    if !validate_setting(key.clone(), raw.clone()) { return false }
+    apply_setting(mut reg, key.clone(), raw.clone(), now_s)
+    true
+}

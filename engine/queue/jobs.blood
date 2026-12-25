@@ -1,0 +1,261 @@
+// Job-facing mutations (§4.3 jobs table).
+namespace bloodidm.queue
+
+priv fn set_job_state(mut j: bloodidm.job.Job, to: bloodidm.job.JobState, now_s: u64) -> () {
+    let r: Result<(), bloodidm.job.JobError> = try {
+        Result<(), bloodidm.job.JobError>.Ok { value: j.transition(to, now_s)? }
+    } catch {
+        e => Result<(), bloodidm.job.JobError>.Err { error: e },
+    }
+    match move r {
+        .Ok(_) => (),
+        .Err(_) => (),
+    }
+}
+
+priv fn run_token_of(reg: Registry, id: bloodidm.job.JobId) -> Option<std.tasks.CancelToken> {
+    for s in reg.runs {
+        if s.job == id { return .Some(s.stop) }
+    }
+    .None
+}
+
+pub fn add_job(mut reg: Registry, spec: bloodidm.job.DownloadSpec, now_s: u64) -> bloodidm.job.Job fails { bloodidm.api.ApiError } {
+    // category: explicit name or URL/hint assignment
+    let cat_name: str = match spec.category {
+        .Some(n) => match find_category_idx(reg, n.clone()) {
+            .Some(i) => reg.categories[i].name.clone(),
+            .None => fail bloodidm.api.ApiError.InvalidParam { field: "category".clone() },
+        },
+        .None => assign_category(reg.categories.clone(), spec.url.clone(), spec.filename.clone()),
+    };
+    let dest_dir: str = match find_category_idx(reg, cat_name.clone()) {
+        .Some(i) => reg.categories[i].folder.clone(),
+        .None => fail bloodidm.api.ApiError.InvalidParam { field: "category".clone() },
+    };
+    let q_idx: u64 = match spec.queue {
+        .Some(n) => match find_queue_idx_by_name(reg, n.clone()) {
+            .Some(i) => i,
+            .None => fail bloodidm.api.ApiError.InvalidParam { field: "queue".clone() },
+        },
+        .None => match find_queue_idx_by_id(reg, MAIN_QUEUE_ID) {
+            .Some(i) => i,
+            .None => fail bloodidm.api.ApiError.Internal,
+        },
+    };
+    // Duplicate: same origin URL text and not Complete/Error/Cancelled.
+    let spec_text: str = bloodidm.url.to_text(spec.url.clone())
+    for j in reg.jobs {
+        let st: bloodidm.job.JobState = j.state
+        if st != .Complete && st != .Error && st != .Cancelled {
+            if bloodidm.url.to_text(j.origin_url.clone()) == spec_text {
+                fail bloodidm.api.ApiError.Duplicate { job_id: bloodidm.job.JobId.to_wire(j.id) }
+            }
+        }
+    }
+    let id: bloodidm.job.JobId = bloodidm.job.JobId { raw: reg.next_job_id }
+    reg.next_job_id += 1
+    let global_cap: u32 = reg.settings.max_connections
+    let site_cap: u32 = cap_for(reg.settings.clone(), spec.url.clone())
+    let mut_mc: u32 = if global_cap < site_cap { global_cap } else { site_cap }
+    if mut_mc < MIN_CONNECTIONS { mut_mc = MIN_CONNECTIONS }
+    if mut_mc > MAX_CONNECTIONS { mut_mc = MAX_CONNECTIONS }
+    let qid: bloodidm.job.QueueId = reg.queues[q_idx].id
+    let start_flag: bool = spec.start
+    let j: bloodidm.job.Job = bloodidm.job.begin_job(id, spec.clone(), cat_name.clone(), dest_dir.clone(), qid, mut_mc, .None, now_s)
+    reg.jobs.push(j.clone())
+    if start_flag {
+        let items: Vec<bloodidm.job.JobId> = []
+        items.push(id)
+        for it in reg.queues[q_idx].items { items.push(it) }
+        reg.queues[q_idx].items = items
+        reg.queues[q_idx].active = true
+    } else {
+        reg.queues[q_idx].items.push(id)
+    }
+    j
+}
+
+pub fn batch_add(mut reg: Registry, specs: Vec<bloodidm.job.DownloadSpec>, now_s: u64) -> Vec<BatchItem> {
+    let out: Vec<BatchItem> = []
+    for spec in specs {
+        let r: Result<bloodidm.job.Job, bloodidm.api.ApiError> = try {
+            Result<bloodidm.job.Job, bloodidm.api.ApiError>.Ok { value: add_job(mut reg, spec.clone(), now_s)? }
+        } catch {
+            e => Result<bloodidm.job.Job, bloodidm.api.ApiError>.Err { error: e },
+        }
+        match move r {
+            .Ok(j) => out.push(BatchItem.Ok { id: j.id }),
+            .Err(e) => out.push(BatchItem.Err {
+                code: e.wire_code(),
+                message: e.message(),
+            }),
+        }
+    }
+    out
+}
+
+pub fn job_status(reg: Registry, id: bloodidm.job.JobId) -> bloodidm.job.Job fails { bloodidm.api.ApiError } {
+    match find_job_idx(reg, id) {
+        .Some(i) => reg.jobs[i].clone(),
+        .None => fail bloodidm.api.ApiError.NotFound { field: "jobId".clone() },
+    }
+}
+
+pub fn job_list(reg: Registry, queue: Option<str>, state: Option<str>) -> Vec<bloodidm.job.Job> {
+    let qfilter: Option<bloodidm.job.QueueId> = match queue {
+        .None => .None,
+        .Some(name) => match find_queue_idx_by_name(reg, name.clone()) {
+            .Some(qi) => .Some(reg.queues[qi].id),
+            .None => {
+                let out: Vec<bloodidm.job.Job> = []
+                return out
+            }
+        },
+    }
+    let out: Vec<bloodidm.job.Job> = []
+    for j in reg.jobs {
+        let q_ok: bool = match qfilter {
+            .Some(qid) => j.queue_id == qid,
+            .None => true,
+        }
+        let s_ok: bool = match state {
+            .Some(st) => bloodidm.job.JobState.wire(j.state) == st,
+            .None => true,
+        }
+        if q_ok && s_ok { out.push(j.clone()) }
+    }
+    out
+}
+
+pub fn pause(mut reg: Registry, id: bloodidm.job.JobId, now_s: u64) -> bloodidm.job.Job needs { std.tasks.Tasks } fails { bloodidm.api.ApiError } {
+    let ji: u64 = match find_job_idx(reg, id) {
+        .Some(i) => i,
+        .None => fail bloodidm.api.ApiError.NotFound { field: "jobId".clone() },
+    }
+    let st: bloodidm.job.JobState = reg.jobs[ji].state
+    if st == .Queued {
+        set_job_state(mut reg.jobs[ji], .Paused, now_s)
+        reg.jobs[ji].pause_origin = .Some(bloodidm.job.PauseOrigin.User)
+    } else if st == .Connecting || st == .Downloading {
+        reg.jobs[ji].stop_requested = .Some(bloodidm.job.StopReason.Pause)
+        match run_token_of(reg, id) {
+            .Some(tok) => tok.cancel(),
+            .None => (),
+        }
+    } else if st == .Paused {
+        // unchanged, ok
+    } else {
+        fail bloodidm.api.ApiError.BadState { state: bloodidm.job.JobState.wire(st) }
+    }
+    reg.jobs[ji].clone()
+}
+
+pub fn resume(mut reg: Registry, id: bloodidm.job.JobId, now_s: u64) -> bloodidm.job.Job fails { bloodidm.api.ApiError } {
+    let ji: u64 = match find_job_idx(reg, id) {
+        .Some(i) => i,
+        .None => fail bloodidm.api.ApiError.NotFound { field: "jobId".clone() },
+    }
+    let st: bloodidm.job.JobState = reg.jobs[ji].state
+    if st == .Paused {
+        set_job_state(mut reg.jobs[ji], .Queued, now_s)
+        reg.jobs[ji].retry_at_s = 0
+        reg.jobs[ji].pause_origin = .None
+    } else if st == .Error {
+        set_job_state(mut reg.jobs[ji], .Queued, now_s)
+        reg.jobs[ji].attempts = 0
+        reg.jobs[ji].retry_at_s = 0
+    } else if st == .Queued || st == .Connecting || st == .Downloading {
+        // unchanged, ok
+    } else {
+        fail bloodidm.api.ApiError.BadState { state: bloodidm.job.JobState.wire(st) }
+    }
+    reg.jobs[ji].clone()
+}
+
+pub fn cancel(mut reg: Registry, id: bloodidm.job.JobId, now_s: u64) -> bloodidm.job.Job needs { std.tasks.Tasks } fails { bloodidm.api.ApiError } {
+    let ji: u64 = match find_job_idx(reg, id) {
+        .Some(i) => i,
+        .None => fail bloodidm.api.ApiError.NotFound { field: "jobId".clone() },
+    }
+    let st: bloodidm.job.JobState = reg.jobs[ji].state
+    if st == .Queued || st == .Paused {
+        set_job_state(mut reg.jobs[ji], .Cancelled, now_s)
+        queue_clear_id(mut reg, id)
+    } else if st == .Connecting || st == .Downloading {
+        reg.jobs[ji].stop_requested = .Some(bloodidm.job.StopReason.Cancel)
+        match run_token_of(reg, id) {
+            .Some(tok) => tok.cancel(),
+            .None => (),
+        }
+    } else if st == .Cancelled {
+        // unchanged, ok
+    } else {
+        fail bloodidm.api.ApiError.BadState { state: bloodidm.job.JobState.wire(st) }
+    }
+    reg.jobs[ji].clone()
+}
+
+pub fn set_limits(mut reg: Registry, id: bloodidm.job.JobId, speed_cap_bps: Option<u64>, max_connections: Option<u32>, now_s: u64) -> bloodidm.job.Job fails { bloodidm.api.ApiError } {
+    match speed_cap_bps {
+        .Some(v) => if v < 1 || v > 1_000_000_000_000 {
+            fail bloodidm.api.ApiError.InvalidParam { field: "speedCapBps".clone() }
+        },
+        .None => (),
+    }
+    match max_connections {
+        .Some(v) => if v < 1 || v > 16 {
+            fail bloodidm.api.ApiError.InvalidParam { field: "maxConnections".clone() }
+        },
+        .None => (),
+    }
+    let ji: u64 = match find_job_idx(reg, id) {
+        .Some(i) => i,
+        .None => fail bloodidm.api.ApiError.NotFound { field: "jobId".clone() },
+    }
+    reg.jobs[ji].speed_cap_bps = speed_cap_bps
+    match max_connections {
+        .Some(v) => reg.jobs[ji].max_connections = v,
+        .None => {
+            let cap: u32 = cap_for(reg.settings.clone(), reg.jobs[ji].url.clone())
+            let g: u32 = reg.settings.max_connections
+            let mc: u32 = if g < cap { g } else { cap }
+            if mc < 1 { mc = 1 }
+            if mc > 16 { mc = 16 }
+            reg.jobs[ji].max_connections = mc
+        }
+    }
+    reg.jobs[ji].updated_at_s = now_s
+    reg.jobs[ji].clone()
+}
+
+pub fn remove_job(mut reg: Registry, id: bloodidm.job.JobId, delete_file: bool, store: bloodidm.store.Store) -> () needs { std.sys.Fs } fails { bloodidm.api.ApiError, bloodidm.store.StoreError, std.sys.IoError } {
+    let ji: u64 = match find_job_idx(reg, id) {
+        .Some(i) => i,
+        .None => fail bloodidm.api.ApiError.NotFound { field: "jobId".clone() },
+    }
+    let st: bloodidm.job.JobState = reg.jobs[ji].state
+    if st != .Complete && st != .Cancelled && st != .Error {
+        fail bloodidm.api.ApiError.BadState { state: bloodidm.job.JobState.wire(st) }
+    }
+    let dest_opt: Option<str> = if delete_file && st == .Complete {
+        reg.jobs[ji].dest_path()
+    } else {
+        .None
+    }
+    queue_clear_id(mut reg, id)
+    let out: Vec<bloodidm.job.Job> = []
+    for i in 0..reg.jobs.len() {
+        if i != ji { out.push(reg.jobs[i].clone()) }
+    }
+    reg.jobs = out
+    store.remove_job_data(id)?
+    match dest_opt {
+        .Some(dest) => {
+            if std.sys.Fs.exists(dest.clone())? {
+                std.sys.Fs.remove(dest)?
+            }
+        }
+        .None => (),
+    }
+}

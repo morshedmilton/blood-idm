@@ -1,0 +1,157 @@
+// Category CRUD, URL-to-category assignment, effective caps and the media table.
+namespace bloodidm.queue
+
+pub fn category_add(mut reg: Registry, name: str, folder: str, extensions: Vec<str>, sites: Vec<str>) -> Category fails { bloodidm.api.ApiError } {
+    if !valid_name(name.clone()) { fail bloodidm.api.ApiError.InvalidParam { field: "name".clone() } }
+    if find_category_idx(reg, name.clone()).is_some() {
+        fail bloodidm.api.ApiError.InvalidParam { field: "name".clone() }
+    }
+    if !is_abs_path(folder.clone()) { fail bloodidm.api.ApiError.InvalidParam { field: "folder".clone() } }
+    let exts: Vec<str> = match normalize_extensions(extensions) {
+        .Some(e) => e,
+        .None => fail bloodidm.api.ApiError.InvalidParam { field: "extensions".clone() },
+    }
+    let sits: Vec<str> = match normalize_sites(sites) {
+        .Some(s) => s,
+        .None => fail bloodidm.api.ApiError.InvalidParam { field: "sites".clone() },
+    }
+    if reg.categories.len() >= 64 {
+        fail bloodidm.api.ApiError.TooLarge { field: "categories".clone(), limit: 64 }
+    }
+    let c: Category = Category { name: name.clone(), folder: folder.clone(), extensions: exts.clone(), sites: sits.clone(), builtin: false }
+    reg.categories.push(c.clone())
+    c
+}
+
+pub fn category_update(mut reg: Registry, name: str, folder: Option<str>, extensions: Option<Vec<str>>, sites: Option<Vec<str>>) -> Category fails { bloodidm.api.ApiError } {
+    let ci: u64 = match find_category_idx(reg, name.clone()) {
+        .Some(i) => i,
+        .None => fail bloodidm.api.ApiError.NotFound { field: "name".clone() },
+    }
+    match folder {
+        .Some(f) => {
+            if !is_abs_path(f.clone()) { fail bloodidm.api.ApiError.InvalidParam { field: "folder".clone() } }
+            reg.categories[ci].folder = f.clone()
+        }
+        .None => (),
+    }
+    match extensions {
+        .Some(xs) => match normalize_extensions(xs) {
+            .Some(e) => reg.categories[ci].extensions = e,
+            .None => fail bloodidm.api.ApiError.InvalidParam { field: "extensions".clone() },
+        },
+        .None => (),
+    }
+    match sites {
+        .Some(xs) => match normalize_sites(xs) {
+            .Some(s) => reg.categories[ci].sites = s,
+            .None => fail bloodidm.api.ApiError.InvalidParam { field: "sites".clone() },
+        },
+        .None => (),
+    }
+    reg.categories[ci].clone()
+}
+
+pub fn category_remove(mut reg: Registry, name: str) -> () fails { bloodidm.api.ApiError } {
+    let ci: u64 = match find_category_idx(reg, name.clone()) {
+        .Some(i) => i,
+        .None => fail bloodidm.api.ApiError.NotFound { field: "name".clone() },
+    }
+    if reg.categories[ci].builtin {
+        fail bloodidm.api.ApiError.InvalidParam { field: "name".clone() }
+    }
+    let out: Vec<Category> = []
+    for i in 0..reg.categories.len() {
+        if i != ci { out.push(reg.categories[i].clone()) }
+    }
+    reg.categories = out
+}
+
+pub fn category_list(reg: Registry) -> Vec<Category> {
+    reg.categories.clone()
+}
+
+priv fn basename_of(s: str) -> str {
+    let start: u64 = 0
+    for i in 0..s.len() {
+        if s.byte(i) == '/' { start = i + 1 }
+    }
+    s[start..].clone()
+}
+
+priv fn ext_of(s: str) -> Option<str> {
+    let base: str = basename_of(s)
+    let dot: Option<u64> = .None
+    let i: u64 = base.len()
+    while i > 0 {
+        i -= 1
+        if base.byte(i) == '.' {
+            dot = .Some(i)
+            break
+        }
+    }
+    match dot {
+        .None => .None,
+        .Some(d) => {
+            if d + 1 >= base.len() { return .None }
+            .Some(std.text.ascii_lower_str(base[d + 1..].clone()))
+        }
+    }
+}
+
+pub fn assign_category(cats: Vec<Category>, url: bloodidm.url.Url, hint: Option<str>) -> str {
+    let source: str = match hint {
+        .Some(h) => if h.len() > 0 { h.clone() } else { url.path.clone() },
+        .None => url.path.clone(),
+    }
+    let ext: str = match ext_of(source) {
+        .Some(e) => e,
+        .None => return CATCH_ALL_CATEGORY.clone(),
+    }
+    for c in cats {
+        if std.text.eq_ignore_ascii_case(c.name.clone(), CATCH_ALL_CATEGORY) { continue }
+        let ext_ok: bool = false
+        for e in c.extensions {
+            if std.text.eq_ignore_ascii_case(ext.clone(), e) { ext_ok = true }
+        }
+        if ext_ok && category_site_matches(url.host.clone(), c.sites.clone()) {
+            return c.name.clone()
+        }
+    }
+    CATCH_ALL_CATEGORY.clone()
+}
+
+pub fn cap_for(s: Settings, url: bloodidm.url.Url) -> u32 {
+    let key: str = bloodidm.url.site_key(url)
+    for c in s.per_site_caps {
+        if std.text.eq_ignore_ascii_case(c.site.clone(), key.clone()) { return c.max_connections }
+    }
+    s.max_connections
+}
+
+pub fn effective_max_connections(reg: Registry, job: bloodidm.job.Job) -> u32 {
+    let cap: u32 = cap_for(reg.settings.clone(), job.url.clone())
+    let m: u32 = if job.max_connections < cap { job.max_connections } else { cap }
+    if m < MIN_CONNECTIONS { MIN_CONNECTIONS }
+    else if m > MAX_CONNECTIONS { MAX_CONNECTIONS }
+    else { m }
+}
+
+pub fn MediaTable.found(mut t: MediaTable, e: MediaEntry) -> str {
+    for r in t.rows {
+        if r.url == e.url && r.page_url == e.page_url { return r.id.clone() }
+    }
+    if t.rows.len() >= MEDIA_TABLE_MAX {
+        let out: Vec<MediaRow> = []
+        for i in 1..t.rows.len() {
+            let r: MediaRow = t.rows[i]
+            out.push(MediaRow { url: r.url.clone(), page_url: r.page_url.clone(), id: r.id.clone() })
+        }
+        t.rows = out
+    }
+    let id: str = "m"
+    std.text.push_u64(mut id, t.next_id)
+    t.next_id += 1
+    t.rows.push(MediaRow { url: e.url.clone(), page_url: e.page_url.clone(), id: id.clone() })
+    id
+}

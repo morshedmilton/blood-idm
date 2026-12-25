@@ -1,0 +1,97 @@
+// Transfer execution seam for the runner (default LiveExec calls transfer.run; tests inject a fake).
+namespace bloodidm.queue
+
+@derive(Copy)
+pub struct JobExecResult {
+    pub outcome: OutcomeTag
+    pub fail: bloodidm.job.FailCode
+    pub detail: u16
+}
+
+pub shareable service JobExec default LiveExec {
+    fn run(
+        job: bloodidm.job.Job,
+        cfg: bloodidm.transfer.RunConfig,
+        stop: std.tasks.CancelToken,
+        store: bloodidm.store.Store,
+        move progress: std.sync.Sink<bloodidm.transfer.Progress>,
+    ) -> JobExecResult;
+}
+
+pub fn run_config_for(reg: Registry, job: bloodidm.job.Job) -> bloodidm.transfer.RunConfig {
+    bloodidm.transfer.RunConfig {
+        growth: bloodidm.transfer.GrowthPolicy {
+            max_connections: effective_max_connections(reg.clone(), job.clone()),
+            interval_ns: bloodidm.transfer.GROWTH_INTERVAL_NS,
+            min_split_remaining: bloodidm.transfer.MIN_SPLIT_REMAINING,
+        },
+        retry: bloodidm.transfer.RetryPolicy {
+            connect_timeout_ns: bloodidm.transfer.CONNECT_TIMEOUT_NS,
+            write_timeout_ns: bloodidm.transfer.HEAD_TIMEOUT_NS,
+            head_timeout_ns: bloodidm.transfer.HEAD_TIMEOUT_NS,
+            idle_timeout_ns: bloodidm.transfer.IDLE_TIMEOUT_NS,
+            slow_idle_timeout_ns: bloodidm.transfer.SLOW_IDLE_TIMEOUT_NS,
+            failures_before_slow_idle: bloodidm.transfer.FAILURES_BEFORE_SLOW_IDLE,
+            base_delay_ns: bloodidm.transfer.BASE_RETRY_DELAY_NS,
+            max_delay_ns: bloodidm.transfer.MAX_RETRY_DELAY_NS,
+            max_retry_after_ns: bloodidm.transfer.MAX_RETRY_AFTER_NS,
+            max_redirects: bloodidm.transfer.MAX_REDIRECTS,
+        },
+        global_speed_cap_bps: reg.settings.speed_cap_bps,
+    }
+}
+
+pub layer LiveExec: JobExec needs { std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Dns, std.tasks.Tasks, bloodidm.os } {
+    fn run(
+        job: bloodidm.job.Job,
+        cfg: bloodidm.transfer.RunConfig,
+        stop: std.tasks.CancelToken,
+        store: bloodidm.store.Store,
+        move progress: std.sync.Sink<bloodidm.transfer.Progress>,
+    ) -> JobExecResult {
+        let r: Result<bloodidm.transfer.RunOutcome, JobExecResult> = try {
+            let o: bloodidm.transfer.RunOutcome = bloodidm.transfer.run(job.clone(), cfg.clone(), bloodidm.transfer.Control { stop }, store.clone(), move progress)?;
+            match o {
+                .Complete { .. } => Result<bloodidm.transfer.RunOutcome, JobExecResult>.Ok { value: .Complete { total: .None } },
+                .Stopped { committed } => Result<bloodidm.transfer.RunOutcome, JobExecResult>.Ok { value: .Stopped { committed } },
+            }
+        } catch {
+            bloodidm.transfer.EngineError.PermanentHttp { status } => Result<bloodidm.transfer.RunOutcome, JobExecResult>.Err {
+                error: JobExecResult { outcome: .Failed, fail: .Http, detail: status },
+            },
+            bloodidm.transfer.EngineError.AuthRequired => Result<bloodidm.transfer.RunOutcome, JobExecResult>.Err {
+                error: JobExecResult { outcome: .Failed, fail: .Auth, detail: 401 },
+            },
+            bloodidm.transfer.EngineError.NoSpace { .. } => Result<bloodidm.transfer.RunOutcome, JobExecResult>.Err {
+                error: JobExecResult { outcome: .Failed, fail: .NoSpace, detail: 0 },
+            },
+            bloodidm.transfer.EngineError.FinalSizeMismatch { .. } => Result<bloodidm.transfer.RunOutcome, JobExecResult>.Err {
+                error: JobExecResult { outcome: .Failed, fail: .Protocol, detail: 0 },
+            },
+            bloodidm.http.ProtoError.TooManyRedirects { .. } => Result<bloodidm.transfer.RunOutcome, JobExecResult>.Err {
+                error: JobExecResult { outcome: .Failed, fail: .Protocol, detail: 0 },
+            },
+            bloodidm.http.ProtoError.UnsupportedTransferCoding { .. } => Result<bloodidm.transfer.RunOutcome, JobExecResult>.Err {
+                error: JobExecResult { outcome: .Failed, fail: .Protocol, detail: 0 },
+            },
+            bloodidm.store.StoreError.Corrupt { .. } | bloodidm.store.StoreError.UnsupportedVersion { .. }
+            | bloodidm.store.StoreError.NotComplete { .. } | bloodidm.store.StoreError.SizeMismatch { .. }
+            | bloodidm.store.StoreError.PartMissing { .. } | bloodidm.store.StoreError.BadPath { .. } => Result<bloodidm.transfer.RunOutcome, JobExecResult>.Err {
+                error: JobExecResult { outcome: .Failed, fail: .Storage, detail: 0 },
+            },
+            std.sys.IoError { .. } => Result<bloodidm.transfer.RunOutcome, JobExecResult>.Err {
+                error: JobExecResult { outcome: .Failed, fail: .Storage, detail: 0 },
+            },
+            _ => Result<bloodidm.transfer.RunOutcome, JobExecResult>.Err {
+                error: JobExecResult { outcome: .Failed, fail: .Internal, detail: 0 },
+            },
+        }
+        match move r {
+            .Ok(o) => match o {
+                .Complete { .. } => JobExecResult { outcome: .Complete, fail: .Internal, detail: 0 },
+                .Stopped { .. } => JobExecResult { outcome: .Stopped, fail: .Internal, detail: 0 },
+            },
+            .Err(e) => e,
+        }
+    }
+}

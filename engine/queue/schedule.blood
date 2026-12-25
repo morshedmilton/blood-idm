@@ -1,0 +1,29 @@
+// Scheduler trigger rule (§4.3.1); pure.
+namespace bloodidm.queue
+
+pub fn due(s: Schedule, day: u8, minute: u16, date: Date, now_key: u64, log: FireLog) -> Option<Trigger> {
+    if s.stop_enabled && minute == s.stop_minute && log.stop_key != .Some(now_key) {
+        return .Some(.Stop)
+    }
+    let periodic: bool = s.one_time.is_none()
+    let day_ok: bool = if periodic {
+        if day < 8 { ((s.days >> day) & 1) != 0 } else { false }
+    } else {
+        match s.one_time {
+            .Some(d) => date == d,
+            .None => false,
+        }
+    }
+    if s.start_enabled && day_ok && minute == s.start_minute && log.start_key != .Some(now_key) {
+        return .Some(.Start)
+    }
+    if periodic && s.start_enabled && s.repeat_minutes > 0 && day_ok && minute > s.start_minute {
+        let diff: u32 = (minute - s.start_minute).to_u32()
+        let on_step: bool = diff % s.repeat_minutes == 0
+        let before_stop: bool = if s.stop_enabled { minute < s.stop_minute } else { true }
+        if on_step && before_stop && log.start_key != .Some(now_key) {
+            return .Some(.Start)
+        }
+    }
+    .None
+}

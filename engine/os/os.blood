@@ -6,6 +6,7 @@ pub shareable service bloodidm.os {
     fn write_owner_only(path: str, bytes: [u8]) -> () fails { std.sys.IoError };
     fn current_pid() -> u32;
     fn known_downloads_dir() -> str;
+    fn pid_alive(pid: u32) -> bool;
 }
 
 pub shareable extern service Kernel32 {
@@ -13,6 +14,8 @@ pub shareable extern service Kernel32 {
     fn GetLastError() -> u32 = "GetLastError";
     fn GetDiskFreeSpaceExA(path: std.ffi.CStr, @ptr mut avail: [u64], @ptr mut total: [u64], @ptr mut total_free: [u64]) -> i32 = "GetDiskFreeSpaceExA";
     fn GetEnvironmentVariableA(name: std.ffi.CStr, @ptr mut buf: [u8], size: u32) -> u32 = "GetEnvironmentVariableA";
+    fn OpenProcess(access: u32, inherit: i32, pid: u32) -> u64 = "OpenProcess";
+    fn CloseHandle(h: u64) -> i32 = "CloseHandle";
     fn LocalFree(h: u64) -> u64 = "LocalFree";
 }
 
@@ -104,6 +107,14 @@ pub layer bloodidm.os.Live: bloodidm.os needs { std.sys.Fs, bloodidm.os.Kernel32
 
     fn current_pid() -> u32 {
         Kernel32.GetCurrentProcessId()
+    }
+
+    fn pid_alive(pid: u32) -> bool {
+        if pid == 0 { return false }
+        let h: u64 = Kernel32.OpenProcess(0x1000u32, 0i32, pid)
+        if h == 0 { return false }
+        let _ = Kernel32.CloseHandle(h)
+        true
     }
 
     fn known_downloads_dir() -> str {

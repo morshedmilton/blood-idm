@@ -6,6 +6,8 @@ Package {
             "GetLastError",
             "GetDiskFreeSpaceExA",
             "GetEnvironmentVariableA",
+            "OpenProcess",
+            "CloseHandle",
             "LocalFree",
             "ConvertStringSecurityDescriptorToSecurityDescriptorA",
             "SetFileSecurityA",

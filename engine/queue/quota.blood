@@ -1,0 +1,157 @@
+// Rolling traffic meter, progress folding and quota enforcement (§4.3.2, §4.3.5).
+namespace bloodidm.queue
+
+pub fn sat_add(a: u64, b: u64) -> u64 {
+    if a > std.u64.MAX - b { std.u64.MAX } else { a + b }
+}
+
+pub fn sat_mul(a: u64, b: u64) -> u64 {
+    if a == 0 || b == 0 { return 0 }
+    if a > std.u64.MAX / b { std.u64.MAX } else { a * b }
+}
+
+pub fn QuotaMeter.new(window_hours: u16, now_min: u64) -> QuotaMeter {
+    let wm: u64 = window_hours.to_u64() * 60
+    let len: u64 = wm + 1
+    let b: Vec<u64> = Vec.with_capacity(len)
+    for _ in 0..len { b.push(0) }
+    QuotaMeter { window_minutes: wm, head_minute: now_min, bytes: b }
+}
+
+pub fn QuotaMeter.add(mut m: QuotaMeter, now_min: u64, n: u64) -> () {
+    if now_min < m.head_minute { return }
+    let len: u64 = m.bytes.len()
+    if len == 0 { return }
+    let jump: u64 = now_min - m.head_minute
+    if jump >= len {
+        for i in 0..len { m.bytes[i] = 0 }
+    } else if jump > 0 {
+        let j: u64 = 1
+        while j <= jump {
+            let k: u64 = m.head_minute + j
+            m.bytes[k % len] = 0
+            j += 1
+        }
+    }
+    m.head_minute = now_min
+    let idx: u64 = now_min % len
+    m.bytes[idx] = sat_add(m.bytes[idx], n)
+}
+
+pub fn QuotaMeter.used(m: QuotaMeter, now_min: u64) -> u64 {
+    let len: u64 = m.bytes.len()
+    if len == 0 { return 0 }
+    let win: u64 = if m.window_minutes + 1 == len { m.window_minutes } else { len - 1 }
+    let oldest: u64 = if now_min > win { now_min - win } else { 0 }
+    let sum: u64 = 0
+    for i in 0..len {
+        let hmod: u64 = m.head_minute % len
+        let back: u64 = if hmod >= i { hmod - i } else { hmod + len - i }
+        if back <= m.head_minute {
+            let k: u64 = m.head_minute - back
+            if k >= oldest && k <= now_min {
+                sum = sat_add(sum, m.bytes[i])
+            }
+        }
+    }
+    sum
+}
+
+pub fn QuotaMeter.exceeded(m: QuotaMeter, now_min: u64, q: Quota) -> bool {
+    if !q.enabled || q.megabytes == 0 { return false }
+    let limit: u64 = sat_mul(q.megabytes, QUOTA_BYTES_PER_MB)
+    m.used(now_min) >= limit
+}
+
+pub fn quota_status(reg: Registry, now_s: u64) -> QuotaView {
+    let now_min: u64 = now_s / 60
+    let used: u64 = reg.meter.used(now_min)
+    let q: Quota = reg.settings.quota
+    let limit: u64 = if q.enabled { sat_mul(q.megabytes, QUOTA_BYTES_PER_MB) } else { 0 }
+    QuotaView {
+        enabled: q.enabled,
+        used_bytes: used,
+        limit_bytes: limit,
+        exceeded: m_exceeded(reg.meter, now_min, q),
+    }
+}
+
+priv fn m_exceeded(m: QuotaMeter, now_min: u64, q: Quota) -> bool {
+    m.exceeded(now_min, q)
+}
+
+pub fn fail_message(code: bloodidm.job.FailCode, detail: u16) -> str {
+    match code {
+        .Http => {
+            let s: str = "server answered "
+            std.text.push_u64(mut s, detail.to_u64())
+            s
+        }
+        .Auth => "server requires authorization".clone(),
+        .NoSpace => "not enough disk space".clone(),
+        .Storage => "storage error".clone(),
+        .Protocol => "protocol error".clone(),
+        .Network => "network error".clone(),
+        .Unsupported => "unsupported".clone(),
+        .Internal => "internal error".clone(),
+    }
+}
+
+pub fn apply_progress(mut reg: Registry, p: bloodidm.transfer.Progress, now_s: u64) -> () {
+    let ji: u64 = match find_job_idx(reg, p.job) {
+        .Some(i) => i,
+        .None => return,
+    }
+    let old_done: u64 = reg.jobs[ji].downloaded
+    let delta: u64 = if p.downloaded > old_done { p.downloaded - old_done } else { 0 }
+    if delta > 0 {
+        let now_min: u64 = now_s / 60
+        reg.meter.add(now_min, delta)
+    }
+    reg.jobs[ji].downloaded = p.downloaded
+    reg.jobs[ji].connections = p.connections
+    reg.jobs[ji].speed_bps = p.rate_bps
+    if reg.jobs[ji].total_size.is_none() && p.total.is_some() {
+        reg.jobs[ji].total_size = p.total
+    }
+    match reg.jobs[ji].total_size {
+        .Some(t) => if p.downloaded > t {
+            assert false
+        },
+        .None => (),
+    }
+    let cur_state: bloodidm.job.JobState = reg.jobs[ji].state
+    if p.state != cur_state && bloodidm.job.can_transition(cur_state, p.state) {
+        let tr: Result<(), bloodidm.job.JobError> = try {
+            Result<(), bloodidm.job.JobError>.Ok { value: reg.jobs[ji].transition(p.state, now_s)? }
+        } catch {
+            e => Result<(), bloodidm.job.JobError>.Err { error: e },
+        }
+        match move tr {
+            .Ok(_) => (),
+            .Err(_) => (),
+        }
+    }
+}
+
+pub fn enforce_quota(mut reg: Registry, now_s: u64) -> () needs { std.tasks.Tasks } {
+    let now_min: u64 = now_s / 60
+    let q: Quota = reg.settings.quota
+    if !reg.meter.exceeded(now_min, q) { return }
+    let n_runs: u64 = reg.runs.len()
+    let i: u64 = 0
+    while i < n_runs {
+        let slot: RunSlot = reg.runs[i]
+        match find_job_idx(reg, slot.job) {
+            .Some(ji) => {
+                let st: bloodidm.job.JobState = reg.jobs[ji].state
+                if (st == .Connecting || st == .Downloading) && reg.jobs[ji].stop_requested.is_none() {
+                    reg.jobs[ji].stop_requested = .Some(bloodidm.job.StopReason.Quota)
+                    slot.stop.cancel()
+                }
+            }
+            .None => (),
+        }
+        i += 1
+    }
+}

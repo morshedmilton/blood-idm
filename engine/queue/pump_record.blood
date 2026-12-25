@@ -1,0 +1,176 @@
+// Pump eligibility and run-result / progress folding (§4.3.3, §4.3.4).
+namespace bloodidm.queue
+
+pub fn pump(mut reg: Registry, now_s: u64) -> Vec<bloodidm.job.JobId> {
+    let started: Vec<bloodidm.job.JobId> = []
+    let q: Quota = reg.settings.quota
+    if q.enabled && q.megabytes > 0 && reg.meter.exceeded(now_s / 60, q) {
+        return started
+    }
+    // ascending queue id order
+    let order: Vec<u64> = []
+    for i in 0..reg.queues.len() { order.push(i) }
+    let k: u64 = 0
+    while k < order.len() {
+        let best: u64 = k
+        let j: u64 = k + 1
+        while j < order.len() {
+            let idb: u32 = reg.queues[order[j]].id.raw
+            let idm: u32 = reg.queues[order[best]].id.raw
+            if idb < idm { best = j }
+            j += 1
+        }
+        if best != k {
+            let tmp: u64 = order[k]
+            order[k] = order[best]
+            order[best] = tmp
+        }
+        k += 1
+    }
+    for oi in order {
+        if !reg.queues[oi].active { continue }
+        let items: Vec<bloodidm.job.JobId> = reg.queues[oi].items.clone()
+        let running: u32 = 0
+        for id in items.clone() {
+            match find_job_idx(reg, id) {
+                .Some(ji) => {
+                    let st: bloodidm.job.JobState = reg.jobs[ji].state
+                    if st == .Connecting || st == .Downloading || st == .Assembling { running += 1 }
+                }
+                .None => (),
+            }
+        }
+        let conc: u32 = reg.queues[oi].concurrency
+        let slots: u32 = if conc > running { conc - running } else { 0 }
+        for id in items {
+            if slots == 0 { break }
+            let ji: u64 = match find_job_idx(reg, id) { .Some(i) => i, .None => continue }
+            let st: bloodidm.job.JobState = reg.jobs[ji].state
+            let eligible: bool = false
+            if st == .Queued && reg.jobs[ji].retry_at_s <= now_s {
+                eligible = true
+            } else if st == .Error && reg.jobs[ji].retry_at_s > 0 && reg.jobs[ji].retry_at_s <= now_s {
+                let cap: Option<u32> = reg.queues[oi].schedule.retry_cap
+                let allowed: bool = match cap {
+                    .Some(c) => reg.jobs[ji].attempts < c,
+                    .None => true,
+                }
+                if allowed {
+                    set_job_state(mut reg.jobs[ji], .Queued, now_s)
+                    eligible = true
+                }
+            }
+            if eligible {
+                set_job_state(mut reg.jobs[ji], .Connecting, now_s)
+                reg.jobs[ji].stop_requested = .None
+                started.push(id)
+                slots -= 1
+            }
+        }
+    }
+    started
+}
+
+priv fn drop_run_slot(mut reg: Registry, id: bloodidm.job.JobId) -> () {
+    let out: Vec<RunSlot> = []
+    for s in reg.runs {
+        if s.job != id { out.push(RunSlot { job: s.job, stop: s.stop }) }
+    }
+    reg.runs = out
+}
+
+priv fn to_queued_from_active(mut reg: Registry, ji: u64, now_s: u64) -> () {
+    let st: bloodidm.job.JobState = reg.jobs[ji].state
+    if bloodidm.job.can_transition(st, .Queued) {
+        set_job_state(mut reg.jobs[ji], .Queued, now_s)
+    } else {
+        // Active states transit through Paused; Paused -> Queued is the legal table edge.
+        set_job_state(mut reg.jobs[ji], .Paused, now_s)
+        set_job_state(mut reg.jobs[ji], .Queued, now_s)
+    }
+    reg.jobs[ji].retry_at_s = 0
+    reg.jobs[ji].pause_origin = .None
+}
+
+pub fn record(mut reg: Registry, rec: RunRecord, now_s: u64) -> RecordEffect {
+    let ji: u64 = match find_job_idx(reg, rec.job) {
+        .Some(i) => i,
+        .None => {
+            drop_run_slot(mut reg, rec.job)
+            return RecordEffect.None
+        }
+    }
+    drop_run_slot(mut reg, rec.job)
+    let reason_opt: Option<bloodidm.job.StopReason> = reg.jobs[ji].stop_requested
+    reg.jobs[ji].stop_requested = .None
+    if rec.outcome == .Complete {
+        set_job_state(mut reg.jobs[ji], .Complete, now_s)
+        reg.jobs[ji].attempts = 0
+        reg.jobs[ji].retry_at_s = 0
+        queue_clear_id(mut reg, rec.job)
+        return RecordEffect.None
+    }
+    if rec.outcome == .Stopped {
+        let reason: Option<bloodidm.job.StopReason> = reason_opt
+        let is_pause: bool = match reason { .Some(.Pause) => true, _ => false }
+        let is_stopq: bool = match reason { .Some(.StopQueue) => true, _ => false }
+        let is_quota: bool = match reason { .Some(.Quota) => true, _ => false }
+        if is_pause {
+            set_job_state(mut reg.jobs[ji], .Paused, now_s)
+            reg.jobs[ji].pause_origin = .Some(bloodidm.job.PauseOrigin.User)
+            return RecordEffect.None
+        }
+        if is_stopq {
+            set_job_state(mut reg.jobs[ji], .Paused, now_s)
+            reg.jobs[ji].pause_origin = .Some(bloodidm.job.PauseOrigin.QueueStop)
+            return RecordEffect.None
+        }
+        if is_quota {
+            reg.jobs[ji].retry_at_s = 0
+            let qid: bloodidm.job.QueueId = reg.jobs[ji].queue_id
+            let active: bool = match find_queue_idx_by_id(reg, qid) {
+                .Some(qi) => reg.queues[qi].active,
+                .None => false,
+            }
+            if active {
+                to_queued_from_active(mut reg, ji, now_s)
+            } else {
+                set_job_state(mut reg.jobs[ji], .Paused, now_s)
+                reg.jobs[ji].pause_origin = .Some(bloodidm.job.PauseOrigin.Quota)
+            }
+            return RecordEffect.None
+        }
+        // Cancel or no stop reason.
+        set_job_state(mut reg.jobs[ji], .Cancelled, now_s)
+        queue_clear_id(mut reg, rec.job)
+        return RecordEffect.DeleteParts { job: rec.job }
+    }
+    // Failed
+    set_job_state(mut reg.jobs[ji], .Error, now_s)
+    reg.jobs[ji].fail = .Some(bloodidm.job.JobFail {
+        code: rec.fail,
+        message: fail_message(rec.fail, rec.detail),
+    })
+    if reg.jobs[ji].attempts < std.u32.MAX { reg.jobs[ji].attempts += 1 }
+    let qid: bloodidm.job.QueueId = reg.jobs[ji].queue_id
+    let qidx_opt: Option<u64> = find_queue_idx_by_id(reg, qid)
+    let retry_ok: bool = false
+    match qidx_opt {
+        .Some(qi) => {
+            if reg.queues[qi].active {
+                match reg.queues[qi].schedule.retry_cap {
+                    .Some(c) => if reg.jobs[ji].attempts < c { retry_ok = true },
+                    .None => retry_ok = true,
+                }
+            }
+        }
+        .None => (),
+    }
+    if retry_ok {
+        reg.jobs[ji].retry_at_s = sat_add(now_s, QUEUE_RETRY_DELAY_S)
+        queue_move_to_end(mut reg, qid, rec.job)
+    } else {
+        reg.jobs[ji].retry_at_s = 0
+    }
+    RecordEffect.None
+}

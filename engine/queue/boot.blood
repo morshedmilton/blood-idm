@@ -1,0 +1,290 @@
+// Boot: single-instance check, index load/quarantine, temp-root re-derive and orphan sweep (§4.3 boot).
+namespace bloodidm.queue
+
+priv fn wall_now_s() -> u64 needs { std.sys.Clock } {
+    let t: std.time.Timestamp = std.sys.Clock.wall()
+    if t.ns > 0 { (t.ns / 1_000_000_000).to_u64() } else { 0 }
+}
+
+priv fn hex64_lower(s: str) -> bool {
+    if s.len() != 64 { return false }
+    for i in 0..64 {
+        let c: u8 = s.byte(i)
+        let ok: bool = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')
+        if !ok { return false }
+    }
+    true
+}
+
+priv fn ping_try(port: u16, token: str) -> bool needs { std.sys.Net, std.sys.Clock } fails { std.sys.IoError } {
+    let tspec: Option<std.os.Timespec> = std.sys.poll_timespec(.Some(1_000_000_000u64))
+    let addr: std.sys.SocketAddr = std.sys.SocketAddr.V4 { ip: std.sys.Ipv4Addr.LOCALHOST, port }
+    let fd: std.os.Fd = std.sys.Net.connect(addr, tspec)?
+    defer std.sys.Net.close_quiet(move fd)
+    let body: str = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\",\"params\":{}}"
+    let req: str = "POST /rpc HTTP/1.1\r\nHost: 127.0.0.1:"
+    std.text.push_u64(mut req, port.to_u64())
+    req.push("\r\nAuthorization: Bearer ")
+    req.push(token.clone())
+    req.push("\r\nContent-Type: application/json\r\nContent-Length: ")
+    std.text.push_u64(mut req, body.len())
+    req.push("\r\nConnection: close\r\n\r\n")
+    req.push(body)
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    out.push_str(req)
+    std.sys.Net.send(fd, out.view_of())?
+    std.sys.Net.set_nonblocking(fd, true)?
+    let deadline: u64 = sat_add(std.sys.Clock.now(), 1_000_000_000)
+    let all: std.bytes.Bytes = std.bytes.Bytes.new()
+    let chunk: std.bytes.Bytes = std.bytes.Bytes.new()
+    loop {
+        if std.sys.Clock.now() >= deadline { break }
+        chunk.clear()
+        let rr: Result<u64, std.sys.IoError> = try {
+            Result<u64, std.sys.IoError>.Ok { value: std.sys.Net.recv_upto(fd, mut chunk, 4096)? }
+        } catch {
+            e => Result<u64, std.sys.IoError>.Err { error: e },
+        }
+        match move rr {
+            .Ok(0) => break,
+            .Ok(n) => {
+                let _ = n
+                all.push_bytes(chunk.view_of())
+                if all.len() > 16384 { break }
+            }
+            .Err(e) => {
+                if e.kind == std.sys.IoKind.WouldBlock {
+                    std.sys.Clock.sleep(std.time.millis(1))
+                } else {
+                    break
+                }
+            }
+        }
+    }
+    let text: str = std.text.from_utf8_lossy(all.view_of())
+    if !std.text.starts_with(text.clone(), "HTTP/1.1 200") && !std.text.starts_with(text.clone(), "HTTP/1.0 200") {
+        return false
+    }
+    std.text.contains(text.clone(), "\"ok\"")
+}
+
+priv fn live_pid_of_descriptor(data_dir: str) -> Option<u32> needs { std.sys.Fs, std.sys.Net, std.sys.Clock, bloodidm.os } fails { std.sys.IoError } {
+    let p: str = std.path.join(data_dir.clone(), "api.json")
+    if !(std.sys.Fs.exists(p.clone())?) { return .None }
+    let text_r: Result<str, std.Malformed> = try {
+        Result<str, std.Malformed>.Ok { value: std.sys.Fs.read_text(p)? }
+    } catch {
+        std.Malformed { .. } => return .None,
+        e => fail e,
+    }
+    let text: str = match move text_r { .Ok(v) => v, .Err(_) => return .None }
+    let dec: Result<WireApiDesc, std.json.Bad> = try {
+        Result<WireApiDesc, std.json.Bad>.Ok { value: std.json.decode<WireApiDesc>(text)? }
+    } catch {
+        e => Result<WireApiDesc, std.json.Bad>.Err { error: e },
+    }
+    let d: WireApiDesc = match move dec { .Ok(v) => v, .Err(_) => return .None }
+    if d.version != 1 { return .None }
+    if d.port == 0 { return .None }
+    if !hex64_lower(d.token.clone()) { return .None }
+    if d.pid == 0 { return .None }
+    if !bloodidm.os.pid_alive(d.pid) { return .None }
+    let ok: bool = try {
+        ping_try(d.port, d.token.clone())?
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+    if ok { .Some(d.pid) } else { .None }
+}
+
+priv fn quarantine(store: bloodidm.store.Store, path: str, now_s: u64) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let dst: str = path.clone()
+    dst.push(".corrupt-")
+    std.text.push_u64(mut dst, now_s)
+    std.sys.Fs.rename(path.clone(), dst.clone())?
+    let line: str = "quarantined "
+    line.push(path.clone())
+    line.push(" -> ")
+    line.push(dst.clone())
+    store.append_log(line)?
+}
+
+priv fn derive_job_from_resume(rec: bloodidm.store.ResumeRecord, reg: Registry) -> Option<bloodidm.job.Job> {
+    let u_res: Result<bloodidm.url.Url, bloodidm.url.UrlError> = try {
+        Result<bloodidm.url.Url, bloodidm.url.UrlError>.Ok { value: bloodidm.url.parse(rec.url.clone())? }
+    } catch {
+        e => Result<bloodidm.url.Url, bloodidm.url.UrlError>.Err { error: e },
+    }
+    let u: bloodidm.url.Url = match move u_res { .Ok(v) => v, .Err(_) => return .None }
+    let done: u64 = 0
+    for sg in rec.segments { done = sat_add(done, sg.done) }
+    let qid: bloodidm.job.QueueId = match find_queue_idx_by_id(reg, bloodidm.job.QueueId { raw: rec.queue_id }) {
+        .Some(_) => bloodidm.job.QueueId { raw: rec.queue_id },
+        .None => MAIN_QUEUE_ID,
+    }
+    let cap: u32 = cap_for(reg.settings.clone(), u.clone())
+    let mut_mc: u32 = reg.settings.max_connections
+    if mut_mc > cap { mut_mc = cap }
+    if mut_mc > MAX_CONNECTIONS { mut_mc = MAX_CONNECTIONS }
+    if mut_mc < MIN_CONNECTIONS { mut_mc = MIN_CONNECTIONS }
+    .Some(bloodidm.job.Job {
+        id: rec.job_id,
+        url: u.clone(),
+        origin_url: u.clone(),
+        category: CATCH_ALL_CATEGORY.clone(),
+        dest_dir: rec.dest_dir.clone(),
+        suggested_filename: .None,
+        filename: rec.filename.clone(),
+        state: .Paused,
+        total_size: rec.total_size,
+        downloaded: done,
+        ranges_supported: rec.ranges_supported,
+        validator: bloodidm.job.Validator { etag: rec.validator.etag.clone(), last_modified: rec.validator.last_modified.clone() },
+        connections: 0,
+        speed_bps: 0,
+        max_connections: mut_mc,
+        speed_cap_bps: .None,
+        queue_id: qid,
+        headers: [],
+        attempts: 0,
+        retry_at_s: 0,
+        stop_requested: .None,
+        pause_origin: .Some(bloodidm.job.PauseOrigin.QueueStop),
+        fail: .None,
+        created_at_s: 0,
+        updated_at_s: 0,
+        next_segment_id: 0,
+    })
+}
+
+pub fn boot(cfg: BootConfig) -> EngineHandle needs { std.sys.Fs, std.sys.Net, std.sys.Clock, bloodidm.os } fails { AlreadyRunning, bloodidm.store.StoreError, std.sys.IoError } {
+    // 1. Single instance first: never write state/api.json or bind when already running.
+    match live_pid_of_descriptor(cfg.data_dir.clone())? {
+        .Some(pid) => fail AlreadyRunning { pid },
+        .None => (),
+    }
+    let now_s: u64 = wall_now_s()
+    let initial_tmp: str = match cfg.temp_dir {
+        .Some(t) => t.clone(),
+        .None => std.path.join(cfg.data_dir.clone(), "tmp"),
+    }
+    let init_store: bloodidm.store.Store = bloodidm.store.Store.open(bloodidm.store.StoreConfig {
+        data_dir: cfg.data_dir.clone(),
+        temp_dir: initial_tmp.clone(),
+    })?
+    let mut_store: bloodidm.store.Store = init_store
+    // 2. Load index or quarantine.
+    let mut_reg: Registry = default_registry(cfg.data_dir.clone(), cfg.downloads_dir.clone(), cfg.temp_dir.clone(), now_s / 60)
+    let loaded: bool = false
+    let rd: Result<Option<str>, bloodidm.store.StoreError> = try {
+        Result<Option<str>, bloodidm.store.StoreError>.Ok { value: mut_store.read_state()? }
+    } catch {
+        std.sys.IoError { .. } => fail std.sys.io(std.sys.IoKind.Other { code: 0 }, "state.json"),
+        e => Result<Option<str>, bloodidm.store.StoreError>.Err { error: e },
+    }
+    match move rd {
+        .Ok(.None) => (),
+        .Ok(.Some(text)) => {
+            match decode_state(text, cfg.data_dir.clone(), cfg.downloads_dir.clone(), cfg.temp_dir.clone(), now_s / 60) {
+                .Some(r) => {
+                    mut_reg = r
+                    loaded = true
+                }
+                .None => {
+                    quarantine(mut_store, std.path.join(cfg.data_dir.clone(), "state.json"), now_s)?
+                }
+            }
+        }
+        .Err(bloodidm.store.StoreError.Corrupt { path, reason }) => {
+            let _ = reason
+            quarantine(mut_store, path, now_s)?
+        }
+        .Err(e) => fail e,
+    }
+    // 3. Resolve store temp root from saved setting when BootConfig does not override it.
+    let final_tmp: str = match cfg.temp_dir {
+        .Some(t) => t.clone(),
+        .None => if loaded { mut_reg.settings.temp_dir.clone() } else { initial_tmp.clone() },
+    }
+    if final_tmp != initial_tmp {
+        std.sys.Fs.make_dir_all(final_tmp.clone())?
+        mut_store = bloodidm.store.Store { data_dir: cfg.data_dir.clone(), temp_root: final_tmp.clone() }
+    }
+    // 4. Re-derive jobs from temp-root dirs absent from the index.
+    let known_from_index: u64 = if mut_reg.next_job_id > 0 { mut_reg.next_job_id - 1 } else { 0 }
+    let max_known: u64 = known_from_index
+    let derived: Vec<bloodidm.job.Job> = []
+    let entries: Vec<std.sys.DirEntry> = std.sys.Fs.list(mut_store.temp_root.clone())?
+    for e in entries {
+        if e.kind != .Dir { continue }
+        match bloodidm.job.JobId.from_wire(e.name.clone()) {
+            .Some(jid) => {
+                if jid.raw > max_known { max_known = jid.raw }
+                if find_job_idx(mut_reg, jid).is_none() {
+                    let rec_opt: Option<bloodidm.store.ResumeRecord> = mut_store.load_resume(jid)?
+                    match rec_opt {
+                        .Some(rec) => match derive_job_from_resume(rec, mut_reg) {
+                            .Some(j) => derived.push(j),
+                            .None => (),
+                        },
+                        .None => (),
+                    }
+                }
+            }
+            .None => (),
+        }
+    }
+    // Append in ascending id order.
+    let dsorted: Vec<bloodidm.job.Job> = []
+    let dused: Vec<bool> = []
+    for _ in 0..derived.len() { dused.push(false) }
+    let dk: u64 = 0
+    while dk < derived.len() {
+        let dbest: u64 = 0
+        let dfound: bool = false
+        let di: u64 = 0
+        while di < derived.len() {
+            if !dused[di] {
+                if !dfound || derived[di].id.raw < derived[dbest].id.raw {
+                    dbest = di
+                }
+                dfound = true
+            }
+            di += 1
+        }
+        dused[dbest] = true
+        dsorted.push(derived[dbest].clone())
+        dk += 1
+    }
+    for j in dsorted {
+        let qidx: u64 = match find_queue_idx_by_id(mut_reg, j.queue_id) {
+            .Some(i) => i,
+            .None => match find_queue_idx_by_id(mut_reg, MAIN_QUEUE_ID) {
+                .Some(i) => i,
+                .None => 0,
+            },
+        }
+        mut_reg.jobs.push(j.clone())
+        mut_reg.queues[qidx].items.push(j.id)
+    }
+    // 5. next_job_id = max(all known ids, nextJobId-1) + 1.
+    mut_reg.next_job_id = sat_add(max_known, 1)
+    // 6. Orphan sweep.
+    let live: Vec<bloodidm.job.JobId> = []
+    for j in mut_reg.jobs { live.push(j.id) }
+    let orphans: Vec<str> = mut_store.sweep_orphans(live)?
+    for p in orphans {
+        let line: str = "orphan "
+        line.push(p)
+        mut_store.append_log(line)?
+    }
+    // 7. Open the runner event channel and return the handle.
+    let ch: std.sync.Channel<RunnerEvent> = std.sync.Channel.new<RunnerEvent>(0)
+    let sk: std.sync.Sink<RunnerEvent> = ch.sink()
+    EngineHandle {
+        reg: std.sync.Shared.new_mutex<RegistryCore>(core_of(mut_reg)),
+        store: mut_store,
+        events: ch,
+        wake_sink: sk,
+    }
+}
