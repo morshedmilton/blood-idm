@@ -1,0 +1,197 @@
+// Production entry: single instance, runner loop and loopback API + UI server in one scope (§4.6, §6.1).
+namespace engine.app
+
+priv enum AppErr {
+    AlreadyRunning { pid: u32 }
+    Store
+    Io
+}
+
+@derive(std.Json)
+priv struct ApiDesc {
+    version: u64
+    port: u64
+    token: str
+    pid: u64
+}
+
+// `--ui <dir>` overrides the served UI folder (default "ui", relative to the cwd); .None = `--ui` with no value.
+priv fn parse_ui_root(args: Vec<str>) -> Option<str> {
+    let out: Option<str> = .Some("ui".clone())
+    let i: u64 = 0
+    while i < args.len() {
+        if args[i] == "--ui" {
+            if i + 1 >= args.len() { return .None }
+            out = .Some(args[i + 1].clone())
+            i += 2
+        } else {
+            i += 1
+        }
+    }
+    out
+}
+
+priv fn parse_desc_port(text: str, pid: u32) -> Option<u16> {
+    let dec: Result<ApiDesc, std.json.Bad> = try {
+        Result<ApiDesc, std.json.Bad>.Ok { value: std.json.decode<ApiDesc>(text)? }
+    } catch {
+        e => Result<ApiDesc, std.json.Bad>.Err { error: e },
+    }
+    let d: ApiDesc = match move dec { .Ok(v) => v, .Err(_) => return .None }
+    if d.version != 1 { return .None }
+    if d.port < 1 || d.port > 65535 { return .None }
+    // Only our own descriptor counts: a stale api.json left by a killed engine has another pid.
+    if d.pid != pid.to_u64() { return .None }
+    .Some(d.port.to_u16())
+}
+
+priv fn read_ready_port(data_dir: str, pid: u32) -> Option<u16> needs { std.sys.Fs } {
+    let p: str = std.path.join(data_dir.clone(), "api.json".clone())
+    let ex: bool = try {
+        std.sys.Fs.exists(p.clone())?
+    } catch {
+        _ => false,
+    }
+    if !ex { return .None }
+    let tr: Result<str, std.sys.IoError> = try {
+        Result<str, std.sys.IoError>.Ok { value: std.sys.Fs.read_text(p)? }
+    } catch {
+        std.Malformed { .. } => Result<str, std.sys.IoError>.Ok { value: "".clone() },
+        e => Result<str, std.sys.IoError>.Err { error: e },
+    }
+    match move tr {
+        .Ok(t) => parse_desc_port(t, pid),
+        .Err(_) => .None,
+    }
+}
+
+// Print the one ready line once serve has written api.json (pid = us). On failure cancel stop.
+priv fn announce_ready(data_dir: str, pid: u32, stop: std.tasks.CancelToken) -> bool
+    needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio, std.tasks.Tasks } {
+    let ready: bool = false
+    let i: u64 = 0
+    while i < 500 && !ready && !stop.is_cancelled() {
+        match read_ready_port(data_dir.clone(), pid) {
+            .Some(port) => {
+                let line: str = "Blood IDM ready at http://127.0.0.1:"
+                std.text.push_u64(mut line, port.to_u64())
+                line.push("/ui/")
+                line.push("\n")
+                let b: std.bytes.Bytes = std.bytes.Bytes.new()
+                b.push_str(line)
+                let w: Result<(), std.sys.IoError> = try {
+                    Result<(), std.sys.IoError>.Ok { value: std.sys.Stdio.write_out(b.view_of())? }
+                } catch {
+                    e => Result<(), std.sys.IoError>.Err { error: e },
+                }
+                match move w {
+                    .Ok(_) => ready = true,
+                    .Err(_) => {
+                        stop.cancel()
+                        return false
+                    }
+                }
+            }
+            .None => {
+                std.sys.Clock.sleep(std.time.millis(10))
+                i += 1
+            }
+        }
+    }
+    if !ready {
+        stop.cancel()
+        std.sys.Stdio.eprintln("Blood IDM: API did not become ready".clone())
+    }
+    ready
+}
+
+priv fn run(cfg: bloodidm.queue.BootConfig, ui_root: str) -> bool
+    needs { std.sys.Fs, std.sys.Net, std.sys.Clock, std.sys.Dns, std.sys.Random, std.sys.Stdio, bloodidm.os, std.tasks.Tasks, bloodidm.queue.JobExec }
+    fails { bloodidm.queue.AlreadyRunning, bloodidm.store.StoreError, std.sys.IoError } {
+    let h: bloodidm.queue.EngineHandle = bloodidm.queue.boot(cfg.clone())?
+    let my_pid: u32 = bloodidm.os.current_pid()
+    let data_dir: str = cfg.data_dir.clone()
+    let ctl_cs: std.tasks.CancelSource = std.tasks.CancelSource.new()
+    let stop: std.tasks.CancelToken = ctl_cs.token()
+    let ok: bool = scope(max_concurrency = 16) {
+        let runner = fork {
+            let r_ok: bool = try {
+                bloodidm.queue.run_engine(h, bloodidm.transfer.Control { stop: stop })?;
+                true
+            } catch {
+                _ => false,
+            }
+            stop.cancel()
+            bloodidm.queue.EngineHandle.wake(h)
+            r_ok
+        }
+        let announcer = fork {
+            announce_ready(data_dir.clone(), my_pid, stop)
+        }
+        let srv_ok: bool = try {
+            bloodidm.api.serve(h, ui_root.clone(), bloodidm.transfer.Control { stop: stop })?;
+            true
+        } catch {
+            _ => false,
+        }
+        let run_ok: bool = std.tasks.Task.join_ok(move runner)
+        let ann_ok: bool = std.tasks.Task.join_ok(move announcer)
+        let _ = ann_ok
+        srv_ok && run_ok
+    }
+    std.tasks.CancelSource.close(move ctl_cs)
+    bloodidm.queue.EngineHandle.close(h)
+    ok
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Net, std.sys.Clock, std.sys.Dns, std.sys.Random } {
+    let args: Vec<str> = std.os.args()
+    let ui_root: str = match parse_ui_root(args) {
+        .Some(v) => v,
+        .None => {
+            std.sys.Stdio.eprintln("usage: BloodIDM.exe [--ui <ui_root>]".clone())
+            return 2u8
+        }
+    }
+    let data_dir: str = match std.sys.Env.var("LOCALAPPDATA".clone()) {
+        .Some(v) => std.path.join(v.clone(), "BloodIDM".clone()),
+        .None => {
+            std.sys.Stdio.eprintln("Blood IDM: LOCALAPPDATA is not set".clone())
+            return 2u8
+        }
+    }
+    let r: Result<bool, AppErr> = provide { std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32, bloodidm.queue.LiveExec } {
+        try {
+            let cfg: bloodidm.queue.BootConfig = bloodidm.queue.BootConfig {
+                data_dir: data_dir.clone(),
+                downloads_dir: bloodidm.os.known_downloads_dir(),
+                temp_dir: .None,
+            }
+            Result<bool, AppErr>.Ok { value: run(cfg, ui_root.clone())? }
+        } catch {
+            bloodidm.queue.AlreadyRunning { pid } => Result<bool, AppErr>.Err { error: AppErr.AlreadyRunning { pid: pid } },
+            std.sys.IoError { .. } => Result<bool, AppErr>.Err { error: AppErr.Io },
+            bloodidm.store.StoreError.Corrupt { .. } | bloodidm.store.StoreError.UnsupportedVersion { .. }
+            | bloodidm.store.StoreError.NotComplete { .. } | bloodidm.store.StoreError.SizeMismatch { .. }
+            | bloodidm.store.StoreError.PartMissing { .. } | bloodidm.store.StoreError.BadPath { .. } => Result<bool, AppErr>.Err { error: AppErr.Store },
+        }
+    }
+    match move r {
+        .Ok(ok) => if ok { 0u8 } else { 1u8 },
+        .Err(AppErr.AlreadyRunning { pid }) => {
+            let line: str = "Blood IDM is already running (pid "
+            std.text.push_u64(mut line, pid.to_u64())
+            line.push(")")
+            std.sys.Stdio.eprintln(line)
+            3u8
+        }
+        .Err(AppErr.Store) => {
+            std.sys.Stdio.eprintln("Blood IDM: engine store failure".clone())
+            1u8
+        }
+        .Err(AppErr.Io) => {
+            std.sys.Stdio.eprintln("Blood IDM: engine io failure".clone())
+            1u8
+        }
+    }
+}

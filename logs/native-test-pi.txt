@@ -1,0 +1,10 @@
+query-v2 test scope=workspace
+bloodidm.nmh.fuzz: byte-mutated valid requests never trap the envelope parser (depth 0, Direct) vm
+  pass cases=8
+bloodidm.nmh.fuzz: envelope JSON depth limit is 8 for nested objects and arrays (depth 0, Direct) vm
+  pass cases=8
+bloodidm.nmh.fuzz: envelope parsers never trap on random malformed JSON (depth 0, Direct) vm
+  pass cases=8
+bloodidm.nmh.fuzz: framing next_frame on random bounded buffers and offsets (depth 0, Direct) vm
+  pass cases=8
+ok listed=0 picked=150 executed=150 passed=150 failed=0 skipped=0 refused=0
