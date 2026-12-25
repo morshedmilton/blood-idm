@@ -186,3 +186,27 @@ ui/assets/
 The mark is intentionally compact to draw and cheap to ship: three simple vector
 groups (tile + drop/arrow + tray), gradients instead of filters, and no raster
 fallbacks.
+
+---
+
+## Brand source (updated 2026-12-26)
+
+The brand mark is now the original artwork supplied by the project owner:
+
+- Source file: `C:\Users\morsh\Downloads\blood_idm_original_style_8k-Photoroom.png`
+  (2400×2400, RGBA PNG, 6.96 MB — lossless original, kept outside the repo).
+- All sizes below are derived from that single source with a high-quality
+  Lanczos downscale and saved as **lossless PNG** (no JPEG, no re-encode
+  artifacts):
+
+| File | Size | Used for |
+|---|---|---|
+| `logo-16.png` … `logo-1024.png` | 16/24/32/48/64/128/256/512/1024 px | any UI size (sidebar 32, hero 512, …) |
+| `favicon.png` | 32 px | browser favicon |
+| `icon.ico` | 16/24/32/48/64/128/256 px (PNG frames) | Windows taskbar, desktop, tray, exe icon |
+
+- To re-derive any future size: resize the source with Lanczos and save as
+  PNG (`compress_level=9`); never round-trip through a lossy format.
+- The earlier SVG marks (`logo.svg`, `logo-wordmark.svg`, `favicon.svg`) are
+  superseded and kept only for reference; UI code must reference the PNG/ICO
+  set above.
