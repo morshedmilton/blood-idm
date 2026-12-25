@@ -1,7 +1,7 @@
 {
   "project": "blood-idm",
   "phase": "PI",
-  "currentTask": "production main + docs done",
+  "currentTask": "released (draft)",
   "gates": {
     "P0": "blocked",
     "PA": "done",
@@ -12,8 +12,8 @@
     "PF": "done",
     "PG": "done",
     "PH": "done",
-    "PI": "in_progress"
+    "PI": "done"
   },
-  "lastGreenCommit": "c80a0a6332895022875fae159e4ff720783952c6",
+  "lastGreenCommit": "30f9265fe4faf93632c8380fe7e5c34760d9d4ff",
   "updated": "2026-12-26"
 }
