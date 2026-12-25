@@ -23,10 +23,10 @@
 
 | Module | Language | Owns | Must not |
 |---|---|---|---|
-| `engine/` | Blood | Job model, segmented transfer, protocols, queue/scheduler/limits, `.bloodpart` store, local JSON-RPC API. Only module that makes outbound network connections or writes downloaded files (the `ui/` shell has one loopback-only static-asset listener — Amendment A). | Expose UI code in the core; use FFI outside the `os/` boundary. |
+| `engine/` | Blood | Job model, segmented transfer, protocols, queue/scheduler/limits, `.bloodpart` store, local JSON-RPC API and the static UI route `GET /ui/…` on the same loopback listener (Amendment A). Only module that opens network sockets or writes downloaded files. | Expose UI code in the core; use FFI outside the `os/` boundary. |
 | `nmh/` | Blood | Native-messaging stdio framing (Chromium/Firefox length-prefixed JSON) and forwarding to the local API. | Talk to the network; hold job state; parse job data. |
 | `ext/` | JS (MV3 Chrome, WebExtension Firefox) | Capture/hand-off in the browser; sends download requests through native messaging. | Talk to the local API directly; contain any core rule (classification is a suggestion only). |
-| `ui/` | Blood WebView2 shell + HTML/CSS/JS | Dashboard, queue, progress, settings; serves the static frontend on a loopback origin (Amendment A); reads and changes state only through the local API. | Read/write files, touch the network, or call OS APIs from the frontend. |
+| `ui/` | Blood WebView2 shell + HTML/CSS/JS | Dashboard, queue, progress, settings; the shell loads the frontend from the engine's loopback origin `http://127.0.0.1:<port>/ui/` (Amendment A) and reads and changes state only through the local API. | Read/write files, touch the network, or call OS APIs from the frontend. |
 
 `engine/` sub-folders follow `AGENT.md:60`: `engine/` (segmented transfer), `queue/`,
 `protocols/`, `statestore/`, plus `api/` (the local JSON-RPC server named in `AGENT.md:107`)
@@ -46,7 +46,7 @@ flowchart LR
 
   subgraph CORE["Blood core — 100% Blood"]
     NMH["nmh/<br/>native messaging host"]
-    API["engine/api<br/>local JSON-RPC<br/>127.0.0.1 + token"]
+    API["engine/api<br/>POST /rpc · GET /ui/<br/>127.0.0.1 + token"]
     Q["engine/queue<br/>queue · scheduler · limits"]
     ENG["engine/engine<br/>segmented transfer"]
     P["engine/protocols<br/>HTTP(S) · FTP · HLS · DASH"]
@@ -59,7 +59,7 @@ flowchart LR
 
   EXT -- "native messaging (stdio)" --> NMH
   NMH -- "loopback + Bearer token" --> API
-  FE -- "loopback origin + Bearer token" --> API
+  FE -- "same origin + Bearer token" --> API
   API --> Q
   SS -- "files" --> OS
   P -- "sockets / TLS" --> OS
@@ -104,24 +104,27 @@ the user or by the UI shell. *Add when the PF gate needs it:* have `nmh/` start 
 
 ---
 
-### Amendment A — PB test-plan gate (2026-12-25)
+### Amendment A — PB test-plan gates (2026-12-25; revised after gate 2 — G-01)
 
-Resolves the two gaps of `tests/TEST-PLAN.md` that this ADR owns. Lines above are unchanged in
-number, so existing `ADR 0001:<line>` citations stay valid.
+Resolves the ADR-owned gaps of `tests/TEST-PLAN.md`: G-18 (now G-01) and G-39. Lines above are
+unchanged in number, so existing `ADR 0001:<line>` citations stay valid.
 
-- **G-18 — the UI's origin (FR-35, FR-04, FRD §5 #5).** The WebView2 shell serves the static `ui/`
-  frontend from its own loopback-only listener (`http://127.0.0.1:<ui-port>`, ephemeral port
-  chosen per launch) and loads the window from that origin — never a `file://` or virtual-host
-  origin. Frontend requests therefore carry `Origin: http://127.0.0.1:<ui-port>`, a loopback
-  origin the API guard accepts (`engine-spec §6.1`, FR-35); `Origin: null` never reaches the API.
-  The listener binds `127.0.0.1`, serves the bundled static assets only and answers no other
-  path; it makes no outbound connection and writes no downloaded file, so `engine/` stays the
-  only module that does. The frontend itself still reads no files and calls no host but the API.
+- **G-01 — where the UI document is served (FR-04, FR-35 AC2, FRD §5 #5, engine-spec §6.1).**
+  The engine's single loopback listener (`127.0.0.1:<port>`) serves two routes: `POST /rpc`
+  (JSON-RPC, Bearer token) and `GET /ui/…` (the static `ui/` files, no token, GET only, path
+  confined to `ui_root`). The WebView2 shell navigates to `http://127.0.0.1:<port>/ui/` and
+  injects the API endpoint and token; the shell opens no listener of its own, and the frontend
+  never runs on a `file://` or virtual-host origin. The document origin is therefore exactly
+  `http://127.0.0.1:<port>`, so the frontend's same-origin `fetch('/rpc')` sends
+  `Origin: http://127.0.0.1:<port>` and `Host: 127.0.0.1:<port>` — what the guard accepts
+  (`engine-spec §6.1`, FR-35 AC2). `Origin: null` never reaches the API.
+  The route prefix is `/ui/` (`UI_PATH_PREFIX`); `ui-spec §1`'s `/app/` spelling is aligned to
+  `/ui/` at PG (`engine-spec §6.1`). Serving the static files does not make `ui/` a second
+  network module: `engine/` stays the only module that opens network sockets or writes
+  downloaded files.
 - **G-39 — the Progress stream (FR-37 AC2).** "Progress stream" means the in-process `Progress`
   channel `engine/engine` → `engine/queue` (folded by `apply_progress`), emitted at most every
   `PROGRESS_INTERVAL_NS` (250 ms); `engine/api` reads the folded registry when answering
   `job.list` / `job.details`. It is not a wire event — there is no server push in v1.0, the UI
-  polls at ≤ 10 Hz. The engine test seam (to be added to `engine-spec §6.8`) drives it with a
-  fixture clock: advancing the clock emits `Progress` on the 250 ms cadence, `apply_progress`
-  folds it with the same `now_s`, and the next `job.list` / `job.details` read-back returns
-  those values.
+  polls at ≤ 10 Hz. The seam is `transfer.run`'s `progress: Sink<Progress>` with a fixed clock
+  (`engine-spec §3.6`, "Progress seam"), captured in tests with `std.sync.Channel<Progress>.sink()`.

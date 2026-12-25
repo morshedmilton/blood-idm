@@ -212,6 +212,19 @@ Errors: `E_INVALID_PARAM`, `E_DUPLICATE` (`data.jobId` of the existing job with 
 not `complete`, `error` or `cancelled` → `E_DUPLICATE` (`data.jobId` = that job's id), regardless of
 queue.
 
+**Replacing a duplicate (v1.0 "Overwrite existing file").** `DownloadRequest` has no
+`overwrite`/`force` field, and there is no "add despite duplicate" path. A caller that wants to
+replace the existing job composes the methods already defined:
+
+1. `job.cancel` with `{ "jobId": <data.jobId from the E_DUPLICATE response> }` → the existing job
+   becomes `cancelled` and its partial data is removed (§6.8).
+2. Send the same `download.add` again → it succeeds, because `cancelled` jobs are not duplicates.
+
+If step 1 answers `E_STATE` (the existing job is `assembling` or has just finished), wait until the
+existing job reaches `complete`, `error` or `cancelled` (`job.status` / `job.changed`) and send
+`download.add` again; none of those states is a duplicate. The recipe never touches a file already at
+the destination: a destination file is replaced only by the new job's final atomic rename.
+
 ### 6.5 `download.batch`
 
 Params: `{ "items": DownloadRequest[1..200] }`.
@@ -327,7 +340,7 @@ New event names are additive within v1 (§12); receivers MUST ignore unknown eve
 | `E_INVALID_PARAM` | missing / wrong-typed / out-of-range field, unknown enum, unknown category, queue or settings key, bad URL scheme, forbidden characters | `field` (e.g. `"url"`, `"items[3].url"`, `"values.foo"`), optionally `scheme` (when the URL scheme was the problem) | engine (relayed) |
 | `E_TOO_LARGE` | a field, list or item count exceeds §3.2 | `field`, `limit` | engine (relayed) |
 | `E_NOT_FOUND` | unknown `jobId` or `mediaId` | `field` | engine (relayed) |
-| `E_DUPLICATE` | a job with the same URL exists in state `queued`, `connecting`, `downloading`, `paused` or `assembling` | `jobId` | engine (relayed) |
+| `E_DUPLICATE` | a job with the same URL exists in state `queued`, `connecting`, `downloading`, `paused` or `assembling` (cancel it and resend to replace, §6.4) | `jobId` | engine (relayed) |
 | `E_STATE` | action not valid in the job's current state | `state` | engine (relayed) |
 | `E_BUSY` | more than 16 requests in flight on the port | — | host |
 | `E_ENGINE_UNAVAILABLE` | engine not running, descriptor missing/invalid, connect/auth failed, RPC timed out | — | host |
@@ -387,7 +400,9 @@ token mechanism.
 - The host MUST connect only to the literal address `127.0.0.1` with the port from the descriptor,
   MUST ignore system/browser proxy settings, MUST NOT follow redirects (3xx = failure), and MUST accept
   only HTTP 200 with a JSON-RPC 2.0 response object.
-- The engine binds `127.0.0.1` only and accepts only JSON-RPC 2.0 requests with `jsonrpc: "2.0"`.
+- The engine binds `127.0.0.1` only; on the `/rpc` route it accepts only JSON-RPC 2.0 request objects
+  with `jsonrpc: "2.0"`. (The same listener also serves the desktop UI document on `GET /ui/…`; the
+  NMH never requests that route — it is outside this protocol.)
 
 ### 10.3 Auth token handshake
 
@@ -617,6 +632,7 @@ On macOS/Linux the manifest file MUST be `<host-name>.json` and `path` MUST be a
 | job states and pause / resume / cancel | ui-behavior.md:42-50, 107; queue-and-state.md:99-110 |
 | category and queue fields, "queue for later" (`start:false`) | queue-and-state.md:20-37, 39-55; ui-behavior.md:31-34 |
 | duplicate URL handling (`E_DUPLICATE`) | ui-behavior.md:36 |
+| replacing a duplicate without a force flag (§6.4) | own design: `job.cancel` + `download.add` (§6.4, §6.8); engine-spec §4.3 `add_job` duplicate rule, §5.3.5 atomic replace; FRD FR-30 |
 | URL scheme allowlist | protocols-and-media.md:23 |
 | deny-listed headers | protocols-and-media.md:27-28; RFC 9110 §7.6.1, §7.8, §10.1.4, §6.6.2; RFC 9112 §6.1 |
 | fragment stripped from URLs | browser-integration.md:68; RFC 3986 §3.5 |
