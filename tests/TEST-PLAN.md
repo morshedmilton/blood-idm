@@ -1,4 +1,4 @@
-# Blood IDM — Test Plan (PB gate, re-run 3 after spec fix `e8069e1`)
+# Blood IDM — Test Plan (PB gate, re-run 4 after spec fix `699b4b4`)
 
 **Status:** derived from the frozen specs only. No code, binary, test file or benchmark exists yet — **nothing in this plan has been executed**. Every row is a test to be built.
 
@@ -6,21 +6,21 @@
 
 | File | Lines | Used for |
 |---|---|---|
-| `docs/specs/FRD.md` | 1905 | requirement of record; ACs `T-*` are keyed to it (FRD §5: "the FRD is the requirement of record") |
-| `docs/specs/engine-spec.md` | 2369 | engine contracts, constants (`§0.5`), invariants, error shapes, `/ui/` route, `engine.log` |
-| `docs/specs/nmh-protocol.md` | 655 | framing, envelope, error codes, method mapping, duplicate replacement recipe (§6.4), manifests |
-| `docs/specs/ui-spec.md` | 734 | screens, tokens, motion, a11y, perf, settings mapping |
+| `docs/specs/FRD.md` | 1917 | requirement of record; ACs `T-*` are keyed to it (FRD §5: "the FRD is the requirement of record") |
+| `docs/specs/engine-spec.md` | 2371 | engine contracts, constants (`§0.5`), invariants, error shapes, `/ui/` route, `engine.log` |
+| `docs/specs/nmh-protocol.md` | 648 | framing, envelope, error codes, method mapping, duplicate rules (§6.4), manifests |
+| `docs/specs/ui-spec.md` | 740 | screens, tokens, motion, a11y, perf, settings mapping |
 | `docs/adr/0001-module-boundaries.md` (incl. revised **Amendment A**) | 130 | module ownership, UI origin, Progress stream |
 | `docs/adr/0002-state-and-clean-room.md` | 87 | `.bloodpart`, token, clean-room |
 
 Not read (out of this ask's scope): any code, `docs/rea-evidence/*`, `AGENT.md`, `ui/assets/LOGO.md`.
 
-**What changed since gate 2 (commit `e8069e1`)**
+**What changed since gate 3 (commit `699b4b4`)**
 
-- **Resolved (12 prior gaps):** G-01 (single listener on the API port serves `POST /rpc` + `GET /ui/…`; ADR 0001 Amendment A revised, FR-04, engine-spec §6.1, ui-spec §1, AC-UI-13), G-03 (`mediaId` = `m<decimal>` from a session counter that restarts at 1 — §4.3 `MediaTable.found`, FR-25 AC1), G-08 (FR-47 actions match ui-spec §3), G-09 (FR-34 two routes + Content-Type + request-line rows + AC5), G-10 (FR-42 description matches AC2), G-11 (FR-26 AC1 counts `assembling` as running), G-12 (FR-48 has no save-folder field), G-15 (FR-33 AC4: missing key → default; corrupt/schema violation → whole index quarantined with `quarantined` log line), G-16 (FR-20 AC1 uses the test TLS server's attempt log), G-18 (FR-01 AC4: `logs/install_<date>.md`), G-19 (FR-23 AC4: 404 → `error` `http` at once), G-20 (FR-54 AC4: bounded buffers, RSS within 32 MiB of baseline after 1,000 rejections).
-- **Still open, several flipped to the other document:** G-02 (Overwrite: FR-30/FR-48 now say disabled + pending note in v1.0; ui-spec §2.2 / §10 Q2 still say Overwrite adds the job), G-04 (shell prefs file: FRD `ui-prefs.json` vs ui-spec `ui-settings.json`), G-05 (pending label: FRD `Not enforced yet (v1.1)` vs ui-spec `Coming in v1.1`), G-06 (duplicate dialog: FRD three choices + "Remember this choice" with two disabled; ui-spec two choices + Cancel, numbered copy and Remember not shown), G-07 (default save folder & capture toggle: FR-49 pending v1.1; ui-spec active shell prefs; duplicate-address default: FR-49 active shell pref; ui-spec v1.1 disabled field), G-13 (error text: FR-46 AC4 80 chars + "…" / toast 300 chars + "…"; ui-spec CSS ellipsis / full wrapped toast), G-14 (dropped frames: FR-52 delta > 25 ms; ui-spec Chromium `DroppedFrames` trace counter), G-17 (speed cap off: FR-49 blank = off; ui-spec 0 = off), G-21 (external PC spike), G-22 (freeze manifest not yet in `docs/specs/README.md`), G-23 (manual items), G-26 (FR-21 AC3 proxy persistence vs FR-49 pending-v1.1 proxy fields).
-- **New:** G-24 (`job.details` has no rangeability field for the FR-47 AC3 restart notice; ui-spec §10 Q1 still open), G-25 (stale cross-references: ui-spec §10 Q3 says the ADR still has `<ui-port>`; ADR Amendment A says ui-spec §1's `/app/` is "aligned at PG" although ui-spec §1 already uses `/ui/`).
-- **Testability verdict:** 248 of 249 ACs have a determinate reading in the FRD (requirement of record); the conflicts above are with the companion specs/ui and are reported as gaps (the FRD reading is tested). **One AC is blocked: FR-21 AC3** (v1.0 proxy persistence) contradicts FR-49 inside the FRD itself (proxy fields are pending-v1.1 disabled) — **G-26**.
+- **Closed in this pass (11 prior gaps):** G-26 (FR-21 AC3 is now v1.1; v1.0 proxy fields are disabled pending controls), G-02 / G-06 (ui-spec §2.2 now shows the three-choice duplicate dialog + "Remember this choice", Resume functional, Save as numbered copy and Overwrite disabled with the pending note; `nmh-protocol §6.4` "No overwrite path in v1"), G-04 (ui-spec uses `ui-prefs.json`), G-05 (ui-spec uses `Not enforced yet (v1.1)`), G-07 (ui-spec §2.6 matches FR-49: default save folder and capture toggle pending v1.1, duplicate-address default active shell pref), G-13 (ui-spec: 80 chars + `…` inline, 300 chars + `…` toast), G-14 (ui-spec §8.9: in-page rAF probe, dropped = delta > 25 ms), G-17 (ui-spec: blank = off, 0 rejected), G-24 (engine-spec adds `ranges_supported` to `JobDetailsView` and `rangesSupported` to `job.details`; FR-47 AC3 is driven by it), G-25 (ADR 0001 Amendment A revised; ui-spec §10 Q3 removed).
+- **Still open (none blocking):** G-21 (FR-02 AC3 PC spike cites `AGENT.md`), G-22 (freeze manifest not yet recorded in `docs/specs/README.md`), G-23 (manual items).
+- **New (cosmetic):** G-27 (ui-spec §2.2 / §10 Q1 call the new field `rangeSupport`; FR-47 AC3, engine-spec §6.2 `JobDetailsView` and §6.5.3 `job.details` call it `rangesSupported`), G-28 (stale notes: FRD §5 rows 19–26 still say "ui-spec currently…" / "`JobDetailsView` has no `rangesSupported` field" although `699b4b4` aligned them; ui-spec §10 Q1 still asks to add the field).
+- **Testability verdict:** all 249 ACs have a determinate pass/fail in the specs; **no row is blocked**. The FRD is the requirement of record (FRD §5).
 
 ---
 
@@ -31,13 +31,7 @@ Not read (out of this ask's scope): any code, `docs/rea-evidence/*`, `AGENT.md`,
 - **Pass condition** is an observable and a threshold. "±10 %" means `0.90 × value ≤ measured ≤ 1.10 × value`.
 - **DEFERRED** = v1.1 criterion (FRD §1.3: frozen, not part of the v1.0 engine contract, not run in the PD/PE/PF/PG v1.0 gate).
 - **Manual / review-only ACs:** T-FR01-AC1/AC2/AC3/AC4, T-FR02-AC3, T-FR03-AC3, T-FR35-AC5 (review half), T-FR44-AC1/AC3, T-FR53-AC3, T-FR56-AC3, T-FR59-AC2/AC3/AC4.
-- **Decisions this plan records where two specs disagree** (FRD §5: the FRD wins; each row names the conflict):
-  - **D-1 (G-02, G-06):** FR-48 AC3 / FR-30 AC2 are tested as written in the FRD — dialog shows the three choices + "Remember this choice"; only Resume existing item is functional (resumes a `paused`/`error` job); Save as numbered copy and Overwrite existing file are disabled with the note `Not enforced yet (engine conflict policy pending)`; no API call creates a second job for an active duplicate URL (the engine-level replacement path is `job.cancel` then `download.add`, `nmh-protocol §6.4`).
-  - **D-2 (G-13):** FR-46 AC4 truncation is tested per the FRD: inline row/field error = first 80 characters + `…` when longer; toast up to 300 characters + `…`; full `error.message` verbatim in the inspector and `title`.
-  - **D-3 (G-14):** FR-52 AC1 dropped-frame ratio is measured per the FRD: frames with delta > 25 ms / total frames < 5 %; frame deltas from the in-page rAF probe; `longtask` from `PerformanceObserver`; DOM = `getElementsByTagName('*').length`; blur from computed `backdrop-filter`.
-  - **D-4 (G-17):** FR-49 speed cap: blank = off (sent as `null`); `0` is rejected; range 1–10⁹ KB/s.
-  - **D-5 (G-04, G-05):** FR-49 shell preferences persist in `%LOCALAPPDATA%\BloodIDM\ui-prefs.json`; pending fields carry the visible note `Not enforced yet (v1.1)` and `data-enforcement="pending"`.
-  - **D-6 (G-07):** "Active" and "pending" fields follow the FR-49 description / AC5 lists (default save folder, clipboard monitoring, proxy, capture-enabled toggle, completion actions = pending; `duplicateDefault` = active shell preference).
+- **Cross-spec conflicts:** none remain — the partner specs match the FRD reading; tests use the FRD wording directly (FRD §5: "the FRD is the requirement of record"). The two open notes (G-27 field spelling in ui-spec, G-28 stale FRD §5 / ui-spec §10 notes) change no pass condition.
 
 ---
 
@@ -403,7 +397,7 @@ CORS: no `Access-Control-Allow-*` header on any response, either route (FR-34 AC
 |---|---|---|---|
 | T-FR21-AC1 | [P] | DEFERRED (v1.1): mock HTTP proxy; http and https URLs; bypass-listed host | `GET http://host/path` and `CONNECT host:443`; bypass host goes direct |
 | T-FR21-AC2 | [P] | DEFERRED: wrong proxy credentials; unreachable proxy | `auth`; `network` after FR-12 retries, no direct request |
-| T-FR21-AC3 | [E] | v1.0: select each proxy mode + fields in Settings, restart UI/engine, reopen | **BLOCKED — G-26** (intra-FRD contradiction): FR-21 AC3 (v1.0) requires the selected mode and fields to persist across restart, but FR-49 (1520-1521, 1552-1556) and ui-spec §2.6 (234) make the proxy fields pending-v1.1 disabled and not saveable. Under the FRD's FR-49 reading: controls are disabled and nothing can be selected or saved (test asserts disabled + pending note). Under FR-21 AC3: round-trip persistence of `proxy.*` shell prefs |
+| T-FR21-AC3 | [E] | DEFERRED (v1.1): select each proxy mode + fields in Settings, restart UI/engine, reopen. v1.0 check: the proxy controls are disabled with the pending note `Not enforced yet (v1.1)` and nothing is saved (FR-49 AC5) | v1.1: selected mode + fields persist across restart. v1.0: controls disabled, nothing saved |
 
 ### FR-22 — FTP (v1.1)
 
@@ -485,7 +479,7 @@ CORS: no `Access-Control-Allow-*` header on any response, either route (FR-34 AC
 | ID | Kind | Input / steps | Pass condition |
 |---|---|---|---|
 | T-FR30-AC1 | [I] | Existing `a.zip` at destination: (a) successful download of `a.zip`, (b) failed (404) download, (c) cancelled download | (a) replaced atomically — complete new content, never a partial file, old intact until the final rename; (b)+(c) old `a.zip` byte-identical |
-| T-FR30-AC2 | [I]/[E] | Add same canonical URL (case / default port / fragment differ) while first is active; again after complete or cancelled; engine-level replacement: `job.cancel` the existing job then `download.add` again; UI dialog: Resume existing item (on a paused/error existing job); check numbered copy / Overwrite | Active → `E_DUPLICATE` with `data.jobId`; after complete/cancelled (or after `job.cancel`) the add succeeds; UI Resume selects the existing job and resumes it when paused/error, adds nothing; Save as numbered copy and Overwrite existing file are disabled with the note `Not enforced yet (engine conflict policy pending)`; no API call creates a second job for an active duplicate URL (D-1; ui-spec §2.2 conflicts — G-02/G-06) |
+| T-FR30-AC2 | [I]/[E] | Add same canonical URL (case / default port / fragment differ) while first is active; again after complete or cancelled; engine-level replacement: `job.cancel` the existing job then `download.add` again; UI dialog: Resume existing item (on a paused/error existing job); check numbered copy / Overwrite | Active → `E_DUPLICATE` with `data.jobId`; after complete/cancelled (or after `job.cancel`) the add succeeds; UI Resume selects the existing job and resumes it when paused/error, adds nothing; Save as numbered copy and Overwrite existing file are disabled with the note `Not enforced yet (engine conflict policy pending)`; no API call creates a second job for an active duplicate URL (`nmh-protocol §6.4` "No overwrite path in v1"); clicking a disabled choice sends nothing |
 | T-FR30-AC3 | [U]/[I] | Names `..`, `a/b`, `a\b`, `CON`, `NUL.txt`, `..\..\x` as `filename` in `download.add` and in `Content-Disposition`; watch the filesystem during the run | Sanitized per FR-18 before any write; destination always inside the job folder |
 | T-FR30-AC4 | [I]/[E] | DEFERRED (v1.1): numbered-copy mode; explicit Overwrite conflict choice in `download.add` allowing a second job for an active duplicate URL; "Ask" default; remembered choice | `a (1).zip`, `a (2).zip`; Overwrite choice adds the job; Ask opens the dialog; remembered choice applied |
 | T-FR30-AC5 | [U]/[I] | DEFERRED (v1.1): destination through conflict-policy input | Single sanitized file name inside the job folder |
@@ -543,9 +537,9 @@ CORS: no `Access-Control-Allow-*` header on any response, either route (FR-34 AC
 
 | ID | Kind | Input / steps | Pass condition |
 |---|---|---|---|
-| T-FR36-AC1 | [I] | Contract test per method in `engine-spec §6.5.2` + `§6.5.3`: happy path and every listed error row | All pass; unknown method → `-32601` |
+| T-FR36-AC1 | [I] | Contract test per method in `engine-spec §6.5.2` + `§6.5.3`: happy path and every listed error row; `job.details` returns `rangesSupported` (bool) | All pass; unknown method → `-32601` |
 | T-FR36-AC2 | [I] | `download.batch` 3 items, middle invalid; 201 items | 3 results, same order; item 2 `ok:false` with `code` + `message` only; items 1, 3 created; 201 → `E_TOO_LARGE` `field:"items"` `limit:200` |
-| T-FR36-AC3 | [I] | `job.list` id order; unknown `queue`/`state` filters; `job.details` vs its `segments` | Id order; unknown filter → `[]`; segments match the plan |
+| T-FR36-AC3 | [I] | `job.list` id order; unknown `queue`/`state` filters; `job.details` vs its `segments` and `rangesSupported` | Id order; unknown filter → `[]`; segments match the plan; `rangesSupported` matches `Job.ranges_supported` (true only for a rangeable/split job) |
 | T-FR36-AC4 | [I] | `job.remove` complete `deleteFile` true/false; on a downloading job; `job.set_limits` bad `speedCapBps` / `maxConnections` | File deleted / kept; `E_STATE`; `E_INVALID_PARAM` `field` = offending key |
 | T-FR36-AC5 | [I] | Every mutating call; kill engine right after the answer and restart; inspect returned `Job` | Change present after restart; `Job` has exactly 8 keys: `id, state, url, filename, bytesTotal, bytesDone, speedBps, error` |
 
@@ -639,7 +633,7 @@ CORS: no `Access-Control-Allow-*` header on any response, either route (FR-34 AC
 | T-FR46-AC1 | [E] | Walk all six screens against a seeded engine; map every engine action (`engine-spec §6.5`) to a UI control; read the Add URL dialog, Categories and duplicate dialog fields | Six screens with the content, fields and actions of `ui-spec §2` as restated in FR-46: Completed lists `complete` + `cancelled` records; Categories has no remember-last-path switch / item count; Scheduler has no leave-queue toggle, completion-action controls pending; every engine action reachable by pointer and keyboard; Add URL has no save-folder, username/password or description field |
 | T-FR46-AC2 | [E] | Per screen force: slow first response (> 150 ms), empty data, API error, 3 consecutive failed polls / engine stopped | Skeleton after 150 ms with `aria-busy="true"`; empty state; error panel + Retry; offline banner after 3 failed polls, reconnect 1→10 s, manual Retry, `role="status"` |
 | T-FR46-AC3 | [E] | Playwright flow: Add URL → starts → pause → resume → complete → toast → Open folder; search/sort/filter; Dashboard quick actions | Each step visible; toast has Open / Open folder; rows match query and sort; Pause all / Resume all / Stop all map per P9 (`ui-spec §2.1`) |
-| T-FR46-AC4 | [E] | Make `settings.set` reject a value; make a job fail with a long error message (> 400 chars) | Control rolls back + error toast; inline row/field error text is the first 80 characters + `…`; full `error.message` verbatim in the inspector and `title`; error toast shows up to 300 characters + `…` (D-2; ui-spec §3/§4 conflict — G-13) |
+| T-FR46-AC4 | [E] | Make `settings.set` reject a value; make a job fail with a long error message (> 400 chars) | Control rolls back + error toast; inline row/field error text is the first 80 characters + `…`; full `error.message` verbatim in the inspector and `title`; error toast shows up to 300 characters + `…` |
 | T-FR46-AC5 | [E] | Change quota and schedule on the engine side; reload screens | Dashboard quota bar (`usedBytes`/`limitBytes`) and Scheduler cards equal engine `quota.status` and queue/schedule state; no invented values |
 
 ### FR-47 — Item states, progress and inspector (v1.0)
@@ -648,7 +642,7 @@ CORS: no `Access-Control-Allow-*` header on any response, either route (FR-34 AC
 |---|---|---|---|
 | T-FR47-AC1 | [E] | Drive the engine through queued, connecting, downloading, paused, assembling, complete, error, cancelled; sample rows and action buttons | Badge glyph + text, progress behaviour and enabled action set within 1 s: queued (sub-label Waiting for queue slot / Stopped; Start = `queue.start` on its queue, Pause, Cancel, Move to queue…, Properties), Downloading (Connecting / Downloading / Finishing parts; Pause, Cancel, Properties), Paused (Resume, Cancel, Move to queue…, Properties), Complete (Open file, Open folder, Re-download, Properties, Remove), Error (Retry = `job.resume`, Remove, Properties), Cancelled on Completed (Remove); Pause and Cancel disabled/`aria-disabled` while wire state is `assembling`; no item "Stop"; no state not reported by the engine |
 | T-FR47-AC2 | [E] | Known-size job at 50 %; unknown-size job | `aria-valuenow` integer 0–100, refreshed at most 1 Hz, equals engine percentage; unknown size → indeterminate bar, `aria-valuetext="size unknown"` |
-| T-FR47-AC3 | [E] | Inspector on a multi-segment job; on a range-refused job (server ignores `Range`) | Segment list equals `job.details.segments` (count, ranges, progress); the range-refused job shows the inline notice that the file will restart from the beginning (the data source for "range-refused" is not in `job.details` — G-24) |
+| T-FR47-AC3 | [E] | Inspector on a rangeable split job (`rangesSupported: true`); on single-stream / range-refused jobs (`rangesSupported: false`: unknown size, `Accept-Ranges: none`, chunked, or 200 to a ranged request) | Segment list equals `job.details.segments` (count, ranges, progress); the `false` job shows the restart notice, the `true` job does not; `job.details.rangesSupported` is `false` exactly for single-stream / range-refused / `RestartSingle` jobs (G-27: ui-spec spells the field `rangeSupport`) |
 | T-FR47-AC4 | [E] | Select rows; press `P` twice; press `Delete` on a complete row and on a downloading row; confirm | `P` pauses then resumes where legal; `Delete` on a terminal row → `job.remove` after confirmation; on an unfinished row → `job.cancel` after confirmation (`ui-spec §7.2`) |
 | T-FR47-AC5 | [E]/[I] | Inspector: set speed cap 100 KB/s and max connections; read `job.set_limits`; clear both by blanking; pause a capped job with "Keep speed cap" off | Both values sent together in one `job.set_limits`; blank clears the field to `null`; takes effect per FR-13; with the toggle off the UI sends `speedCapBps:null` on pause |
 
@@ -658,18 +652,18 @@ CORS: no `Access-Control-Allow-*` header on any response, either route (FR-34 AC
 |---|---|---|---|
 | T-FR48-AC1 | [E] | Paste three valid URLs; Start now; then Add to queue with a chosen user queue; inspect dialog fields | Three jobs with auto-assigned categories; Start now → `start:true` at the head of the selected queue (default Main; queue active); Add to queue → `start:false` in the chosen queue, at its end, stopped; destination path shown read-only; no save-folder input; category select defaults to "Auto" |
 | T-FR48-AC2 | [E] | One valid + one invalid line; 201 lines; then Cancel | Invalid line: inline `code` + `message` under the box, nothing created for it; the valid line still creates a job; 201 lines → inline `E_TOO_LARGE` and nothing sent; Cancel creates nothing |
-| T-FR48-AC3 | [E] | Active duplicate → dialog: inspect the three choices and the "Remember this choice" checkbox; choose Resume existing item (existing job paused, then error); Cancel | Dialog shows Resume existing item / Save as numbered copy / Overwrite existing file + "Remember this choice"; only Resume is functional — selects the existing job, calls `job.resume` when it is `paused`/`error`, creates no new job; numbered copy and Overwrite are disabled and show `Not enforced yet (engine conflict policy pending)`; Cancel adds nothing; no API call creates a second job for the active URL (D-1; ui-spec §2.2 conflicts — G-02/G-06) |
+| T-FR48-AC3 | [E] | Active duplicate → dialog: inspect the three choices and the "Remember this choice" checkbox; choose Resume existing item (existing job paused, then error); Cancel | Dialog shows Resume existing item / Save as numbered copy / Overwrite existing file + "Remember this choice"; only Resume is functional — selects the existing job, calls `job.resume` when it is `paused`/`error`, creates no new job; numbered copy and Overwrite are disabled and show `Not enforced yet (engine conflict policy pending)`; Cancel adds nothing; no API call creates a second job for the active URL (`nmh-protocol §6.4` "No overwrite path in v1"); clicking a disabled choice sends nothing |
 | T-FR48-AC4 | [E] | Drop a URL on the window; press Ctrl+N | Dialog prefilled with the URL; Ctrl+N opens with focus in the URL box |
 
 ### FR-49 — Settings, categories, scheduler, quota screens (v1.0)
 
 | ID | Kind | Input / steps | Pass condition |
 |---|---|---|---|
-| T-FR49-AC1 | [E] | Edit every active Settings field from the FR-49 list (temp folder, default connections, default speed cap, start-after-add, keep-speed-cap, per-site overrides, capture file types, capture excluded sites, appearance, 90 % quota-warning); restart; enter out-of-bounds values | Round-trips and survives restart; connections 1–16; speed cap 1–10⁹ KB/s, `0` rejected, blank → `null` (D-4); category/queue edits per AC3/AC4 (active/pending split per D-6; ui-spec §2.6 conflicts — G-07) |
+| T-FR49-AC1 | [E] | Edit every active Settings field from the FR-49 list (temp folder, default connections, default speed cap, start-after-add, keep-speed-cap, per-site overrides, capture file types, capture excluded sites, appearance, 90 % quota-warning); restart; enter out-of-bounds values | Round-trips and survives restart; connections 1–16; speed cap 1–10⁹ KB/s, `0` rejected, blank → `null`; category/queue edits per AC3/AC4 |
 | T-FR49-AC2 | [E] | Submit a bad schedule / an out-of-range speed cap (0) | Control rolled back with the engine's error message |
 | T-FR49-AC3 | [E]/[I] | Edit schedule, concurrency (1–10), quota on the screen; fake-clock integration; retry cap blank / 0 / N | Schedule fires per FR-27; concurrency enforced; quota card equals `quota.status`; blank → `null`, `0` → no auto-retry, N → N attempts |
 | T-FR49-AC4 | [E] | Category add/edit/delete; New queue / Delete queue | Built-ins (incl. Other) have no edit/delete action; Main has no delete action; behaviour follows FR-29 / FR-26 |
-| T-FR49-AC5 | [E] | Inspect each pending field (default save folder, clipboard monitoring, proxy mode/address/port/bypass, capture-enabled toggle, completion actions) and the two non-resume duplicate-dialog choices; try to edit/save; change active shell prefs (`reduceMotion`, `glassIntensity`, `startAfterAdd`, `keepSpeedCap`, `duplicateDefault`, 90 % quota-warning) and restart | Pending fields disabled, cannot be edited/saved, visible note `Not enforced yet (v1.1)` and `data-enforcement="pending"`; the two duplicate-dialog choices show `Not enforced yet (engine conflict policy pending)`; active shell prefs persist across restart in `%LOCALAPPDATA%\BloodIDM\ui-prefs.json` via `window.bloodShell` (D-5, D-6; ui-spec §2.6 conflicts — G-04, G-05, G-07; proxy status — G-26) |
+| T-FR49-AC5 | [E] | Inspect each pending field (default save folder, clipboard monitoring, proxy mode/address/port/bypass, capture-enabled toggle, completion actions) and the two non-resume duplicate-dialog choices; try to edit/save; change active shell prefs (`reduceMotion`, `glassIntensity`, `startAfterAdd`, `keepSpeedCap`, `duplicateDefault`, 90 % quota-warning) and restart | Pending fields disabled, cannot be edited/saved, visible note `Not enforced yet (v1.1)` and `data-enforcement="pending"`; the two duplicate-dialog choices show `Not enforced yet (engine conflict policy pending)`; active shell prefs persist across restart in `%LOCALAPPDATA%\BloodIDM\ui-prefs.json` via `window.bloodShell` |
 
 ### FR-50 — Glassmorphism design system and motion (v1.0)
 
@@ -694,7 +688,7 @@ CORS: no `Access-Control-Allow-*` header on any response, either route (FR-34 AC
 
 | ID | Kind | Input / steps | Pass condition |
 |---|---|---|---|
-| T-FR52-AC1 | [E] | `playwright test tests/ui`, incl. `tests/ui/perf-100-items.spec.ts`: fixture API serves 100 `downloading` jobs advancing 1/10 of remaining bytes per 100 ms through the real `js/api.js` poll loop; 10 s window after 2 s warm-up | In-page rAF probe: ≥ 95 % of frame deltas ≤ 16.7 ms; `PerformanceObserver` `longtask`: none > 50 ms; dropped frames (delta > 25 ms) / total < 5 %; `document.getElementsByTagName('*').length` < 4 000; computed `backdrop-filter` ≠ `none` ≤ 3 per viewed screen (D-3; ui-spec §8.9 `DroppedFrames` conflict — G-14) |
+| T-FR52-AC1 | [E] | `playwright test tests/ui`, incl. `tests/ui/perf-100-items.spec.ts`: fixture API serves 100 `downloading` jobs advancing 1/10 of remaining bytes per 100 ms through the real `js/api.js` poll loop; 10 s window after 2 s warm-up | In-page rAF probe: ≥ 95 % of frame deltas ≤ 16.7 ms; `PerformanceObserver` `longtask`: none > 50 ms; dropped frames (delta > 25 ms) / total < 5 %; `document.getElementsByTagName('*').length` < 4 000; computed `backdrop-filter` ≠ `none` ≤ 3 per viewed screen |
 | T-FR52-AC2 | [E] | Same run: axe scan; test report | Axe passes (FR-51 AC3); Chromium trace (`Tracing.start`, `devtools.timeline` + `disabled-by-default-devtools.timeline.frame`) for the same window attached to the report |
 | T-FR52-AC3 | [E] | Same spec run once against a live engine fixture with 100 active jobs polled at 10 Hz | `job.list` p95 ≤ 50 ms and the AC1 frame thresholds hold |
 
@@ -755,34 +749,25 @@ CORS: no `Access-Control-Allow-*` header on any response, either route (FR-34 AC
 | ID | Kind | Input / steps | Pass condition |
 |---|---|---|---|
 | T-FR59-AC1 | [S] | Checklist review of FR-01..FR-59 ids, description, ≥ 1 AC, ≥ 1 Source | All 59 present; no empty or "TBD" AC/source |
-| T-FR59-AC2 | [M] | QA dry-run by someone who did not write the specs | Every FR id maps to ≥ 1 test; the remaining conflicts are doc contradictions (G-02, G-04 … G-07, G-13, G-14, G-17) resolved by the FRD-as-requirement-of-record reading (D-1 … D-6); **one blocking question remains: FR-21 AC3 (G-26)** — the dry run passes only after G-26 is fixed |
+| T-FR59-AC2 | [M] | QA dry-run by someone who did not write the specs | Every FR id maps to ≥ 1 test; no AC is blocked and no conflicting reading remains (only cosmetic notes G-27, G-28) |
 | T-FR59-AC3 | [M] | Review each AC for input, observable, threshold; confirm manual ACs are flagged | Passes; manual/review-only ACs are tagged `[M]`/`[R]` in §4 |
 | T-FR59-AC4 | [S] | Check `docs/specs/README.md` for the freeze manifest (four spec files + two ADRs with commit hashes) | **Not present yet** — `docs/specs/README.md` is 4 lines, no hashes (recorded by the gate owner at sign-off — G-22) |
 
 ---
 
-## 5. Gaps remaining after spec fix `e8069e1`
+## 5. Gaps after spec fix `699b4b4`
 
-One AC is blocked inside the FRD itself: **FR-21 AC3** (G-26). Every other criterion has a determinate pass/fail in the FRD (requirement of record, FRD §5). What remains: **contradictions between the FRD and `ui-spec.md`** (the FRD reading is tested per D-1 … D-6 in §1 and the row names the gap), an implementation seam gap, stale cross-references, one external, one gate artifact and the expected manual items.
+No AC is blocked and no conflicting reading remains: the four specs and both ADRs agree on every AC's pass condition. The open items are cosmetic or expected.
 
-| ID | Class | Spec sections | What is wrong | Needed to unblock |
+| ID | Class | Spec sections | What is wrong | Needed |
 |---|---|---|---|---|
-| G-02 | Contradicting | FRD FR-30 description (869-872), AC2 (890-894), FR-48 description (1485-1489), AC3 (1500-1503) vs `ui-spec §2.2` (133-139), §10 Q2 (728-731); `nmh-protocol §6.4` (215-226) | FRD: dialog shows three choices + "Remember this choice"; only Resume existing item is functional; Save as numbered copy and Overwrite existing file are **disabled** with `Not enforced yet (engine conflict policy pending)`; no API path adds a second job for an active duplicate URL (engine recipe: `job.cancel` + `download.add`). ui-spec §2.2: dialog offers Resume / **Overwrite (adds the job)** / Cancel, numbered copy and Remember not shown; §10 Q2 says the engine needs an override so Overwrite adds the job. | Align ui-spec §2.2 / Q2 to the FRD (Overwrite disabled in v1.0) or add the override to `download.add` |
-| G-04 | Contradicting | FRD FR-33 (999), FR-49 description (1529), FR-49 AC5 (1557) vs `ui-spec §2.6` (215), `AC-UI-14` (686) | Shell-preference file: FRD says `%LOCALAPPDATA%\BloodIDM\ui-prefs.json`; ui-spec says `<data_dir>\ui-settings.json`. (The conflict flipped since gate 2.) | Pick one file name |
-| G-05 | Contradicting | FRD FR-49 description (1531), AC5 (1553-1554) vs `ui-spec §2.5` (199), §2.6 (220, 232, 234), `AC-UI-14` (687), §10 (720) | Pending-field label: FRD `Not enforced yet (v1.1)`; ui-spec `Coming in v1.1`. (Both use `data-enforcement="pending"`.) | Pick one label |
-| G-06 | Contradicting | FRD FR-30 description (869-872), FR-48 description (1485-1489), AC3 (1500-1503) vs `ui-spec §2.2` (133-139) | Dialog contents: FRD shows three choices + "Remember this choice" (numbered copy and Overwrite disabled); ui-spec shows Resume / Overwrite / Cancel and says numbered copy and Remember are not shown in v1.0. Also FRD: Resume calls `job.resume` when the existing job is paused/error; ui-spec: "opens and selects the existing job; adds nothing". | Align ui-spec §2.2 with FR-48 |
-| G-07 | Contradicting | FRD FR-49 description (1515-1518, 1523), AC5 (1552-1557) vs `ui-spec §2.6` table (230, 231, 237) | "Default save folder" and "Capture enabled toggle": FR-49 marks both **pending v1.1**; ui-spec marks both **active** shell preferences (`defaultSaveFolder`, `captureEnabled`). "Duplicate-address default": FR-49 makes `duplicateDefault` an **active** shell preference; ui-spec marks it a **v1.1 disabled** field. (Flipped since gate 2.) | Decide active vs pending for these three |
-| G-13 | Contradicting | FRD FR-46 AC4 (1422-1424) vs `ui-spec §3` (261), §4 (304), `AC-UI-12` (677-680) | Error text: FRD = inline first 80 characters + `…`, toast up to 300 characters + `…`; ui-spec = row badge single-line CSS ellipsis (`text-overflow: ellipsis`), toast full message wrapped (max width 420 px), no character limits. (Flipped since gate 2.) | Pick one truncation rule |
-| G-14 | Contradicting | FRD FR-52 AC1 (1634-1640) vs `ui-spec §8.9` (639-640), `AC-UI-9` (670-671) | Dropped frames: FRD = frames with delta > 25 ms / total < 5 %, measured by the in-page rAF probe; ui-spec = Chromium `DroppedFrames` trace counter, frame intervals from trace timestamps. (Flipped since gate 2.) | Pick one measurement |
-| G-17 | Contradicting | FRD FR-49 description (1513-1514), AC1 (1543-1545) vs `ui-spec §2.2` inspector (104), §2.6 (227) | Speed-cap off value: FR-49 = blank means off, `0` is rejected; ui-spec = `0` means off (sent as `null`). | Pick one (`blank` vs `0`) |
-| G-24 | Vague (seam) | FRD FR-47 AC3 (1460-1462), FR-47 description ("A non-rangeable (single-stream) job shows an inline notice…"); `ui-spec §10` Q1 (725-727); `engine-spec §6.5.3` `JobDetailsView` | The observable is testable (notice appears for a range-refused job), but `job.details` has no `rangesSupported` / range-refused field, so how the UI learns it is undefined. | Add `rangesSupported: bool` to `job.details` or state how to derive it |
-| G-25 | Stale text | `ui-spec §10` Q3 (732-734); ADR 0001 Amendment A (107-130, line 121) | ui-spec §10 Q3 says ADR 0001 lines 112-119 still describe a separate `<ui-port>` listener — the ADR is already revised to the API-port `/ui/` route; ADR line 121 still says ui-spec §1's `/app/` "is aligned to `/ui/` at PG" although ui-spec §1 now already uses `/ui/`. | Remove / refresh the stale notes |
-| G-26 | BLOCKING / contradicting (intra-FRD) | FRD FR-21 AC3 (611-612) vs FR-49 description (1521), AC5 (1552-1556), `ui-spec §2.6` (234) | **BLOCKING for T-FR21-AC3.** FR-21 AC3 (v1.0) requires the selected proxy mode and its fields to persist across a UI/engine restart; FR-49 and ui-spec §2.6 make the proxy fields pending-v1.1 **disabled** and not saveable, so no mode can be selected and the AC cannot pass as written. | Make FR-21 AC3 v1.1 too, or keep the proxy fields as active shell preferences |
+| G-27 | Doc naming | `ui-spec §2.2` (113), `§10 Q1` (737) vs FRD FR-47 AC3 (1463-1464), `engine-spec §6.2` `JobDetailsView` (2020), `§6.5.3` `job.details` (2142) | ui-spec calls the new rangeability field `details.rangeSupport` / `rangeSupport`; the FRD and engine-spec call it `rangesSupported`. Tests use `rangesSupported`. | Rename in ui-spec |
+| G-28 | Stale notes | FRD §5 rows 19–26 (1892-1899); `ui-spec §10 Q1` (735-739) | FRD §5 still says "ui-spec currently shows…" / "`JobDetailsView` has no `rangesSupported` field"; ui-spec Q1 still says the field "must be added to `JobDetailsView` before PG". Both were fixed in `699b4b4`. No test effect. | Refresh the notes |
 | G-21 | External | FRD FR-02 AC3 (118-119) | PC spike cites `AGENT.md:100-102`, outside `docs/specs` and `docs/adr`. | Point to the recorded spike evidence |
-| G-22 | Gate artifact | FRD FR-59 AC4 (1816-1818) | The freeze manifest is to be recorded in `docs/specs/README.md` by the gate owner at sign-off; the file is currently 4 lines with no hashes. | Record the manifest at sign-off |
-| G-23 | Manual (expected) | FRD FR-53 AC3 (1665-1666), FR-03 AC3 (136), FR-44 AC1 (1338-1339) | Counsel clean-room review and store lint results are external/manual — tagged `[M]` in §4. | Keep as release-checklist evidence |
+| G-22 | Gate artifact | FRD FR-59 AC4 (1820-1822) | Freeze manifest to be recorded in `docs/specs/README.md` at sign-off; the file is 4 lines with no hashes. | Record at sign-off |
+| G-23 | Manual (expected) | FRD FR-53 AC3 (1669-1670), FR-03 AC3 (136), FR-44 AC1 (1338-1339) | Counsel clean-room review and store lints are external/manual — tagged `[M]`. | Keep as release-checklist evidence |
 
-**Closed in this pass (12):** G-01 (UI origin — single API-port listener with `GET /ui/…`; ADR 0001 Amendment A, FR-04, engine-spec §6.1, ui-spec §1, AC-UI-13), G-03 (`mediaId` session counter, FR-25 AC1), G-08 (FR-47 actions), G-09 (FR-34 routes + AC5), G-10 (FR-42 description), G-11 (FR-26 AC1 running includes assembling), G-12 (FR-48 field list), G-15 (FR-33 AC4 quarantine semantics), G-16 (FR-20 AC1 server attempt log), G-18 (FR-01 AC4 `logs/install_<date>.md`), G-19 (FR-23 AC4), G-20 (FR-54 AC4 memory bound).
+**Closed in this pass (11):** G-02, G-04, G-05, G-06, G-07, G-13, G-14, G-17, G-24, G-25, G-26. Before this pass: 41 closed at `9ba027f`, 12 more closed at `e8069e1`.
 
 ---
 
@@ -792,16 +777,17 @@ One AC is blocked inside the FRD itself: **FR-21 AC3** (G-26). Every other crite
 |---|---|
 | FRs covered | FR-01 – FR-59 (all 59 have a subsection) |
 | ACs mapped | 249 ACs in the current FRD → 249 `T-…` rows (count check in §7) |
-| Blocked rows | T-FR21-AC3 (G-26) |
-| Rows carrying a documented conflict (FRD reading tested) | T-FR30-AC2, T-FR48-AC3 (G-02, G-06); T-FR49-AC1, T-FR49-AC5, T-FR21-AC3 (G-04, G-05, G-07, G-26); T-FR46-AC4 (G-13); T-FR52-AC1 (G-14); T-FR49-AC1 (G-17); T-FR47-AC3 (G-24) |
-| v1.1 ACs | FR-17 AC3, FR-21 AC1–2, FR-22 AC1–4, FR-23 AC1–5, FR-24 AC1–4, FR-25 AC3–4, FR-30 AC4–5 — listed, marked DEFERRED |
+| Blocked rows | none |
+| Open spec notes | G-27 (field spelling in ui-spec), G-28 (stale notes); none changes a pass condition |
+| v1.1 ACs (DEFERRED) | FR-17 AC3; FR-21 AC1–3; FR-22 AC1–4; FR-23 AC1–5; FR-24 AC1–4; FR-25 AC3–4; FR-30 AC4–5 |
+| Manual / review-only | T-FR01-AC1/AC2/AC3/AC4, T-FR02-AC3, T-FR03-AC3, T-FR35-AC5 (review half), T-FR44-AC1/AC3, T-FR53-AC3, T-FR56-AC3, T-FR59-AC2/AC3/AC4 |
 | Matrices required by the ask | browser §3.1, HTTP/HTTPS/FTP/HLS/DASH §3.2, resume §3.3, pause/resume §3.4, speed cap §3.5, 1 GB 16-part §3.6, crash recovery §3.7, NMH fuzz §3.8, plus state×action §3.9 and API routes §3.10 |
 
 ---
 
 ## 7. What was verified in this run
 
-- Read the four specs and both ADRs at commit `e8069e1` (line counts in the source table) and reviewed the `e8069e1` diff (ADR 0001, FRD, engine-spec, nmh-protocol, ui-spec) to see which prior gaps were addressed and which flipped.
-- AC-to-row check run against the current FRD (command and result in the gate report).
+- Read the four specs and both ADRs at commit `699b4b4` (line counts in the source table) and reviewed the `699b4b4` diff (ADR 0001, FRD, engine-spec, nmh-protocol, ui-spec).
+- AC-to-row count check run against the current FRD (command and result in the gate report).
 - `docs/specs/README.md` read: 4 lines, no freeze manifest (G-22).
 - **No test in this plan was executed** — no code, binary or harness exists yet.
