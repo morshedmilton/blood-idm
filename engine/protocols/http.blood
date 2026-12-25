@@ -1,0 +1,1316 @@
+// One HTTP/1.1 exchange: request encode, response head parse/classify, body reader (§2).
+namespace bloodidm.http
+
+pub const MAX_HEADER_BYTES: u64 = 65_536
+
+pub const MAX_HEADERS: u64 = 100
+
+priv const BODY_READ_STEP: u64 = 65_536
+
+@derive(Copy, Eq, Show)
+pub enum Phase { Connect, Tls, Send, Head, Body }
+
+/// Inclusive byte range, `end: .None` = open-ended (to the end of the resource).
+pub struct ByteRange { pub start: u64, pub end: Option<u64> }
+
+pub struct Request {
+    pub url: bloodidm.url.Url
+    pub range: Option<ByteRange>
+    pub headers: Vec<bloodidm.job.Header>
+    pub user_agent: Option<str>
+}
+
+@derive(Copy)
+pub struct Timeouts {
+    pub connect_ns: u64
+    pub write_ns: u64
+    pub head_ns: u64
+}
+
+@derive(Copy, Eq, Show)
+pub enum RangeSupport { Yes, No, Unknown }
+
+@derive(Copy, Eq, Show)
+pub enum ContentRange {
+    Bytes { first: u64, last: u64, total: Option<u64> }
+    Unsatisfied { total: Option<u64> }
+}
+
+@derive(Copy, Eq, Show)
+pub enum Encoding { Identity, Gzip, Deflate, Brotli, Zstd, Other }
+
+@derive(Copy, Eq, Show)
+pub enum BodyFraming { Length(u64), Chunked, UntilClose }
+
+pub enum AuthChallenge {
+    Basic { realm: str }
+    Bearer { realm: str }
+    Other { scheme: str }
+}
+
+pub struct ResponseHead {
+    pub status: u16
+    pub framing: BodyFraming
+    pub content_range: Option<ContentRange>
+    pub range_support: RangeSupport
+    pub etag: Option<str>
+    pub last_modified: Option<str>
+    pub content_disposition: Option<str>
+    pub content_type: Option<str>
+    pub content_encoding: Encoding
+    pub location: Option<str>
+    pub retry_after_s: Option<u64>
+    pub challenge: Option<AuthChallenge>
+}
+
+@derive(Copy, Eq, Show)
+priv enum ChunkStep { Size, Data, DataCrlf, Trailers, Done }
+
+/// Opaque, linear: owns the socket (and TLS state) positioned at the first body byte.
+pub linear struct Conn {
+    priv fd: std.os.Fd
+    priv framing: BodyFraming
+    priv got: u64
+    priv chunk_step: ChunkStep
+    priv chunk_remaining: u64
+    priv chunk_total: u64
+    priv chunk_have: u64
+    priv rx: std.bytes.Bytes
+    priv done: bool
+}
+
+pub struct Response { pub head: ResponseHead, pub conn: Conn }
+
+pub enum Outcome {
+    Partial { range: ContentRange }
+    Full { length: Option<u64> }
+    NotModified
+    Redirect { location: str }
+    AuthRequired { challenge: AuthChallenge }
+    RangeNotSatisfiable { total: Option<u64> }
+    Retry { after_s: Option<u64> }
+    Permanent { status: u16 }
+}
+
+pub enum ProtoError {
+    BadStatusLine
+    BadHeader { name: str }
+    HeadersTooLarge { max: u64 }
+    TooManyHeaders { max: u64 }
+    BadContentRange
+    MalformedResponse
+    UnsupportedTransferCoding { coding: str }
+    RedirectWithoutLocation
+    TooManyRedirects { max: u64 }
+    BadChunk
+    Tls { reason: str }
+    TimedOut { phase: Phase }
+    ConnectionClosed
+    BodyTruncated { expected: u64, got: u64 }
+}
+
+priv enum NetFail {
+    Proto(ProtoError)
+    Io(std.sys.IoError)
+}
+
+/// Result of reading the final response head plus the bytes already behind it.
+priv struct HeadData {
+    head: ResponseHead
+    leftover: std.bytes.Bytes
+}
+
+// --- small byte/text helpers -------------------------------------------------
+
+priv fn min_u64(a: u64, b: u64) -> u64 {
+    if a < b { a } else { b }
+}
+
+priv fn add_deadline(start_ns: u64, span_ns: u64) -> u64 {
+    if span_ns > std.u64.MAX - start_ns { std.u64.MAX } else { start_ns + span_ns }
+}
+
+priv fn is_tchar(b: u8) -> bool {
+    if (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') { return true }
+    b == '!' || b == '#' || b == '$' || b == '%' || b == '&' || b == '\'' || b == '*' || b == '+'
+        || b == '-' || b == '.' || b == '^' || b == '_' || b == '`' || b == '|' || b == '~'
+}
+
+priv fn is_http_token_bytes(b: [u8]) -> bool {
+    if b.len() == 0 { return false }
+    for i in 0..b.len() {
+        if !is_tchar(b[i]) { return false }
+    }
+    true
+}
+
+priv fn is_hex_byte(b: u8) -> bool {
+    (b >= '0' && b <= '9') || (b >= 'a' && b <= 'f') || (b >= 'A' && b <= 'F')
+}
+
+priv fn hex_val(b: u8) -> u8 {
+    if b >= '0' && b <= '9' { b - '0' }
+    else if b >= 'a' && b <= 'f' { b - 'a' + 10 }
+    else { b - 'A' + 10 }
+}
+
+priv fn find_byte_in(b: [u8], from: u64, to: u64, target: u8) -> Option<u64> {
+    let i: u64 = from
+    while i < to {
+        if b[i] == target { return .Some(i) }
+        i += 1
+    }
+    .None
+}
+
+priv fn find_byte_str(s: str, from: u64, target: u8) -> Option<u64> {
+    let i: u64 = from
+    while i < s.len() {
+        if s.byte(i) == target { return .Some(i) }
+        i += 1
+    }
+    .None
+}
+
+priv fn find_crlf(b: [u8], from: u64) -> Option<u64> {
+    let n: u64 = b.len()
+    if n < 2 || from >= n - 1 { return .None }
+    let i: u64 = from
+    while i + 1 < n {
+        if b[i] == '\r' && b[i + 1] == '\n' { return .Some(i) }
+        i += 1
+    }
+    .None
+}
+
+priv fn find_crlf_in(buf: std.bytes.Bytes, from: u64) -> Option<u64> {
+    find_crlf(buf.view_of(), from)
+}
+
+/// Index just past the first CRLFCRLF at or after `from` within `b`.
+priv fn find_header_end(b: [u8], from: u64) -> Option<u64> {
+    let n: u64 = b.len()
+    if n < 4 { return .None }
+    let i: u64 = from
+    while i + 3 < n {
+        if b[i] == '\r' && b[i + 1] == '\n' && b[i + 2] == '\r' && b[i + 3] == '\n' {
+            return .Some(i + 4)
+        }
+        i += 1
+    }
+    .None
+}
+
+priv fn trim_ows_str(s: str) -> str {
+    let n: u64 = s.len()
+    let a: u64 = 0
+    while a < n && (s.byte(a) == ' ' || s.byte(a) == '\t') { a += 1 }
+    let b: u64 = n
+    while b > a && (s.byte(b - 1) == ' ' || s.byte(b - 1) == '\t') { b -= 1 }
+    s[a..b].clone()
+}
+
+priv fn decode_ows_value(line: [u8], from: u64, to: u64) -> str {
+    let a: u64 = from
+    let b: u64 = to
+    while a < b && (line[a] == ' ' || line[a] == '\t') { a += 1 }
+    while b > a && (line[b - 1] == ' ' || line[b - 1] == '\t') { b -= 1 }
+    std.text.from_utf8_lossy(line[a..b])
+}
+
+priv fn parse_digits_u64(s: str) -> Option<u64> {
+    if s.len() == 0 { return .None }
+    for i in 0..s.len() {
+        let b: u8 = s.byte(i)
+        if b < '0' || b > '9' { return .None }
+    }
+    let out: Option<u64> = try {
+        .Some(std.num.parse_u64(s)?)
+    } catch {
+        std.Malformed { .. } => .None,
+        std.Overflow { .. } => .None,
+    }
+    out
+}
+
+// --- encode_request ---------------------------------------------------------
+
+priv fn is_managed_request_header(lower: str) -> bool {
+    lower == "host" || lower == "range" || lower == "content-length" || lower == "connection"
+        || lower == "keep-alive" || lower == "proxy-connection" || lower == "te"
+        || lower == "trailer" || lower == "transfer-encoding" || lower == "upgrade"
+        || lower == "accept-encoding"
+}
+
+priv fn validate_request_value(v: str, name: str) -> () fails { ProtoError } {
+    for i in 0..v.len() {
+        let b: u8 = v.byte(i)
+        if (b < ' ' && b != '\t') || b == 0x7F {
+            fail ProtoError.BadHeader { name: name.clone() }
+        }
+    }
+}
+
+priv fn validate_request_target(t: str) -> () fails { ProtoError } {
+    for i in 0..t.len() {
+        let b: u8 = t.byte(i)
+        if b <= ' ' || b == 0x7F {
+            fail ProtoError.BadHeader { name: "request-target" }
+        }
+    }
+}
+
+pub fn encode_request(req: Request) -> Vec<u8> fails { ProtoError } {
+    let target: str = bloodidm.url.request_target(req.url)
+    validate_request_target(target)?
+    let host_h: str = ""
+    host_h.push(req.url.host)
+    let is_default: bool = match req.url.scheme {
+        .Http => req.url.port == 80u16,
+        .Https => req.url.port == 443u16,
+    }
+    if !is_default {
+        host_h.push(":")
+        std.text.push_u64(mut host_h, req.url.port.to_u64())
+    }
+    validate_request_value(host_h, "Host")?
+    let ua: str = match req.user_agent {
+        .Some(u) => u.clone(),
+        .None => bloodidm.job.default_user_agent(),
+    }
+    validate_request_value(ua, "User-Agent")?
+    let out: str = std.text.with_capacity(256)
+    out.push("GET ")
+    out.push(target)
+    out.push(" HTTP/1.1\r\n")
+    out.push("Host: ")
+    out.push(host_h)
+    out.push("\r\n")
+    out.push("User-Agent: ")
+    out.push(ua)
+    out.push("\r\n")
+    out.push("Accept: */*\r\n")
+    out.push("Accept-Encoding: identity\r\n")
+    out.push("Connection: close\r\n")
+    if req.range is .Some(r) {
+        out.push("Range: bytes=")
+        std.text.push_u64(mut out, r.start)
+        out.push("-")
+        if r.end is .Some(e) {
+            std.text.push_u64(mut out, e)
+        }
+        out.push("\r\n")
+    }
+    for h in req.headers {
+        if !is_http_token_bytes(h.name) {
+            fail ProtoError.BadHeader { name: h.name.clone() }
+        }
+        let lower: str = std.text.ascii_lower_str(h.name)
+        if is_managed_request_header(lower) {
+            fail ProtoError.BadHeader { name: h.name.clone() }
+        }
+        validate_request_value(h.value, h.name.clone())?
+        let line_len: u64 = h.name.len() + 2 + h.value.len() + 2
+        if out.len() + line_len > MAX_HEADER_BYTES {
+            fail ProtoError.HeadersTooLarge { max: MAX_HEADER_BYTES }
+        }
+        out.push(h.name)
+        out.push(": ")
+        out.push(h.value)
+        out.push("\r\n")
+    }
+    out.push("\r\n")
+    if out.len() > MAX_HEADER_BYTES { fail ProtoError.HeadersTooLarge { max: MAX_HEADER_BYTES } }
+    std.bytes.of_str(out)
+}
+
+// --- parse_head -------------------------------------------------------------
+
+priv fn bytes_match(b: [u8], at: u64, lit: str) -> bool {
+    let lb: [u8] = lit
+    if at + lb.len() > b.len() { return false }
+    for i in 0..lb.len() {
+        if b[at + i] != lb[i] { return false }
+    }
+    true
+}
+
+priv fn is_digit_byte(b: u8) -> bool { b >= '0' && b <= '9' }
+
+priv fn digit_val(b: u8) -> u64 { (b - '0').to_u64() }
+
+priv fn parse_status_line(line: [u8]) -> u16 fails { ProtoError } {
+    let n: u64 = line.len()
+    if n < 12 { fail ProtoError.BadStatusLine }
+    if !bytes_match(line, 0, "HTTP/1.1") && !bytes_match(line, 0, "HTTP/1.0") {
+        fail ProtoError.BadStatusLine
+    }
+    if line[8] != ' ' { fail ProtoError.BadStatusLine }
+    if !is_digit_byte(line[9]) || !is_digit_byte(line[10]) || !is_digit_byte(line[11]) {
+        fail ProtoError.BadStatusLine
+    }
+    if n > 12 && line[12] != ' ' { fail ProtoError.BadStatusLine }
+    let code: u64 = digit_val(line[9]) * 100 + digit_val(line[10]) * 10 + digit_val(line[11])
+    if code < 100 || code > 599 { fail ProtoError.BadStatusLine }
+    code.to_u16()
+}
+
+priv fn parse_content_length_value(s: str, name: str) -> u64 fails { ProtoError } {
+    match parse_digits_u64(s) {
+        .Some(n) => n,
+        .None => fail ProtoError.BadHeader { name: name.clone() },
+    }
+}
+
+priv fn parse_transfer_encoding(value: str) -> BodyFraming fails { ProtoError } {
+    let parts: Vec<str> = value.split(",")
+    let tokens: Vec<str> = []
+    for p in parts {
+        let trimmed: str = trim_ows_str(p)
+        if trimmed.len() > 0 {
+            let name: str = match find_byte_str(trimmed, 0, ';') {
+                .Some(semi) => trim_ows_str(trimmed[0..semi].clone()),
+                .None => trimmed.clone(),
+            }
+            if name.len() > 0 { tokens.push(name) }
+        }
+    }
+    if tokens.len() == 0 {
+        fail ProtoError.UnsupportedTransferCoding { coding: trim_ows_str(value) }
+    }
+    if tokens.len() == 1 {
+        if std.text.eq_ignore_ascii_case(tokens[0], "chunked") {
+            return BodyFraming.Chunked
+        }
+        fail ProtoError.UnsupportedTransferCoding { coding: tokens[0].clone() }
+    }
+    let last: str = tokens[tokens.len() - 1]
+    if std.text.eq_ignore_ascii_case(last, "chunked") {
+        fail ProtoError.UnsupportedTransferCoding { coding: tokens[0].clone() }
+    }
+    fail ProtoError.UnsupportedTransferCoding { coding: last.clone() }
+}
+
+priv fn parse_span_u64(s: str) -> u64 fails { ProtoError } {
+    match parse_digits_u64(s) {
+        .Some(n) => n,
+        .None => fail ProtoError.BadContentRange,
+    }
+}
+
+priv fn parse_content_range(value: str) -> ContentRange fails { ProtoError } {
+    let v: str = trim_ows_str(value)
+    let n: u64 = v.len()
+    if n == 0 { fail ProtoError.BadContentRange }
+    // Unit token before the first SP/HTAB.
+    let unit_end: u64 = loop (i: u64 = 0) {
+        if i >= n { break i }
+        let b: u8 = v.byte(i)
+        if b == ' ' || b == '\t' { break i }
+        continue(i + 1)
+    }
+    if unit_end == 0 || !std.text.eq_ignore_ascii_case(v[0..unit_end].clone(), "bytes") {
+        fail ProtoError.BadContentRange
+    }
+    if unit_end >= n { fail ProtoError.BadContentRange }
+    let rest: str = trim_ows_str(v[unit_end..].clone())
+    if rest.len() == 0 { fail ProtoError.BadContentRange }
+    if rest.byte(0) == '*' {
+        if rest.len() < 2 || rest.byte(1) != '/' { fail ProtoError.BadContentRange }
+        let total_s: str = rest[2..].clone()
+        if total_s == "*" { return ContentRange.Unsatisfied { total: .None } }
+        if total_s.len() == 0 { fail ProtoError.BadContentRange }
+        let total: u64 = parse_span_u64(total_s)?
+        return ContentRange.Unsatisfied { total: .Some(total) }
+    }
+    let dash: u64 = match find_byte_str(rest, 0, '-') {
+        .Some(i) => i,
+        .None => fail ProtoError.BadContentRange,
+    }
+    let first: u64 = parse_span_u64(rest[0..dash].clone())?
+    let after_dash: str = rest[dash + 1..].clone()
+    let slash: u64 = match find_byte_str(after_dash, 0, '/') {
+        .Some(i) => i,
+        .None => fail ProtoError.BadContentRange,
+    }
+    let last: u64 = parse_span_u64(after_dash[0..slash].clone())?
+    let total_s: str = after_dash[slash + 1..].clone()
+    let total: Option<u64> = if total_s == "*" {
+        .None
+    } else {
+        if total_s.len() == 0 { fail ProtoError.BadContentRange }
+        .Some(parse_span_u64(total_s)?)
+    }
+    if first > last { fail ProtoError.BadContentRange }
+    if total is .Some(t) {
+        if t <= last { fail ProtoError.BadContentRange }
+    }
+    ContentRange.Bytes { first, last, total }
+}
+
+priv fn parse_encoding(value: str) -> Encoding {
+    let lower: str = std.text.ascii_lower_str(value)
+    if lower == "identity" { Encoding.Identity }
+    else if lower == "gzip" || lower == "x-gzip" { Encoding.Gzip }
+    else if lower == "deflate" || lower == "x-deflate" { Encoding.Deflate }
+    else if lower == "br" { Encoding.Brotli }
+    else if lower == "zstd" { Encoding.Zstd }
+    else { Encoding.Other }
+}
+
+priv fn parse_retry_after(value: str) -> Option<u64> {
+    match parse_digits_u64(value) {
+        .Some(n) => if n <= 2_147_483_647 { .Some(n) } else { .None },
+        .None => .None,
+    }
+}
+
+/// Parses a quoted-string at `start` (which must be '"'), returning the unescaped
+/// value and the index just past the closing quote.
+priv fn parse_quoted_at(s: str, start: u64) -> Option<(str, u64)> {
+    let n: u64 = s.len()
+    if start >= n || s.byte(start) != '"' { return .None }
+    let buf: std.bytes.Bytes = std.bytes.Bytes.new()
+    let i: u64 = start + 1
+    while i < n {
+        let b: u8 = s.byte(i)
+        if b == '"' {
+            return .Some((std.text.from_utf8_lossy(buf.view_of()), i + 1))
+        }
+        if b == '\\' {
+            if i + 1 >= n { return .None }
+            buf.push_byte(s.byte(i + 1))
+            i += 2
+        } else {
+            buf.push_byte(b)
+            i += 1
+        }
+    }
+    .None
+}
+
+priv fn find_realm(params: str) -> str {
+    let n: u64 = params.len()
+    let i: u64 = 0
+    while i < n {
+        while i < n && (params.byte(i) == ' ' || params.byte(i) == '\t' || params.byte(i) == ',') {
+            i += 1
+        }
+        if i >= n { break }
+        let ns: u64 = i
+        while i < n && is_tchar(params.byte(i)) { i += 1 }
+        if i == ns {
+            i += 1
+        } else {
+            let pname: str = params[ns..i].clone()
+            while i < n && (params.byte(i) == ' ' || params.byte(i) == '\t') { i += 1 }
+            if i < n && params.byte(i) == '=' {
+                i += 1
+                while i < n && (params.byte(i) == ' ' || params.byte(i) == '\t') { i += 1 }
+                let val: str = ""
+                if i < n && params.byte(i) == '"' {
+                    match parse_quoted_at(params, i) {
+                        .Some(pair) => {
+                            val = pair.0
+                            i = pair.1
+                        }
+                        .None => i = n,
+                    }
+                } else {
+                    let vs: u64 = i
+                    while i < n && params.byte(i) != ',' && params.byte(i) != ' '
+                        && params.byte(i) != '\t' {
+                        i += 1
+                    }
+                    val = params[vs..i].clone()
+                }
+                if std.text.eq_ignore_ascii_case(pname, "realm") { return val }
+            } else {
+                while i < n && params.byte(i) != ',' { i += 1 }
+            }
+        }
+    }
+    ""
+}
+
+priv fn parse_challenge(value: str) -> Option<AuthChallenge> {
+    let v: str = trim_ows_str(value)
+    let n: u64 = v.len()
+    if n == 0 { return .None }
+    let end: u64 = loop (i: u64 = 0) {
+        if i >= n { break i }
+        let b: u8 = v.byte(i)
+        if b == ' ' || b == '\t' { break i }
+        continue(i + 1)
+    }
+    if end == 0 { return .None }
+    let scheme: str = v[0..end].clone()
+    let rest: str = if end < n { v[end..].clone() } else { "" }
+    let realm: str = find_realm(rest)
+    if std.text.eq_ignore_ascii_case(scheme, "Basic") {
+        return .Some(AuthChallenge.Basic { realm })
+    }
+    if std.text.eq_ignore_ascii_case(scheme, "Bearer") {
+        return .Some(AuthChallenge.Bearer { realm })
+    }
+    .Some(AuthChallenge.Other { scheme })
+}
+
+pub fn parse_head(raw: [u8]) -> ResponseHead fails { ProtoError } {
+    let n: u64 = raw.len()
+    if n > MAX_HEADER_BYTES { fail ProtoError.HeadersTooLarge { max: MAX_HEADER_BYTES } }
+    if n == 0 { fail ProtoError.BadStatusLine }
+    let first_end: u64 = match find_crlf(raw, 0) {
+        .Some(i) => i,
+        .None => fail ProtoError.BadStatusLine,
+    }
+    if first_end > MAX_HEADER_BYTES { fail ProtoError.HeadersTooLarge { max: MAX_HEADER_BYTES } }
+    let status: u16 = parse_status_line(raw[0..first_end])?
+    let off: u64 = first_end + 2
+    let header_count: u64 = 0
+    let cl_raw: Option<str> = .None
+    let cl_len: Option<u64> = .None
+    let location: Option<str> = .None
+    let content_range_raw: Option<str> = .None
+    let transfer_encoding_raw: Option<str> = .None
+    let accept_ranges_raw: Option<str> = .None
+    let etag: Option<str> = .None
+    let last_modified: Option<str> = .None
+    let content_disposition: Option<str> = .None
+    let content_type: Option<str> = .None
+    let content_encoding_raw: Option<str> = .None
+    let retry_after_raw: Option<str> = .None
+    let www_authenticate_raw: Option<str> = .None
+    while off < n {
+        let line_end: u64 = match find_crlf(raw, off) {
+            .Some(i) => i,
+            .None => fail ProtoError.BadHeader { name: "" },
+        }
+        let line_len: u64 = line_end - off
+        if line_len > MAX_HEADER_BYTES { fail ProtoError.HeadersTooLarge { max: MAX_HEADER_BYTES } }
+        if line_len == 0 {
+            off = line_end + 2
+            break
+        }
+        header_count += 1
+        if header_count > MAX_HEADERS { fail ProtoError.TooManyHeaders { max: MAX_HEADERS } }
+        let first_b: u8 = raw[off]
+        if first_b == ' ' || first_b == '\t' { fail ProtoError.BadHeader { name: "" } }
+        let colon_rel: u64 = match find_byte_in(raw, off, line_end, ':') {
+            .Some(i) => i - off,
+            .None => fail ProtoError.BadHeader { name: "" },
+        }
+        let name_bytes: [u8] = raw[off..off + colon_rel]
+        if !is_http_token_bytes(name_bytes) {
+            fail ProtoError.BadHeader { name: std.text.from_utf8_lossy(name_bytes) }
+        }
+        let header_name: str = std.text.from_utf8_lossy(name_bytes)
+        let value: str = decode_ows_value(raw, off + colon_rel + 1, line_end)
+        let lname: str = std.text.ascii_lower_str(header_name)
+        off = line_end + 2
+        if lname == "content-length" {
+            if cl_raw is .Some(first) {
+                if first != value { fail ProtoError.BadHeader { name: header_name.clone() } }
+            } else {
+                cl_len = .Some(parse_content_length_value(value, header_name.clone())?)
+                cl_raw = .Some(value.clone())
+            }
+        } else if lname == "location" {
+            if location is .Some(first) {
+                if first != value { fail ProtoError.BadHeader { name: header_name.clone() } }
+            } else {
+                location = .Some(value.clone())
+            }
+        } else if lname == "content-range" {
+            if content_range_raw is .Some(first) {
+                if first != value { fail ProtoError.BadHeader { name: header_name.clone() } }
+            } else {
+                content_range_raw = .Some(value.clone())
+            }
+        } else if lname == "transfer-encoding" {
+            if transfer_encoding_raw is .Some(first) {
+                if first != value { fail ProtoError.BadHeader { name: header_name.clone() } }
+            } else {
+                transfer_encoding_raw = .Some(value.clone())
+            }
+        } else if lname == "accept-ranges" {
+            if accept_ranges_raw.is_none() { accept_ranges_raw = .Some(value.clone()) }
+        } else if lname == "etag" {
+            if etag.is_none() { etag = .Some(value.clone()) }
+        } else if lname == "last-modified" {
+            if last_modified.is_none() { last_modified = .Some(value.clone()) }
+        } else if lname == "content-disposition" {
+            if content_disposition.is_none() { content_disposition = .Some(value.clone()) }
+        } else if lname == "content-type" {
+            if content_type.is_none() { content_type = .Some(value.clone()) }
+        } else if lname == "content-encoding" {
+            if content_encoding_raw.is_none() { content_encoding_raw = .Some(value.clone()) }
+        } else if lname == "retry-after" {
+            if retry_after_raw.is_none() { retry_after_raw = .Some(value.clone()) }
+        } else if lname == "www-authenticate" {
+            if www_authenticate_raw.is_none() { www_authenticate_raw = .Some(value.clone()) }
+        }
+    }
+    let framing: BodyFraming = if status == 304 {
+        BodyFraming.Length(0)
+    } else if transfer_encoding_raw is .Some(te) {
+        parse_transfer_encoding(te)?
+    } else if cl_len is .Some(len) {
+        BodyFraming.Length(len)
+    } else {
+        BodyFraming.UntilClose
+    }
+    let content_range: Option<ContentRange> = match content_range_raw {
+        .Some(cr) => .Some(parse_content_range(cr)?),
+        .None => .None,
+    }
+    let range_support: RangeSupport = match accept_ranges_raw {
+        .Some(ar) => {
+            if std.text.eq_ignore_ascii_case(ar, "none") { .No }
+            else if ar.len() > 0 { .Yes }
+            else { .Unknown }
+        }
+        .None => .Unknown,
+    }
+    let content_encoding: Encoding = match content_encoding_raw {
+        .Some(ce) => parse_encoding(ce),
+        .None => .Identity,
+    }
+    let retry_after_s: Option<u64> = match retry_after_raw {
+        .Some(ra) => parse_retry_after(ra),
+        .None => .None,
+    }
+    let challenge: Option<AuthChallenge> = match www_authenticate_raw {
+        .Some(wa) => parse_challenge(wa),
+        .None => .None,
+    }
+    ResponseHead {
+        status,
+        framing,
+        content_range,
+        range_support,
+        etag,
+        last_modified,
+        content_disposition,
+        content_type,
+        content_encoding,
+        location,
+        retry_after_s,
+        challenge,
+    }
+}
+
+// --- classify ---------------------------------------------------------------
+
+pub fn classify(head: ResponseHead) -> Outcome fails { ProtoError } {
+    let status: u16 = head.status
+    if status == 200 {
+        let length: Option<u64> = match head.framing {
+            .Length(n) => .Some(n),
+            .Chunked => .None,
+            .UntilClose => .None,
+        }
+        return Outcome.Full { length }
+    }
+    if status == 206 {
+        match head.content_range {
+            .Some(ContentRange.Bytes { .. }) => {
+                let range: ContentRange = head.content_range ?? ContentRange.Unsatisfied { total: .None }
+                return Outcome.Partial { range }
+            }
+            .Some(ContentRange.Unsatisfied { .. }) => fail ProtoError.MalformedResponse,
+            .None => fail ProtoError.MalformedResponse,
+        }
+    }
+    if status == 304 { return Outcome.NotModified }
+    if status == 301 || status == 302 || status == 303 || status == 307 || status == 308 {
+        match head.location {
+            .Some(loc) => {
+                if loc.len() > 0 {
+                    return Outcome.Redirect { location: loc.clone() }
+                }
+                fail ProtoError.RedirectWithoutLocation
+            }
+            .None => fail ProtoError.RedirectWithoutLocation,
+        }
+    }
+    if status == 401 {
+        match head.challenge {
+            .Some(ch) => return Outcome.AuthRequired { challenge: ch.clone() },
+            .None => return Outcome.Permanent { status: 401 },
+        }
+    }
+    if status == 407 { return Outcome.Permanent { status: 407 } }
+    if status == 416 {
+        let total: Option<u64> = match head.content_range {
+            .Some(ContentRange.Unsatisfied { total }) => total,
+            _ => .None,
+        }
+        return Outcome.RangeNotSatisfiable { total }
+    }
+    if status == 408 || status == 429 || (status >= 500 && status <= 599) {
+        return Outcome.Retry { after_s: head.retry_after_s }
+    }
+    Outcome.Permanent { status }
+}
+
+// --- parse_content_disposition ---------------------------------------------
+
+priv fn parse_ext_value(raw_in: str) -> Option<str> {
+    let raw: str = trim_ows_str(raw_in)
+    let q1: u64 = match find_byte_str(raw, 0, '\'') {
+        .Some(i) => i,
+        .None => return .None,
+    }
+    let q2: u64 = match find_byte_str(raw, q1 + 1, '\'') {
+        .Some(i) => i,
+        .None => return .None,
+    }
+    if q1 == 0 { return .None }
+    let charset: str = raw[0..q1].clone()
+    if !std.text.eq_ignore_ascii_case(charset, "UTF-8") { return .None }
+    let rest: str = raw[q2 + 1..].clone()
+    let buf: std.bytes.Bytes = std.bytes.Bytes.new()
+    let i: u64 = 0
+    while i < rest.len() {
+        let b: u8 = rest.byte(i)
+        if b == '%' {
+            if i + 2 >= rest.len() { return .None }
+            let h1: u8 = rest.byte(i + 1)
+            let h2: u8 = rest.byte(i + 2)
+            if !is_hex_byte(h1) || !is_hex_byte(h2) { return .None }
+            buf.push_byte(hex_val(h1) * 16 + hex_val(h2))
+            i += 3
+        } else {
+            buf.push_byte(b)
+            i += 1
+        }
+    }
+    let decoded_res: Result<str, std.Malformed> = try {
+        Result<str, std.Malformed>.Ok { value: std.text.from_utf8_slice(buf.view_of())? }
+    } catch {
+        e => Result<str, std.Malformed>.Err { error: e },
+    }
+    match move decoded_res {
+        .Err(_) => .None,
+        .Ok(decoded) => {
+            let t: str = trim_ows_str(decoded)
+            if t.len() == 0 { .None } else { .Some(t) }
+        }
+    }
+}
+
+/// RFC 6266 §4 + RFC 8187: `filename*` (UTF-8 only) wins over `filename`.
+pub fn parse_content_disposition(value: str) -> Option<str> {
+    let n: u64 = value.len()
+    let semi: u64 = match find_byte_str(value, 0, ';') {
+        .Some(i) => i,
+        .None => return .None,
+    }
+    let i: u64 = semi + 1
+    let ext_val: Option<str> = .None
+    let plain_val: Option<str> = .None
+    while i < n {
+        while i < n && (value.byte(i) == ';' || value.byte(i) == ' ' || value.byte(i) == '\t') {
+            i += 1
+        }
+        if i >= n { break }
+        let ns: u64 = i
+        while i < n && is_tchar(value.byte(i)) { i += 1 }
+        if i == ns {
+            while i < n && value.byte(i) != ';' { i += 1 }
+        } else {
+            let pname: str = value[ns..i].clone()
+            while i < n && (value.byte(i) == ' ' || value.byte(i) == '\t') { i += 1 }
+            if i < n && value.byte(i) == '=' {
+                i += 1
+                while i < n && (value.byte(i) == ' ' || value.byte(i) == '\t') { i += 1 }
+                let quoted: bool = false
+                let pval: str = ""
+                let valid: bool = false
+                if i < n && value.byte(i) == '"' {
+                    quoted = true
+                    match parse_quoted_at(value, i) {
+                        .Some(pair) => {
+                            pval = pair.0
+                            i = pair.1
+                            valid = true
+                        }
+                        .None => i = n,
+                    }
+                    while i < n && value.byte(i) != ';' { i += 1 }
+                } else {
+                    let vs: u64 = i
+                    while i < n && value.byte(i) != ';' { i += 1 }
+                    pval = trim_ows_str(value[vs..i].clone())
+                    valid = true
+                }
+                if valid {
+                    if std.text.eq_ignore_ascii_case(pname, "filename*") {
+                        if !quoted && ext_val.is_none() {
+                            match parse_ext_value(pval) {
+                                .Some(ev) => if ev.len() > 0 { ext_val = .Some(ev) },
+                                .None => (),
+                            }
+                        }
+                    } else if std.text.eq_ignore_ascii_case(pname, "filename") {
+                        if plain_val.is_none() {
+                            let t: str = trim_ows_str(pval)
+                            if t.len() > 0 { plain_val = .Some(t) }
+                        }
+                    }
+                }
+            } else {
+                while i < n && value.byte(i) != ';' { i += 1 }
+            }
+        }
+    }
+    match ext_val {
+        .Some(v) => .Some(v),
+        .None => plain_val,
+    }
+}
+
+// --- open / read / close ----------------------------------------------------
+
+priv fn close_quiet(move fd: std.os.Fd) needs { std.sys.Net } {
+    std.sys.Net.close_quiet(move fd)
+}
+
+priv fn close_proto(move fd: std.os.Fd, e: ProtoError) -> ProtoError needs { std.sys.Net } {
+    close_quiet(move fd)
+    e.clone()
+}
+
+priv fn close_io(move fd: std.os.Fd, e: std.sys.IoError) -> std.sys.IoError needs { std.sys.Net } {
+    close_quiet(move fd)
+    e.clone()
+}
+
+priv fn strip_brackets(host: str) -> str {
+    if host.len() >= 2 && host.byte(0) == '[' && host.byte(host.len() - 1) == ']' {
+        host[1..host.len() - 1].clone()
+    } else {
+        host.clone()
+    }
+}
+
+priv fn addr_of(ip: std.sys.IpAddr, port: u16) -> std.sys.SocketAddr {
+    match ip {
+        .V4(v4) => std.sys.SocketAddr.V4 { ip: v4, port },
+        .V6(v6) => std.sys.SocketAddr.V6 { ip: v6, port },
+    }
+}
+
+priv fn dns_io_error(e: std.sys.DnsError) -> std.sys.IoError {
+    match e {
+        .InvalidHost { host } => std.sys.io(std.sys.IoKind.Invalid, host),
+        .NotFound { host } => std.sys.io(std.sys.IoKind.NotFound, host),
+        .TemporaryFailure { host } => std.sys.io(std.sys.IoKind.TimedOut, host),
+        .ServerFailure { host } => std.sys.io(std.sys.IoKind.Other { code: 0 }, host),
+        .OutOfMemory { host } => std.sys.io(std.sys.IoKind.Other { code: 0 }, host),
+        .Platform { host, code } => std.sys.io(std.sys.IoKind.Other { code }, host),
+    }
+}
+
+priv fn resolve_addrs(u: bloodidm.url.Url) -> Vec<std.sys.SocketAddr> needs { std.sys.Dns } fails { std.sys.IoError } {
+    let h: str = strip_brackets(u.host)
+    let literal: Option<std.sys.IpAddr> = try {
+        .Some(std.sys.IpAddr.parse(h)?)
+    } catch {
+        std.Malformed { .. } => .None,
+    }
+    let out: Vec<std.sys.SocketAddr> = []
+    if literal is .Some(ip) {
+        out.push(addr_of(ip, u.port))
+        return out
+    }
+    let names: Vec<str> = try {
+        std.sys.Dns.resolve(h)?
+    } catch {
+        e => fail dns_io_error(e),
+    }
+    for name in names {
+        let parsed: Option<std.sys.IpAddr> = try {
+            .Some(std.sys.IpAddr.parse(name)?)
+        } catch {
+            std.Malformed { .. } => .None,
+        }
+        if parsed is .Some(ip) {
+            out.push(addr_of(ip, u.port))
+        }
+    }
+    if out.len() == 0 { fail std.sys.io(std.sys.IoKind.NotFound, h) }
+    out
+}
+
+priv fn connect_any(addrs: Vec<std.sys.SocketAddr>, connect_ns: u64) -> std.os.Fd needs { std.sys.Net } fails { std.sys.IoError } {
+    let timeout_ns: Option<u64> = .Some(connect_ns)
+    let timeout: Option<std.os.Timespec> = std.sys.poll_timespec(timeout_ns)
+    let last: Option<std.sys.IoError> = .None
+    for a in addrs {
+        let res: Result<std.os.Fd, std.sys.IoError> = try {
+            Result<std.os.Fd, std.sys.IoError>.Ok { value: std.sys.Net.connect(a, timeout)? }
+        } catch {
+            e => Result<std.os.Fd, std.sys.IoError>.Err { error: e },
+        }
+        match move res {
+            .Ok(fd) => return fd,
+            .Err(e) => last = .Some(e),
+        }
+    }
+    match last {
+        .Some(e) => fail e,
+        .None => fail std.sys.io(std.sys.IoKind.Invalid, ""),
+    }
+}
+
+/// Receives one chunk on the non-blocking `fd` onto `buf`, retrying while it would
+/// block until `deadline_ns`. `.None` means the deadline passed; `.Some(0)` is EOF.
+priv fn recv_before(fd: std.os.Fd, mut buf: std.bytes.Bytes, max_bytes: u64, deadline_ns: u64) -> Option<u64> needs { std.sys.Net, std.sys.Clock } fails { std.sys.IoError } {
+    loop {
+        let res: Result<u64, std.sys.IoError> = try {
+            Result<u64, std.sys.IoError>.Ok { value: std.sys.Net.recv_upto(fd, mut buf, max_bytes)? }
+        } catch {
+            e => Result<u64, std.sys.IoError>.Err { error: e },
+        }
+        match move res {
+            .Ok(n) => break .Some(n),
+            .Err(e) => {
+                if e.kind == std.sys.IoKind.WouldBlock {
+                    if std.sys.Clock.now() >= deadline_ns { break .None }
+                    std.sys.Clock.sleep(std.time.nanos(1_000_000))
+                } else {
+                    fail e.clone()
+                }
+            }
+        }
+    }
+}
+
+priv fn send_wire(fd: std.os.Fd, tx: std.bytes.Bytes, write_ns: u64) -> Result<(), NetFail> needs { std.sys.Net, std.sys.Clock } {
+    let deadline: u64 = add_deadline(std.sys.Clock.now(), write_ns)
+    let total: u64 = tx.len()
+    let from: u64 = 0
+    while from < total {
+        let res: Result<u64, std.sys.IoError> = try {
+            Result<u64, std.sys.IoError>.Ok { value: std.sys.Net.send_from(fd, tx, from)? }
+        } catch {
+            e => Result<u64, std.sys.IoError>.Err { error: e },
+        }
+        match move res {
+            .Ok(n) => {
+                if n == 0 {
+                    return Result<(), NetFail>.Err {
+                        error: NetFail.Proto(ProtoError.ConnectionClosed),
+                    }
+                }
+                from += n
+            }
+            .Err(e) => {
+                if e.kind == std.sys.IoKind.WouldBlock {
+                    if std.sys.Clock.now() >= deadline {
+                        return Result<(), NetFail>.Err {
+                            error: NetFail.Proto(ProtoError.TimedOut { phase: .Send }),
+                        }
+                    }
+                    std.sys.Clock.sleep(std.time.nanos(1_000_000))
+                } else {
+                    return Result<(), NetFail>.Err { error: NetFail.Io(e.clone()) }
+                }
+            }
+        }
+    }
+    Result<(), NetFail>.Ok { value: () }
+}
+
+priv fn read_heads(fd: std.os.Fd, head_ns: u64) -> Result<HeadData, NetFail> needs { std.sys.Net, std.sys.Clock } {
+    let buf: std.bytes.Bytes = std.bytes.Bytes.with_capacity(MAX_HEADER_BYTES)
+    let deadline: u64 = add_deadline(std.sys.Clock.now(), head_ns)
+    let pos: u64 = 0
+    let searched_to: u64 = 0
+    let skipped: u64 = 0
+    loop {
+        let found: Option<u64> = find_header_end(buf.view_of(), searched_to)
+        if found is .Some(end) {
+            let parse_res: Result<ResponseHead, ProtoError> = try {
+                Result<ResponseHead, ProtoError>.Ok { value: parse_head(buf.view_of()[pos..end])? }
+            } catch {
+                e => Result<ResponseHead, ProtoError>.Err { error: e },
+            }
+            match move parse_res {
+                .Err(e) => return Result<HeadData, NetFail>.Err { error: NetFail.Proto(e.clone()) },
+                .Ok(head) => {
+                    let interim: bool = head.status >= 100 && head.status <= 199
+                    if interim && skipped < 2 {
+                        skipped += 1
+                        pos = end
+                        searched_to = end
+                    } else {
+                        let leftover: std.bytes.Bytes = std.bytes.Bytes.new()
+                        leftover.push_bytes(buf.view_of()[end..buf.len()])
+                        return Result<HeadData, NetFail>.Ok { value: HeadData { head, leftover } }
+                    }
+                }
+            }
+        } else {
+            if buf.len() >= MAX_HEADER_BYTES {
+                return Result<HeadData, NetFail>.Err {
+                    error: NetFail.Proto(ProtoError.HeadersTooLarge { max: MAX_HEADER_BYTES }),
+                }
+            }
+            let max_read: u64 = MAX_HEADER_BYTES - buf.len()
+            let old_len: u64 = buf.len()
+            let recv_res: Result<Option<u64>, std.sys.IoError> = try {
+                Result<Option<u64>, std.sys.IoError>.Ok { value: recv_before(fd, mut buf, max_read, deadline)? }
+            } catch {
+                e => Result<Option<u64>, std.sys.IoError>.Err { error: e },
+            }
+            match move recv_res {
+                .Err(e) => return Result<HeadData, NetFail>.Err { error: NetFail.Io(e.clone()) },
+                .Ok(.None) => return Result<HeadData, NetFail>.Err {
+                    error: NetFail.Proto(ProtoError.TimedOut { phase: .Head }),
+                },
+                .Ok(.Some(0)) => return Result<HeadData, NetFail>.Err {
+                    error: NetFail.Proto(ProtoError.ConnectionClosed),
+                },
+                .Ok(.Some(_)) => {
+                    let base: u64 = if old_len >= 3 { old_len - 3 } else { 0 }
+                    searched_to = if base > pos { base } else { pos }
+                }
+            }
+        }
+    }
+}
+
+pub fn open(req: Request, t: Timeouts) -> Response needs { std.sys.Net, std.sys.Clock, std.sys.Dns } fails { ProtoError, std.sys.IoError } {
+    let wire: Vec<u8> = encode_request(req)?
+    // Never dial a plain socket for an https URL: fail closed with ProtoError.Tls.
+    if bloodidm.url.is_https(req.url) {
+        fail ProtoError.Tls { reason: "https is not supported in this build" }
+    }
+    let addrs: Vec<std.sys.SocketAddr> = resolve_addrs(req.url)?
+    let fd: std.os.Fd = connect_any(addrs, t.connect_ns)?
+    let nb_res: Result<(), std.sys.IoError> = try {
+        std.sys.Net.set_nonblocking(fd, true)?
+        Result<(), std.sys.IoError>.Ok { value: () }
+    } catch {
+        e => Result<(), std.sys.IoError>.Err { error: e },
+    }
+    match move nb_res {
+        .Ok(_) => (),
+        .Err(e) => fail close_io(move fd, e),
+    }
+    let tx: std.bytes.Bytes = std.bytes.Bytes.from_vec(move wire)
+    match send_wire(fd, tx, t.write_ns) {
+        .Ok(_) => (),
+        .Err(NetFail.Proto(e)) => fail close_proto(move fd, e),
+        .Err(NetFail.Io(e)) => fail close_io(move fd, e),
+    }
+    let head_res: Result<HeadData, NetFail> = read_heads(fd, t.head_ns)
+    let hd: HeadData = match move head_res {
+        .Ok(h) => h,
+        .Err(NetFail.Proto(e)) => fail close_proto(move fd, e),
+        .Err(NetFail.Io(e)) => fail close_io(move fd, e),
+    }
+    let head: ResponseHead = hd.head
+    let leftover: std.bytes.Bytes = hd.leftover
+    let framing: BodyFraming = head.framing
+    Response {
+        head,
+        conn: Conn {
+            fd,
+            framing,
+            got: 0,
+            chunk_step: .Size,
+            chunk_remaining: 0,
+            chunk_total: 0,
+            chunk_have: 0,
+            rx: leftover,
+            done: false,
+        },
+    }
+}
+
+/// Waits for the next recv chunk for the body; fails TimedOut on idle.
+priv fn wait_more(mut c: Conn, idle_ns: u64) -> u64 needs { std.sys.Net, std.sys.Clock } fails { ProtoError, std.sys.IoError } {
+    let deadline: u64 = add_deadline(std.sys.Clock.now(), idle_ns)
+    let res: Result<Option<u64>, std.sys.IoError> = try {
+        Result<Option<u64>, std.sys.IoError>.Ok { value: recv_before(c.fd, mut c.rx, BODY_READ_STEP, deadline)? }
+    } catch {
+        e => Result<Option<u64>, std.sys.IoError>.Err { error: e },
+    }
+    match move res {
+        .Err(e) => fail e.clone(),
+        .Ok(.None) => fail ProtoError.TimedOut { phase: .Body },
+        .Ok(.Some(n)) => n,
+    }
+}
+
+priv fn read_length(mut c: Conn, mut out: std.bytes.Bytes, max: u64, idle_ns: u64, total: u64) -> u64 needs { std.sys.Net, std.sys.Clock } fails { ProtoError, std.sys.IoError } {
+    let produced: u64 = 0
+    loop {
+        let remaining: u64 = total - c.got
+        if remaining == 0 {
+            c.done = true
+            break produced
+        }
+        if produced >= max { break produced }
+        let avail: u64 = c.rx.len()
+        if avail > 0 {
+            let room: u64 = max - produced
+            let take: u64 = min_u64(avail, min_u64(remaining, room))
+            out.push_bytes(c.rx.view_of()[0..take])
+            c.rx.consume(take)
+            c.got += take
+            produced += take
+            if c.rx.len() == 0 && produced > 0 { break produced }
+        } else {
+            let n: u64 = wait_more(mut c, idle_ns)?
+            if n == 0 { fail ProtoError.BodyTruncated { expected: total, got: c.got } }
+        }
+    }
+    produced
+}
+
+priv fn read_until_close(mut c: Conn, mut out: std.bytes.Bytes, max: u64, idle_ns: u64) -> u64 needs { std.sys.Net, std.sys.Clock } fails { ProtoError, std.sys.IoError } {
+    let produced: u64 = 0
+    loop {
+        if produced >= max { break produced }
+        let avail: u64 = c.rx.len()
+        if avail > 0 {
+            let room: u64 = max - produced
+            let take: u64 = min_u64(avail, room)
+            out.push_bytes(c.rx.view_of()[0..take])
+            c.rx.consume(take)
+            produced += take
+            if c.rx.len() == 0 && produced > 0 { break produced }
+        } else {
+            let n: u64 = wait_more(mut c, idle_ns)?
+            if n == 0 {
+                c.done = true
+                break produced
+            }
+        }
+    }
+    produced
+}
+
+priv fn parse_chunk_size(line: [u8]) -> u64 fails { ProtoError } {
+    let n: u64 = line.len()
+    if n == 0 { fail ProtoError.BadChunk }
+    let value: u64 = 0
+    let digits: u64 = 0
+    let i: u64 = 0
+    while i < n && is_hex_byte(line[i]) {
+        let d: u64 = hex_val(line[i]).to_u64()
+        if value > (std.u64.MAX - d) / 16 { fail ProtoError.BadChunk }
+        value = value * 16 + d
+        digits += 1
+        i += 1
+    }
+    if digits == 0 { fail ProtoError.BadChunk }
+    if i < n && line[i] != ';' { fail ProtoError.BadChunk }
+    value
+}
+
+priv fn read_chunked(mut c: Conn, mut out: std.bytes.Bytes, max: u64, idle_ns: u64) -> u64 needs { std.sys.Net, std.sys.Clock } fails { ProtoError, std.sys.IoError } {
+    let produced: u64 = 0
+    loop {
+        if c.chunk_step is .Done {
+            c.done = true
+            break produced
+        }
+        if produced >= max { break produced }
+        if c.chunk_step is .Size {
+            match find_crlf_in(c.rx, 0) {
+                .Some(idx) => {
+                    let size: u64 = parse_chunk_size(c.rx.view_of()[0..idx])?
+                    c.rx.consume(idx + 2)
+                    if size == 0 {
+                        c.chunk_step = .Trailers
+                    } else {
+                        c.chunk_remaining = size
+                        c.chunk_total = size
+                        c.chunk_have = 0
+                        c.chunk_step = .Data
+                    }
+                }
+                .None => {
+                    if c.rx.len() > MAX_HEADER_BYTES { fail ProtoError.BadChunk }
+                    let n: u64 = wait_more(mut c, idle_ns)?
+                    if n == 0 { fail ProtoError.BodyTruncated { expected: 0, got: c.got } }
+                }
+            }
+        } else if c.chunk_step is .Data {
+            if c.chunk_remaining > 0 {
+                let avail: u64 = c.rx.len()
+                if avail > 0 {
+                    let room: u64 = max - produced
+                    let take: u64 = min_u64(avail, min_u64(c.chunk_remaining, room))
+                    out.push_bytes(c.rx.view_of()[0..take])
+                    c.rx.consume(take)
+                    c.chunk_remaining -= take
+                    c.chunk_have += take
+                    c.got += take
+                    produced += take
+                    if c.chunk_remaining == 0 { c.chunk_step = .DataCrlf }
+                } else {
+                    let n: u64 = wait_more(mut c, idle_ns)?
+                    if n == 0 { fail ProtoError.BodyTruncated { expected: c.chunk_total, got: c.chunk_have } }
+                }
+            } else {
+                c.chunk_step = .DataCrlf
+            }
+        } else if c.chunk_step is .DataCrlf {
+            let avail: u64 = c.rx.len()
+            if avail >= 2 {
+                if c.rx.byte(0) != '\r' || c.rx.byte(1) != '\n' { fail ProtoError.BadChunk }
+                c.rx.consume(2)
+                c.chunk_step = .Size
+            } else if avail == 1 {
+                if c.rx.byte(0) != '\r' { fail ProtoError.BadChunk }
+                let n: u64 = wait_more(mut c, idle_ns)?
+                if n == 0 { fail ProtoError.BodyTruncated { expected: c.chunk_total, got: c.chunk_have } }
+            } else {
+                let n: u64 = wait_more(mut c, idle_ns)?
+                if n == 0 { fail ProtoError.BodyTruncated { expected: c.chunk_total, got: c.chunk_have } }
+            }
+        } else if c.chunk_step is .Trailers {
+            match find_crlf_in(c.rx, 0) {
+                .Some(idx) => {
+                    let empty: bool = idx == 0
+                    c.rx.consume(idx + 2)
+                    if empty {
+                        c.chunk_step = .Done
+                        c.done = true
+                        break produced
+                    }
+                }
+                .None => {
+                    if c.rx.len() > MAX_HEADER_BYTES { fail ProtoError.BadChunk }
+                    let n: u64 = wait_more(mut c, idle_ns)?
+                    if n == 0 { fail ProtoError.BodyTruncated { expected: 0, got: c.got } }
+                }
+            }
+        }
+        if produced > 0 && c.rx.len() == 0 { break produced }
+    }
+    produced
+}
+
+pub fn read(mut c: Conn, mut out: std.bytes.Bytes, max: u64, idle_ns: u64) -> u64 needs { std.sys.Net, std.sys.Clock } fails { ProtoError, std.sys.IoError } {
+    if max == 0 { return 0 }
+    if c.done { return 0 }
+    let framing: BodyFraming = c.framing
+    match framing {
+        .Length(total) => read_length(mut c, mut out, max, idle_ns, total)?,
+        .Chunked => read_chunked(mut c, mut out, max, idle_ns)?,
+        .UntilClose => read_until_close(mut c, mut out, max, idle_ns)?,
+    }
+}
+
+pub fn close(move c: Conn) needs { std.sys.Net } {
+    let Conn { fd, .. } = c
+    close_quiet(move fd)
+}

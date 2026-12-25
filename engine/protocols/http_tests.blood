@@ -1,0 +1,1055 @@
+// Table-driven unit tests for §2.3-§2.5 (bloodidm.http).
+namespace bloodidm.http
+
+priv fn make_header(name: str, value: str) -> bloodidm.job.Header {
+    bloodidm.job.Header { name: name.clone(), value: value.clone() }
+}
+
+priv fn base_req(url_text: str) -> Request fails { bloodidm.url.UrlError } {
+    Request {
+        url: bloodidm.url.parse(url_text)?,
+        range: .None,
+        headers: [],
+        user_agent: .None,
+    }
+}
+
+priv fn encode_err_kind(req: Request) -> str {
+    try {
+        let _ = encode_request(req)?
+        "ok"
+    } catch {
+        ProtoError.BadStatusLine => "BadStatusLine",
+        ProtoError.BadHeader { .. } => "BadHeader",
+        ProtoError.HeadersTooLarge { .. } => "HeadersTooLarge",
+        ProtoError.TooManyHeaders { .. } => "TooManyHeaders",
+        ProtoError.BadContentRange => "BadContentRange",
+        ProtoError.MalformedResponse => "MalformedResponse",
+        ProtoError.UnsupportedTransferCoding { .. } => "UnsupportedTransferCoding",
+        ProtoError.RedirectWithoutLocation => "RedirectWithoutLocation",
+        ProtoError.TooManyRedirects { .. } => "TooManyRedirects",
+        ProtoError.BadChunk => "BadChunk",
+        ProtoError.Tls { .. } => "Tls",
+        ProtoError.TimedOut { .. } => "TimedOut",
+        ProtoError.ConnectionClosed => "ConnectionClosed",
+        ProtoError.BodyTruncated { .. } => "BodyTruncated",
+    }
+}
+
+priv fn encode_err_name(req: Request) -> str {
+    try {
+        let _ = encode_request(req)?
+        "ok"
+    } catch {
+        ProtoError.BadHeader { name } => name,
+        _ => "other",
+    }
+}
+
+priv fn parse_err_kind(raw: str) -> str {
+    try {
+        let _ = parse_head(raw)?
+        "ok"
+    } catch {
+        ProtoError.BadStatusLine => "BadStatusLine",
+        ProtoError.BadHeader { .. } => "BadHeader",
+        ProtoError.HeadersTooLarge { .. } => "HeadersTooLarge",
+        ProtoError.TooManyHeaders { .. } => "TooManyHeaders",
+        ProtoError.BadContentRange => "BadContentRange",
+        ProtoError.MalformedResponse => "MalformedResponse",
+        ProtoError.UnsupportedTransferCoding { .. } => "UnsupportedTransferCoding",
+        ProtoError.RedirectWithoutLocation => "RedirectWithoutLocation",
+        ProtoError.TooManyRedirects { .. } => "TooManyRedirects",
+        ProtoError.BadChunk => "BadChunk",
+        ProtoError.Tls { .. } => "Tls",
+        ProtoError.TimedOut { .. } => "TimedOut",
+        ProtoError.ConnectionClosed => "ConnectionClosed",
+        ProtoError.BodyTruncated { .. } => "BodyTruncated",
+    }
+}
+
+priv fn parse_te_coding(raw: str) -> str {
+    try {
+        let _ = parse_head(raw)?
+        "ok"
+    } catch {
+        ProtoError.UnsupportedTransferCoding { coding } => coding,
+        _ => "other",
+    }
+}
+
+priv fn parse_limit_max(raw: str) -> u64 {
+    try {
+        let _ = parse_head(raw)?
+        0
+    } catch {
+        ProtoError.HeadersTooLarge { max } => max,
+        ProtoError.TooManyHeaders { max } => max,
+        _ => 0,
+    }
+}
+
+priv fn head_basic(status: u16, framing: BodyFraming) -> ResponseHead {
+    ResponseHead {
+        status,
+        framing,
+        content_range: .None,
+        range_support: .Unknown,
+        etag: .None,
+        last_modified: .None,
+        content_disposition: .None,
+        content_type: .None,
+        content_encoding: .Identity,
+        location: .None,
+        retry_after_s: .None,
+        challenge: .None,
+    }
+}
+
+priv fn classify_kind(head: ResponseHead) -> str {
+    try {
+        let o: Outcome = classify(head)?
+        match o {
+            .Partial { .. } => "Partial",
+            .Full { .. } => "Full",
+            .NotModified => "NotModified",
+            .Redirect { .. } => "Redirect",
+            .AuthRequired { .. } => "AuthRequired",
+            .RangeNotSatisfiable { .. } => "RangeNotSatisfiable",
+            .Retry { .. } => "Retry",
+            .Permanent { .. } => "Permanent",
+        }
+    } catch {
+        ProtoError.MalformedResponse => "MalformedResponse",
+        ProtoError.RedirectWithoutLocation => "RedirectWithoutLocation",
+        _ => "other",
+    }
+}
+
+// --- encode_request ---------------------------------------------------------
+
+test "encode_request writes the §2.3 line order with default headers" {
+    let req: Request = base_req("http://example.com:8080/a/b?x=1")?
+    req.range = .Some(ByteRange { start: 10, end: .Some(19) })
+    req.user_agent = .Some("TestUA/1")
+    let hs: Vec<bloodidm.job.Header> = []
+    hs.push(make_header("X-One", "1"))
+    hs.push(make_header("X-Two", "2"))
+    req.headers = hs
+    let bytes: Vec<u8> = encode_request(req)?
+    let got: str = std.text.from_utf8_slice(bytes.view_of()) ?? "<bad>"
+    let want: str = "GET /a/b?x=1 HTTP/1.1\r\nHost: example.com:8080\r\nUser-Agent: TestUA/1\r\nAccept: */*\r\nAccept-Encoding: identity\r\nConnection: close\r\nRange: bytes=10-19\r\nX-One: 1\r\nX-Two: 2\r\n\r\n"
+    assert got == want
+}
+
+test "encode_request omits default ports and handles open-ended range" {
+    let a: Request = base_req("http://example.com/a")?
+    let at: str = std.text.from_utf8_slice(encode_request(a)?.view_of()) ?? ""
+    assert at.contains("Host: example.com\r\n")
+    assert !at.contains("Host: example.com:80")
+    assert !at.contains("Range:")
+    assert at.contains("User-Agent: BloodIDM/1.0\r\n")
+    assert at.contains("\r\n\r\n")
+    let b: Request = base_req("https://example.com/a")?
+    let bt: str = std.text.from_utf8_slice(encode_request(b)?.view_of()) ?? ""
+    assert bt.contains("Host: example.com\r\n")
+    let c: Request = base_req("https://example.com:8443/a")?
+    let ct: str = std.text.from_utf8_slice(encode_request(c)?.view_of()) ?? ""
+    assert ct.contains("Host: example.com:8443\r\n")
+    let d: Request = base_req("http://[::1]:8080/x")?
+    let dt: str = std.text.from_utf8_slice(encode_request(d)?.view_of()) ?? ""
+    assert dt.contains("Host: [::1]:8080\r\n")
+    let e: Request = base_req("http://h/f")?
+    e.range = .Some(ByteRange { start: 5, end: .None })
+    let et: str = std.text.from_utf8_slice(encode_request(e)?.view_of()) ?? ""
+    assert et.contains("Range: bytes=5-\r\n")
+}
+
+test "encode_request keeps exactly one Host and Accept-Encoding and allows Cookie/Authorization/Referer" {
+    let req: Request = base_req("http://h/f")?
+    let hs: Vec<bloodidm.job.Header> = []
+    hs.push(make_header("Cookie", "a=1"))
+    hs.push(make_header("Authorization", "Bearer t"))
+    hs.push(make_header("Referer", "http://r/"))
+    req.headers = hs
+    let got: str = std.text.from_utf8_slice(encode_request(req)?.view_of()) ?? ""
+    let host_count: u64 = got.count("Host:")
+    let ae_count: u64 = got.count("Accept-Encoding:")
+    let conn_count: u64 = got.count("Connection:")
+    assert host_count == 1
+    assert ae_count == 1
+    assert conn_count == 1
+    assert got.contains("\r\nCookie: a=1\r\nAuthorization: Bearer t\r\nReferer: http://r/\r\n")
+}
+
+test "encode_request rejects bad names, managed names and bad values with BadHeader" {
+    let managed: [str] = [
+        "host", "Host", "RANGE", "Content-Length", "Connection", "Keep-Alive",
+        "Proxy-Connection", "TE", "Trailer", "Transfer-Encoding", "Upgrade",
+        "Accept-Encoding",
+    ]
+    for m in managed {
+        let req: Request = base_req("http://h/f")?
+        let hs: Vec<bloodidm.job.Header> = []
+        hs.push(make_header(m, "x"))
+        req.headers = hs
+        assert encode_err_kind(req) == "BadHeader"
+        let req2: Request = base_req("http://h/f")?
+        let hs2: Vec<bloodidm.job.Header> = []
+        hs2.push(make_header(m, "x"))
+        req2.headers = hs2
+        assert encode_err_name(req2) == m
+    }
+    let bad_names: [str] = ["Bad Name", "", "Bad:Name", "Bad(Name", "Name\t"]
+    for bn in bad_names {
+        let req: Request = base_req("http://h/f")?
+        let hs: Vec<bloodidm.job.Header> = []
+        hs.push(make_header(bn, "x"))
+        req.headers = hs
+        assert encode_err_kind(req) == "BadHeader"
+    }
+    let cr: str = std.text.concat("a", std.text.concat(std.text.from_scalar(13), "b"))
+    let lf: str = std.text.concat("a", std.text.concat(std.text.from_scalar(10), "b"))
+    let nul: str = std.text.concat("a", std.text.concat(std.text.from_scalar(0), "b"))
+    let ctl: str = std.text.concat("a", std.text.concat(std.text.from_scalar(1), "b"))
+    let del: str = std.text.concat("a", std.text.concat(std.text.from_scalar(127), "b"))
+    let bad_values: [str] = [cr.clone(), lf, nul, ctl, del]
+    for bv in bad_values {
+        let req: Request = base_req("http://h/f")?
+        let hs: Vec<bloodidm.job.Header> = []
+        hs.push(make_header("X-Bad", bv))
+        req.headers = hs
+        assert encode_err_kind(req) == "BadHeader"
+    }
+    let ok_req: Request = base_req("http://h/f")?
+    let hs_ok: Vec<bloodidm.job.Header> = []
+    hs_ok.push(make_header("X-Tab", "a\tb"))
+    hs_ok.push(make_header("X-Empty", ""))
+    ok_req.headers = hs_ok
+    assert encode_err_kind(ok_req) == "ok"
+    let ua_req: Request = base_req("http://h/f")?
+    ua_req.user_agent = .Some(cr)
+    assert encode_err_kind(ua_req) == "BadHeader"
+    assert encode_err_name(ua_req) == "User-Agent"
+}
+
+test "encode_request rejects a head larger than MAX_HEADER_BYTES and bad request targets" {
+    let req: Request = base_req("http://h/f")?
+    let hs: Vec<bloodidm.job.Header> = []
+    hs.push(make_header("X-Huge", std.text.repeat("a", MAX_HEADER_BYTES)))
+    req.headers = hs
+    assert encode_err_kind(req) == "HeadersTooLarge"
+    let req_space: Request = base_req("http://h/a?x=a b")?
+    assert encode_err_kind(req_space) == "BadHeader"
+    assert encode_err_name(req_space) == "request-target"
+}
+
+// --- parse_head -------------------------------------------------------------
+
+test "parse_head reads the response fields" {
+    let raw: str = "HTTP/1.1 200 OK\r\nContent-Length: 1024\r\nContent-Type:  text/plain \r\nETag:  \"abc\" \r\nLast-Modified: Wed, 21 Oct 2015 07:28:00 GMT\r\nContent-Disposition: attachment; filename=\"a.bin\"\r\nContent-Encoding: GZIP\r\nAccept-Ranges: bytes\r\n\r\n"
+    let h: ResponseHead = parse_head(raw)?
+    assert h.status == 200
+    assert h.framing == .Length(1024)
+    assert h.content_range.is_none()
+    assert h.range_support == .Yes
+    assert h.etag == .Some("\"abc\"")
+    assert h.last_modified == .Some("Wed, 21 Oct 2015 07:28:00 GMT")
+    assert h.content_disposition == .Some("attachment; filename=\"a.bin\"")
+    assert h.content_type == .Some("text/plain")
+    assert h.content_encoding == .Gzip
+    assert h.location.is_none()
+    assert h.retry_after_s.is_none()
+    assert h.challenge.is_none()
+    let h304: ResponseHead = parse_head("HTTP/1.1 304 Not Modified\r\nContent-Length: 999\r\n\r\n")?
+    assert h304.status == 304
+    assert h304.framing == .Length(0)
+    let h10: ResponseHead = parse_head("HTTP/1.0 201 Created\r\n\r\n")?
+    assert h10.status == 201
+    assert h10.framing == .UntilClose
+    let h204: ResponseHead = parse_head("HTTP/1.1 204\r\n\r\n")?
+    assert h204.status == 204
+}
+
+test "parse_head rejects bad status lines" {
+    let cases: [str] = [
+        "",
+        "garbage\r\n\r\n",
+        "HTTP/2 200\r\n\r\n",
+        "HTTP/1.2 200\r\n\r\n",
+        "http/1.1 200 OK\r\n\r\n",
+        "HTTP/1.1 99\r\n\r\n",
+        "HTTP/1.1 600\r\n\r\n",
+        "HTTP/1.1 20\r\n\r\n",
+        "HTTP/1.1 2000\r\n\r\n",
+        "HTTP/1.1  200\r\n\r\n",
+        "HTTP/1.1 2x0\r\n\r\n",
+    ]
+    for c in cases {
+        assert parse_err_kind(c) == "BadStatusLine"
+    }
+}
+
+test "parse_head rejects malformed header lines and folds" {
+    let cases: [str] = [
+        "HTTP/1.1 200 OK\r\nNoColon\r\n\r\n",
+        "HTTP/1.1 200 OK\r\nX: a\r\n b\r\n\r\n",
+        "HTTP/1.1 200 OK\r\nBad Name: x\r\n\r\n",
+        "HTTP/1.1 200 OK\r\n: x\r\n\r\n",
+        "HTTP/1.1 200 OK\r\nBad(Name: x\r\n\r\n",
+    ]
+    for c in cases {
+        assert parse_err_kind(c) == "BadHeader"
+    }
+}
+
+test "parse_head enforces MAX_HEADERS and MAX_HEADER_BYTES with payloads" {
+    let ok_raw: str = "HTTP/1.1 200 OK\r\n"
+    for i in 0..100 {
+        ok_raw.push("X-H-$i: v\r\n")
+    }
+    ok_raw.push("\r\n")
+    let ok_head: ResponseHead = parse_head(ok_raw)?
+    assert ok_head.status == 200
+    let too_many: str = "HTTP/1.1 200 OK\r\n"
+    for i in 0..101 {
+        too_many.push("X-H-$i: v\r\n")
+    }
+    too_many.push("\r\n")
+    assert parse_err_kind(too_many) == "TooManyHeaders"
+    assert parse_limit_max(too_many) == 100
+    let huge_val: str = std.text.repeat("a", MAX_HEADER_BYTES)
+    let huge: str = "HTTP/1.1 200 OK\r\nX-Big: "
+    huge.push(huge_val)
+    huge.push("\r\n\r\n")
+    assert parse_err_kind(huge) == "HeadersTooLarge"
+    assert parse_limit_max(huge) == MAX_HEADER_BYTES
+}
+
+test "parse_head duplicate rules and first-value-wins" {
+    let same_cl: ResponseHead = parse_head("HTTP/1.1 200 OK\r\nContent-Length: 5\r\nContent-Length: 5\r\n\r\n")?
+    assert same_cl.framing == .Length(5)
+    assert parse_err_kind("HTTP/1.1 200 OK\r\nContent-Length: 5\r\nContent-Length: 6\r\n\r\n") == "BadHeader"
+    let same_loc: ResponseHead = parse_head("HTTP/1.1 302 Found\r\nLocation: /a\r\nLocation: /a\r\n\r\n")?
+    assert same_loc.location == .Some("/a")
+    assert parse_err_kind("HTTP/1.1 302 Found\r\nLocation: /a\r\nLocation: /b\r\n\r\n") == "BadHeader"
+    let same_cr: ResponseHead = parse_head("HTTP/1.1 206 Partial\r\nContent-Range: bytes 0-1/2\r\nContent-Range: bytes 0-1/2\r\n\r\n")?
+    assert same_cr.content_range == .Some(ContentRange.Bytes { first: 0, last: 1, total: .Some(2) })
+    assert parse_err_kind("HTTP/1.1 206 Partial\r\nContent-Range: bytes 0-1/2\r\nContent-Range: bytes 0-1/3\r\n\r\n") == "BadHeader"
+    let same_te: ResponseHead = parse_head("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: chunked\r\n\r\n")?
+    assert same_te.framing == .Chunked
+    assert parse_err_kind("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nTransfer-Encoding: gzip\r\n\r\n") == "BadHeader"
+    let dup_ct: ResponseHead = parse_head("HTTP/1.1 200 OK\r\nContent-Type: a\r\nContent-Type: b\r\nETag: \"1\"\r\nETag: \"2\"\r\nAccept-Ranges: bytes\r\nAccept-Ranges: none\r\n\r\n")?
+    assert dup_ct.content_type == .Some("a")
+    assert dup_ct.etag == .Some("\"1\"")
+    assert dup_ct.range_support == .Yes
+}
+
+test "parse_head framing: Content-Length, chunked, TE precedence and 304" {
+    let cl: ResponseHead = parse_head("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")?
+    assert cl.framing == .Length(0)
+    let cl2: ResponseHead = parse_head("HTTP/1.1 200 OK\r\nContent-Length: 0010\r\n\r\n")?
+    assert cl2.framing == .Length(10)
+    let bad_cls: [str] = [
+        "HTTP/1.1 200 OK\r\nContent-Length: abc\r\n\r\n",
+        "HTTP/1.1 200 OK\r\nContent-Length: -1\r\n\r\n",
+        "HTTP/1.1 200 OK\r\nContent-Length: +5\r\n\r\n",
+        "HTTP/1.1 200 OK\r\nContent-Length: \r\n\r\n",
+        "HTTP/1.1 200 OK\r\nContent-Length: 18446744073709551616\r\n\r\n",
+    ]
+    for c in bad_cls {
+        assert parse_err_kind(c) == "BadHeader"
+    }
+    let ch: ResponseHead = parse_head("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n")?
+    assert ch.framing == .Chunked
+    let ch2: ResponseHead = parse_head("HTTP/1.1 200 OK\r\nTransfer-Encoding: Chunked\r\n\r\n")?
+    assert ch2.framing == .Chunked
+    let te_wins: ResponseHead = parse_head("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Length: 100\r\n\r\n")?
+    assert te_wins.framing == .Chunked
+    assert parse_err_kind("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Length: nope\r\n\r\n") == "BadHeader"
+    assert parse_err_kind("HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip, chunked\r\n\r\n") == "UnsupportedTransferCoding"
+    assert parse_te_coding("HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip, chunked\r\n\r\n") == "gzip"
+    assert parse_err_kind("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked, gzip\r\n\r\n") == "UnsupportedTransferCoding"
+    assert parse_te_coding("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked, gzip\r\n\r\n") == "gzip"
+    assert parse_err_kind("HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip\r\n\r\n") == "UnsupportedTransferCoding"
+    assert parse_te_coding("HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip\r\n\r\n") == "gzip"
+    assert parse_err_kind("HTTP/1.1 200 OK\r\nTransfer-Encoding: identity\r\n\r\n") == "UnsupportedTransferCoding"
+    let te304: ResponseHead = parse_head("HTTP/1.1 304 Not Modified\r\nTransfer-Encoding: chunked\r\n\r\n")?
+    assert te304.framing == .Length(0)
+}
+
+test "parse_head Content-Range shapes and failures" {
+    let b1: ResponseHead = parse_head("HTTP/1.1 206 Partial\r\nContent-Range: bytes 0-99/1000\r\n\r\n")?
+    assert b1.content_range == .Some(ContentRange.Bytes { first: 0, last: 99, total: .Some(1000) })
+    let b2: ResponseHead = parse_head("HTTP/1.1 206 Partial\r\nContent-Range: bytes 0-99/*\r\n\r\n")?
+    assert b2.content_range == .Some(ContentRange.Bytes { first: 0, last: 99, total: .None })
+    let b3: ResponseHead = parse_head("HTTP/1.1 206 Partial\r\nContent-Range: BYTES 5-5/6\r\n\r\n")?
+    assert b3.content_range == .Some(ContentRange.Bytes { first: 5, last: 5, total: .Some(6) })
+    let u1: ResponseHead = parse_head("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */50\r\n\r\n")?
+    assert u1.content_range == .Some(ContentRange.Unsatisfied { total: .Some(50) })
+    let u2: ResponseHead = parse_head("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */*\r\n\r\n")?
+    assert u2.content_range == .Some(ContentRange.Unsatisfied { total: .None })
+    let bad: [str] = [
+        "items 0-99/100",
+        "bytes 0-99",
+        "bytes 9-0/100",
+        "bytes 0-99/99",
+        "bytes 0-99/abc",
+        "bytes -1-5/10",
+        "bytes 0-99/100 extra",
+        "bytes */",
+        "bytes *",
+        "",
+    ]
+    for b in bad {
+        let raw: str = "HTTP/1.1 206 Partial\r\nContent-Range: "
+        raw.push(b)
+        raw.push("\r\n\r\n")
+        assert parse_err_kind(raw) == "BadContentRange"
+    }
+}
+
+test "parse_head Accept-Ranges, Content-Encoding, Retry-After" {
+    assert parse_head("HTTP/1.1 200 OK\r\n\r\n")?.range_support == .Unknown
+    assert parse_head("HTTP/1.1 200 OK\r\nAccept-Ranges: none\r\n\r\n")?.range_support == .No
+    assert parse_head("HTTP/1.1 200 OK\r\nAccept-Ranges: NONE\r\n\r\n")?.range_support == .No
+    assert parse_head("HTTP/1.1 200 OK\r\nAccept-Ranges: bytes\r\n\r\n")?.range_support == .Yes
+    assert parse_head("HTTP/1.1 200 OK\r\nAccept-Ranges: \r\n\r\n")?.range_support == .Unknown
+    let encs: [(str, Encoding)] = [
+        ("identity", .Identity),
+        ("IDENTITY", .Identity),
+        ("gzip", .Gzip),
+        ("x-gzip", .Gzip),
+        ("deflate", .Deflate),
+        ("x-deflate", .Deflate),
+        ("br", .Brotli),
+        ("zstd", .Zstd),
+        ("gzip, br", .Other),
+        ("compress", .Other),
+        ("", .Other),
+    ]
+    for e in encs {
+        let raw: str = "HTTP/1.1 200 OK\r\nContent-Encoding: "
+        raw.push(e.0)
+        raw.push("\r\n\r\n")
+        assert parse_head(raw)?.content_encoding == e.1
+    }
+    assert parse_head("HTTP/1.1 200 OK\r\n\r\n")?.content_encoding == .Identity
+    let ras: [(str, Option<u64>)] = [
+        ("0", .Some(0)),
+        ("120", .Some(120)),
+        ("2147483647", .Some(2_147_483_647)),
+        ("2147483648", .None),
+        ("-1", .None),
+        ("Wed, 21 Oct 2015 07:28:00 GMT", .None),
+        ("abc", .None),
+        ("", .None),
+    ]
+    for r in ras {
+        let raw: str = "HTTP/1.1 503 Busy\r\nRetry-After: "
+        raw.push(r.0)
+        raw.push("\r\n\r\n")
+        assert parse_head(raw)?.retry_after_s == r.1
+    }
+}
+
+test "parse_head WWW-Authenticate challenges" {
+    let raw1: str = "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"My Realm\"\r\n\r\n"
+    match parse_head(raw1)?.challenge {
+        .Some(AuthChallenge.Basic { realm }) => assert realm == "My Realm",
+        _ => assert false,
+    }
+    let raw2: str = "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: basic realm=\"x\"\r\n\r\n"
+    match parse_head(raw2)?.challenge {
+        .Some(AuthChallenge.Basic { realm }) => assert realm == "x",
+        _ => assert false,
+    }
+    let raw3: str = "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Bearer realm=\"B\", error=\"invalid_token\"\r\n\r\n"
+    match parse_head(raw3)?.challenge {
+        .Some(AuthChallenge.Bearer { realm }) => assert realm == "B",
+        _ => assert false,
+    }
+    let raw4: str = "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Bearer\r\n\r\n"
+    match parse_head(raw4)?.challenge {
+        .Some(AuthChallenge.Bearer { realm }) => assert realm == "",
+        _ => assert false,
+    }
+    let raw5: str = "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Digest realm=\"r\", qop=\"auth\"\r\n\r\n"
+    match parse_head(raw5)?.challenge {
+        .Some(AuthChallenge.Other { scheme }) => assert scheme == "Digest",
+        _ => assert false,
+    }
+    let raw6: str = "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"a\\\"b\"\r\n\r\n"
+    match parse_head(raw6)?.challenge {
+        .Some(AuthChallenge.Basic { realm }) => assert realm == "a\"b",
+        _ => assert false,
+    }
+    let raw7: str = "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=token\r\n\r\n"
+    match parse_head(raw7)?.challenge {
+        .Some(AuthChallenge.Basic { realm }) => assert realm == "token",
+        _ => assert false,
+    }
+    let raw8: str = "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic foo=\"bar\", realm=\"R\", x=y\r\n\r\n"
+    match parse_head(raw8)?.challenge {
+        .Some(AuthChallenge.Basic { realm }) => assert realm == "R",
+        _ => assert false,
+    }
+    assert parse_head("HTTP/1.1 401 Unauthorized\r\n\r\n")?.challenge.is_none()
+    assert parse_head("HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: \r\n\r\n")?.challenge.is_none()
+}
+
+// --- classify ---------------------------------------------------------------
+
+test "classify covers every status 100..=599 with one outcome" {
+    let status: u16 = 100
+    while status <= 599 {
+        let h: ResponseHead = head_basic(status, .Length(0))
+        h.content_range = .Some(ContentRange.Bytes { first: 0, last: 0, total: .Some(1) })
+        h.location = .Some("http://x/next")
+        h.challenge = .Some(AuthChallenge.Basic { realm: "" })
+        let ok: bool = try {
+            let _ = classify(h)?
+            true
+        } catch {
+            _ => false,
+        }
+        assert ok
+        status += 1
+    }
+}
+
+test "classify follows the §2.3 table" {
+    let h200: ResponseHead = head_basic(200, .Length(42))
+    match classify(h200)? {
+        .Full { length } => assert length == .Some(42),
+        _ => assert false,
+    }
+    match classify(head_basic(200, .Chunked))? {
+        .Full { length } => assert length.is_none(),
+        _ => assert false,
+    }
+    match classify(head_basic(200, .UntilClose))? {
+        .Full { length } => assert length.is_none(),
+        _ => assert false,
+    }
+    let h206: ResponseHead = head_basic(206, .Length(10))
+    h206.content_range = .Some(ContentRange.Bytes { first: 0, last: 9, total: .Some(10) })
+    match classify(h206)? {
+        .Partial { range } => assert range == ContentRange.Bytes { first: 0, last: 9, total: .Some(10) },
+        _ => assert false,
+    }
+    assert classify_kind(head_basic(206, .Length(10))) == "MalformedResponse"
+    let h206u: ResponseHead = head_basic(206, .Length(0))
+    h206u.content_range = .Some(ContentRange.Unsatisfied { total: .Some(5) })
+    assert classify_kind(h206u) == "MalformedResponse"
+    assert classify_kind(head_basic(304, .UntilClose)) == "NotModified"
+    let redirects: [u16] = [301, 302, 303, 307, 308]
+    for code in redirects {
+        let h: ResponseHead = head_basic(code, .Length(0))
+        h.location = .Some("http://example.com/next")
+        match classify(h)? {
+            .Redirect { location } => assert location == "http://example.com/next",
+            _ => assert false,
+        }
+        let h2: ResponseHead = head_basic(code, .Length(0))
+        assert classify_kind(h2) == "RedirectWithoutLocation"
+        let h3: ResponseHead = head_basic(code, .Length(0))
+        h3.location = .Some("")
+        assert classify_kind(h3) == "RedirectWithoutLocation"
+    }
+    let h401: ResponseHead = head_basic(401, .Length(0))
+    h401.challenge = .Some(AuthChallenge.Bearer { realm: "r" })
+    match classify(h401)? {
+        .AuthRequired { challenge } => match challenge {
+            .Bearer { realm } => assert realm == "r",
+            _ => assert false,
+        },
+        _ => assert false,
+    }
+    let h401b: ResponseHead = head_basic(401, .Length(0))
+    match classify(h401b)? {
+        .Permanent { status } => assert status == 401,
+        _ => assert false,
+    }
+    match classify(head_basic(407, .Length(0)))? {
+        .Permanent { status } => assert status == 407,
+        _ => assert false,
+    }
+    let h416: ResponseHead = head_basic(416, .Length(0))
+    h416.content_range = .Some(ContentRange.Unsatisfied { total: .Some(50) })
+    match classify(h416)? {
+        .RangeNotSatisfiable { total } => assert total == .Some(50),
+        _ => assert false,
+    }
+    let h416b: ResponseHead = head_basic(416, .Length(0))
+    h416b.content_range = .Some(ContentRange.Bytes { first: 0, last: 1, total: .Some(2) })
+    match classify(h416b)? {
+        .RangeNotSatisfiable { total } => assert total.is_none(),
+        _ => assert false,
+    }
+    let h416c: ResponseHead = head_basic(416, .Length(0))
+    match classify(h416c)? {
+        .RangeNotSatisfiable { total } => assert total.is_none(),
+        _ => assert false,
+    }
+    let retry_codes: [u16] = [408, 429, 500, 502, 503, 599]
+    for code in retry_codes {
+        let h: ResponseHead = head_basic(code, .Length(0))
+        h.retry_after_s = .Some(7)
+        match classify(h)? {
+            .Retry { after_s } => assert after_s == .Some(7),
+            _ => assert false,
+        }
+        let h2: ResponseHead = head_basic(code, .Length(0))
+        match classify(h2)? {
+            .Retry { after_s } => assert after_s.is_none(),
+            _ => assert false,
+        }
+    }
+    let perm_codes: [u16] = [100, 101, 199, 201, 204, 299, 300, 306, 399, 400, 403, 404, 410, 418, 499]
+    for code in perm_codes {
+        let h: ResponseHead = head_basic(code, .Length(0))
+        h.location = .Some("http://x/")
+        h.challenge = .Some(AuthChallenge.Basic { realm: "" })
+        match classify(h)? {
+            .Permanent { status } => assert status == code,
+            _ => assert false,
+        }
+    }
+}
+
+// --- parse_content_disposition ---------------------------------------------
+
+test "parse_content_disposition prefers filename* UTF-8 and unescapes filename" {
+    let cases: [(str, Option<str>)] = [
+        ("attachment; filename=\"a.bin\"", .Some("a.bin")),
+        ("attachment; filename=token.bin", .Some("token.bin")),
+        ("attachment; filename = \"spaced name.txt\" ; size=1", .Some("spaced name.txt")),
+        ("attachment; filename=\"  pad.txt  \"", .Some("pad.txt")),
+        ("attachment; filename=\"a;b,c.txt\"", .Some("a;b,c.txt")),
+        ("attachment; filename=\"a\\\"b.txt\"", .Some("a\"b.txt")),
+        ("attachment; filename=\"a\\\\b.txt\"", .Some("a\\b.txt")),
+        ("attachment; filename*=UTF-8''%E2%82%AC.txt", .Some("€.txt")),
+        ("attachment; filename=\"fallback.txt\"; filename*=UTF-8''%E2%82%AC.txt", .Some("€.txt")),
+        ("attachment; filename*=UTF-8''%E2%82%AC.txt; filename=\"fallback.txt\"", .Some("€.txt")),
+        ("attachment; filename*=utf-8''a%20b.txt", .Some("a b.txt")),
+        ("attachment; filename*=UTF-8'en'%E2%82%AC.txt", .Some("€.txt")),
+        ("attachment; filename*=UTF-8''%e2%82%ac.txt", .Some("€.txt")),
+        ("attachment; size=12; creation-date=\"Wed, 12 Feb 1997 16:29:51 -0500\"; filename=\"z.bin\"", .Some("z.bin")),
+        ("attachment; FILENAME=\"x.bin\"", .Some("x.bin")),
+        ("attachment; FileName*=UTF-8''a.txt", .Some("a.txt")),
+        ("attachment; filename=\"\"", .None),
+        ("attachment; filename=\"\"; filename=\"b.txt\"", .Some("b.txt")),
+        ("attachment; filename*=UTF-8''%FF.txt; filename=\"fb.txt\"", .Some("fb.txt")),
+        ("attachment; filename*=ISO-8859-1''abc.txt; filename=\"fb.txt\"", .Some("fb.txt")),
+        ("attachment; filename*=UTF-8; filename=\"fb.txt\"", .Some("fb.txt")),
+        ("attachment; filename*=UTF-8''bad%ZZ; filename=\"fb.txt\"", .Some("fb.txt")),
+        ("attachment; filename*=UTF-8''; filename=\"fb.txt\"", .Some("fb.txt")),
+        ("attachment; filename*=UTF-8''%FF.txt", .None),
+        ("attachment; filename*=UTF-8''bad%ZZ", .None),
+        ("attachment; filename", .None),
+        ("attachment; filename=\"unterminated", .None),
+        ("attachment", .None),
+        ("inline", .None),
+    ]
+    for c in cases {
+        let got: Option<str> = parse_content_disposition(c.0)
+        assert got == c.1
+    }
+}
+
+// --- open / read / close ----------------------------------------------------
+
+priv fn proto_tag(e: ProtoError) -> str {
+    match e {
+        .BadStatusLine => "BadStatusLine",
+        .BadHeader { name } => "BadHeader:$name",
+        .HeadersTooLarge { .. } => "HeadersTooLarge",
+        .TooManyHeaders { .. } => "TooManyHeaders",
+        .BadContentRange => "BadContentRange",
+        .MalformedResponse => "MalformedResponse",
+        .UnsupportedTransferCoding { coding } => "UnsupportedTransferCoding:$coding",
+        .RedirectWithoutLocation => "RedirectWithoutLocation",
+        .TooManyRedirects { .. } => "TooManyRedirects",
+        .BadChunk => "BadChunk",
+        .Tls { reason } => "Tls:$reason",
+        .TimedOut { phase } => {
+            let p: str = match phase {
+                .Connect => "connect",
+                .Tls => "tls",
+                .Send => "send",
+                .Head => "head",
+                .Body => "body",
+            }
+            "TimedOut:$p".clone()
+        }
+        .ConnectionClosed => "ConnectionClosed",
+        .BodyTruncated { expected, got } => "BodyTruncated:$expected:$got",
+    }
+}
+
+priv struct FetchOut {
+    status: u16
+    framing: BodyFraming
+    content_type: Option<str>
+    etag: Option<str>
+    body: str
+    reads: u64
+    extra_zero: bool
+}
+
+priv struct ReadBody {
+    body: str
+    reads: u64
+    extra_zero: bool
+}
+
+priv fn read_loop(mut conn: Conn, max_step: u64, idle_ns: u64) -> Result<ReadBody, str> needs { std.sys.Net, std.sys.Clock } {
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    let done: bool = false
+    let reads: u64 = 0
+    while !done {
+        let n_res: Result<u64, str> = try {
+            Result<u64, str>.Ok { value: read(mut conn, mut out, max_step, idle_ns)? }
+        } catch {
+            std.sys.IoError { .. } => Result<u64, str>.Err { error: "IoError".clone() },
+            e => Result<u64, str>.Err { error: proto_tag(e.clone()) },
+        }
+        match move n_res {
+            .Err(e) => return Result<ReadBody, str>.Err { error: e },
+            .Ok(n) => {
+                if n == 0 { done = true } else { reads += 1 }
+            }
+        }
+    }
+    let extra: Result<u64, str> = try {
+        Result<u64, str>.Ok { value: read(mut conn, mut out, max_step, idle_ns)? }
+    } catch {
+        std.sys.IoError { .. } => Result<u64, str>.Err { error: "IoError".clone() },
+        e => Result<u64, str>.Err { error: proto_tag(e.clone()) },
+    }
+    let extra_zero: bool = match move extra { .Ok(n) => n == 0, .Err(_) => false }
+    let body: str = std.text.from_utf8_lossy(out.view_of())
+    Result<ReadBody, str>.Ok { value: ReadBody { body, reads, extra_zero } }
+}
+
+priv fn fetch_body_t(url_text: str, max_step: u64, idle_ns: u64, t: Timeouts) -> Result<FetchOut, str> needs { std.sys.Net, std.sys.Clock, std.sys.Dns } {
+    let u: bloodidm.url.Url = try {
+        bloodidm.url.parse(url_text)?
+    } catch {
+        _ => return Result<FetchOut, str>.Err { error: "UrlError" },
+    }
+    let req: Request = Request { url: u, range: .None, headers: [], user_agent: .None }
+    let opened: Result<Response, str> = try {
+        Result<Response, str>.Ok { value: open(req, t)? }
+    } catch {
+        std.sys.IoError { .. } => Result<Response, str>.Err { error: "IoError".clone() },
+        e => Result<Response, str>.Err { error: proto_tag(e.clone()) },
+    }
+    let resp: Response = match move opened {
+        .Ok(r) => r,
+        .Err(e) => return Result<FetchOut, str>.Err { error: e },
+    }
+    let Response { head, conn } = resp
+    defer close(move conn)
+    let body_res: Result<ReadBody, str> = read_loop(mut conn, max_step, idle_ns)
+    match move body_res {
+        .Err(e) => Result<FetchOut, str>.Err { error: e },
+        .Ok(rb) => Result<FetchOut, str>.Ok {
+            value: FetchOut {
+                status: head.status,
+                framing: head.framing,
+                content_type: head.content_type,
+                etag: head.etag,
+                body: rb.body,
+                reads: rb.reads,
+                extra_zero: rb.extra_zero,
+            },
+        },
+    }
+}
+
+priv fn fetch_body(url_text: str, max_step: u64, idle_ns: u64) -> Result<FetchOut, str> needs { std.sys.Net, std.sys.Clock, std.sys.Dns } {
+    let t: Timeouts = Timeouts { connect_ns: 2_000_000_000, write_ns: 2_000_000_000, head_ns: 2_000_000_000 }
+    fetch_body_t(url_text, max_step, idle_ns, t)
+}
+
+priv fn read_scripted(move fd: std.os.Fd, framing: BodyFraming, rx_text: str, max_step: u64, idle_ns: u64) -> Result<ReadBody, str> needs { std.sys.Net, std.sys.Clock } {
+    let rx: std.bytes.Bytes = std.bytes.Bytes.new()
+    rx.push_str(rx_text)
+    let conn: Conn = Conn {
+        fd,
+        framing,
+        got: 0,
+        chunk_step: .Size,
+        chunk_remaining: 0,
+        chunk_total: 0,
+        chunk_have: 0,
+        rx,
+        done: false,
+    }
+    defer close(move conn)
+    read_loop(mut conn, max_step, idle_ns)
+}
+
+priv fn connect_scripted() -> std.os.Fd needs { std.sys.Net } fails { std.sys.IoError } {
+    std.sys.Net.connect(std.sys.SocketAddr.localhost(80), Option.None)?
+}
+
+priv fn scripted_read(framing: BodyFraming, rx_text: str, max_step: u64, idle_ns: u64) -> Result<ReadBody, str> needs { std.sys.Net, std.sys.Clock } {
+    let fd: std.os.Fd = connect_scripted() ?? std.os.from_raw(0)
+    read_scripted(move fd, framing, rx_text, max_step, idle_ns)
+}
+
+/// Packs up to 1024 bytes of a scripted reply into little-endian u64 words.
+priv fn pack_reply(s: str) -> [u64; 128] {
+    let words: [u64; 128] = [0u64; 128]
+    let n: u64 = s.len()
+    let i: u64 = 0
+    while i < n && i < 1024 {
+        let b: u64 = s.byte(i).to_u64()
+        let wi: u64 = i / 8
+        let sh: u64 = (i % 8) * 8
+        words[wi] = words[wi] | (b << sh)
+        i += 1
+    }
+    words
+}
+
+priv layer TestDns: std.sys.Dns {
+    fn resolve(host: str) -> Vec<str> fails { std.sys.DnsError } {
+        let out: Vec<str> = []
+        out.push("127.0.0.1")
+        out
+    }
+}
+
+/// Test-only `std.sys.Net` layer with no heap state: a scripted peer reply packed into
+/// words. mode 0 reads reply bytes at `into.len()`, 1 is EOF, 2 blocks on recv, 3 serves
+/// the reply whenever `into` is empty, 4 fails connect, 5 blocks on send.
+priv layer TestNet(data: [u64; 128], len: u64, mode: u64, chunk: u64): std.sys.Net {
+    let d: [u64; 128] = data
+    let n: u64 = len
+    let m: u64 = mode
+    let c: u64 = chunk
+
+    fn socket(family: std.sys.IpFamily, kind: std.sys.SockKind) -> std.os.Fd fails { std.sys.IoError } { std.os.from_raw(1) }
+    fn listen(addr: std.sys.SocketAddr, options: std.sys.ListenOptions) -> std.os.Fd fails { std.sys.IoError } { std.os.from_raw(1) }
+    fn accept(listener: std.os.Fd) -> std.os.Fd fails { std.sys.IoError } { std.os.from_raw(2) }
+    fn accept_nonblocking(listener: std.os.Fd) -> std.os.Fd fails { std.sys.IoError } { std.os.from_raw(2) }
+    fn connect(addr: std.sys.SocketAddr, timeout: Option<std.os.Timespec>) -> std.os.Fd fails { std.sys.IoError } {
+        if m == 4 { fail std.sys.io(std.sys.IoKind.Denied, "peer") }
+        std.os.from_raw(9001)
+    }
+    fn connect_start(addr: std.sys.SocketAddr) -> std.os.TcpConnectStart fails { std.sys.IoError } { fail std.sys.io(std.sys.IoKind.Invalid, "") }
+    fn connect_finish(fd: std.os.Fd) fails { std.sys.IoError } { () }
+    fn set_nonblocking(fd: std.os.Fd, on: bool) fails { std.sys.IoError } { () }
+    fn local_port(fd: std.os.Fd) -> u16 fails { std.sys.IoError } { 80 }
+    fn send(fd: std.os.Fd, bytes: [u8]) fails { std.sys.IoError } { () }
+    fn send_from(fd: std.os.Fd, tx: std.bytes.Bytes, from: u64) -> u64 fails { std.sys.IoError } {
+        if from > tx.len() { fail std.sys.io(std.sys.IoKind.Invalid, "") }
+        if from == tx.len() { return 0 }
+        if m == 5 { fail std.sys.io(std.sys.IoKind.WouldBlock, "") }
+        tx.len() - from
+    }
+    fn send_vectored2(fd: std.os.Fd, a: [u8], b: [u8]) -> u64 fails { std.sys.IoError } { 0 }
+    fn try_sendfile_os(fd: std.os.Fd, file: std.sys.NativeFileFd, offset: u64, len: u64) -> Option<u64> fails { std.sys.IoError } { .None }
+    fn native_fd(fd: std.os.Fd) -> Option<std.sys.NativeSocketFd> { .None }
+    fn recv_upto(fd: std.os.Fd, mut into: std.bytes.Bytes, max_bytes: u64) -> u64 fails { std.sys.IoError } {
+        if m == 2 { fail std.sys.io(std.sys.IoKind.WouldBlock, "") }
+        if m == 1 { return 0 }
+        if m == 3 && into.len() > 0 { return 0 }
+        let off: u64 = if m == 3 { 0 } else { into.len() }
+        if off >= n { return 0 }
+        let left: u64 = n - off
+        let cap: u64 = if c > 0 && c < left { c } else { left }
+        let take: u64 = if max_bytes < cap { max_bytes } else { cap }
+        let i: u64 = 0
+        while i < take {
+            let idx: u64 = off + i
+            let w: u64 = d[idx / 8]
+            let b: u8 = (w >> ((idx % 8) * 8)).to_u8()
+            into.push_byte(b)
+            i += 1
+        }
+        take
+    }
+    fn readable(fd: std.os.Fd) -> u64 fails { std.sys.IoError } { 0 }
+    fn shutdown_write(fd: std.os.Fd) fails { std.sys.IoError } { () }
+    fn bind(fd: std.os.Fd, addr: std.sys.SocketAddr) fails { std.sys.IoError } { () }
+    fn send_to(fd: std.os.Fd, addr: std.sys.SocketAddr, bytes: [u8]) -> u64 fails { std.sys.IoError } { 0 }
+    fn recv_from(fd: std.os.Fd, mut into: std.bytes.Bytes, max: u64) -> std.sys.DatagramInfo fails { std.sys.IoError } {
+        fail std.sys.io(std.sys.IoKind.Invalid, "")
+    }
+    fn close(move fd: std.os.Fd) fails { std.sys.IoError } {
+        let _ = std.os.into_raw(move fd)
+    }
+}
+
+test "open and read return a Content-Length body through a scripted Net layer" {
+    let reply: str = "HTTP/1.1 200 OK\r\nContent-Length: 5\r\nContent-Type: text/plain\r\nETag: \"e\"\r\nConnection: close\r\n\r\nhello"
+    let words: [u64; 128] = pack_reply(reply)
+    provide { std.sys.Clock.Fixed, TestDns, TestNet(words, reply.len(), 0, 0) } {
+        let got: Result<FetchOut, str> = fetch_body("http://127.0.0.1:8080/file.bin", 2, 2_000_000_000)
+        match got {
+            .Ok(f) => {
+                assert f.status == 200
+                assert f.framing == .Length(5)
+                assert f.content_type == .Some("text/plain")
+                assert f.etag == .Some("\"e\"")
+                assert f.body == "hello"
+                assert f.reads == 3
+                assert f.extra_zero
+            }
+            .Err(e) => assert false,
+        }
+    }
+}
+
+test "open skips two interim 1xx heads and keeps body bytes sent with the head" {
+    let reply: str = "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 102 Processing\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"
+    let words: [u64; 128] = pack_reply(reply)
+    provide { std.sys.Clock.Fixed, TestDns, TestNet(words, reply.len(), 0, 0) } {
+        let got: Result<FetchOut, str> = fetch_body("http://127.0.0.1/x", 100, 2_000_000_000)
+        match got {
+            .Ok(f) => {
+                assert f.status == 200
+                assert f.framing == .Length(2)
+                assert f.body == "ok"
+                assert f.reads == 1
+                assert f.extra_zero
+            }
+            .Err(e) => assert false,
+        }
+    }
+}
+
+
+test "read decodes chunked bodies with extensions and trailers" {
+    let reply: str = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4;ext=1\r\nWiki\r\n5\r\npedia\r\n0\r\nX-Trailer: yes\r\n\r\n"
+    let words: [u64; 128] = pack_reply(reply)
+    provide { std.sys.Clock.Fixed, TestDns, TestNet(words, reply.len(), 0, 0) } {
+        let got: Result<FetchOut, str> = fetch_body("http://127.0.0.1/c", 3, 2_000_000_000)
+        match got {
+            .Ok(f) => {
+                assert f.status == 200
+                assert f.framing == .Chunked
+                assert f.body == "Wikipedia"
+                assert f.extra_zero
+            }
+            .Err(e) => assert false,
+        }
+    }
+}
+
+test "read resumes a chunked body split across recv calls" {
+    let part2: str = "ki\r\n5\r\npedia\r\n0\r\nX-Trailer: yes\r\n\r\n"
+    let words: [u64; 128] = pack_reply(part2)
+    provide { std.sys.Clock.Fixed, TestNet(words, part2.len(), 3, 0) } {
+        let got: Result<ReadBody, str> = scripted_read(.Chunked, "4;ext=1\r\nWi", 100, 2_000_000_000)
+        match got {
+            .Ok(rb) => {
+                assert rb.body == "Wikipedia"
+                assert rb.extra_zero
+            }
+            .Err(e) => assert false,
+        }
+    }
+}
+
+test "read decodes UntilClose and reports truncation and bad chunks" {
+    let zeros: [u64; 128] = [0u64; 128]
+    provide { std.sys.Clock.Fixed, TestNet(zeros, 0, 1, 0) } {
+        match scripted_read(.UntilClose, "abcdef", 4, 2_000_000_000) {
+            .Ok(rb) => {
+                assert rb.body == "abcdef"
+                assert rb.reads == 2
+                assert rb.extra_zero
+            }
+            .Err(e) => assert false,
+        }
+        match scripted_read(.Length(3), "abc", 100, 2_000_000_000) {
+            .Ok(rb) => {
+                assert rb.body == "abc"
+                assert rb.reads == 1
+                assert rb.extra_zero
+            }
+            .Err(e) => assert false,
+        }
+        match scripted_read(.Length(10), "abc", 100, 2_000_000_000) {
+            .Ok(_) => assert false,
+            .Err(e) => assert e == "BodyTruncated:10:3",
+        }
+        match scripted_read(.Chunked, "ZZ\r\n", 100, 2_000_000_000) {
+            .Ok(_) => assert false,
+            .Err(e) => assert e == "BadChunk",
+        }
+        match scripted_read(.Chunked, "1\r\naXX", 100, 2_000_000_000) {
+            .Ok(_) => assert false,
+            .Err(e) => assert e == "BadChunk",
+        }
+        match scripted_read(.Chunked, "5\r\nab", 100, 2_000_000_000) {
+            .Ok(_) => assert false,
+            .Err(e) => assert e == "BodyTruncated:5:2",
+        }
+    }
+}
+
+test "open and read report TimedOut phases on a blocking scripted peer" {
+    let zeros: [u64; 128] = [0u64; 128]
+    // Head timeout: recv keeps returning WouldBlock and head_ns is already due.
+    provide { std.sys.Clock.Fixed, TestDns, TestNet(zeros, 0, 2, 0) } {
+        let t: Timeouts = Timeouts { connect_ns: 2_000_000_000, write_ns: 2_000_000_000, head_ns: 0 }
+        let got: Result<FetchOut, str> = fetch_body_t("http://127.0.0.1:8080/h", 100, 2_000_000_000, t)
+        match got {
+            .Ok(_) => assert false,
+            .Err(e) => assert e == "TimedOut:head",
+        }
+    }
+    // Write timeout: send_from keeps returning WouldBlock and write_ns is already due.
+    provide { std.sys.Clock.Fixed, TestDns, TestNet(zeros, 0, 5, 0) } {
+        let t: Timeouts = Timeouts { connect_ns: 2_000_000_000, write_ns: 0, head_ns: 2_000_000_000 }
+        let got: Result<FetchOut, str> = fetch_body_t("http://127.0.0.1:8080/h", 100, 2_000_000_000, t)
+        match got {
+            .Ok(_) => assert false,
+            .Err(e) => assert e == "TimedOut:send",
+        }
+    }
+    // Body timeout: a Length body with no bytes left and idle_ns already due.
+    provide { std.sys.Clock.Fixed, TestNet(zeros, 0, 2, 0) } {
+        match scripted_read(.Length(5), "", 100, 0) {
+            .Ok(_) => assert false,
+            .Err(e) => assert e == "TimedOut:body",
+        }
+    }
+}
+
+test "open reports ConnectionClosed and passes connect IoError through" {
+    let zeros: [u64; 128] = [0u64; 128]
+    provide { std.sys.Clock.Fixed, TestDns, TestNet(zeros, 0, 1, 0) } {
+        let got: Result<FetchOut, str> = fetch_body("http://127.0.0.1:8080/x", 100, 2_000_000_000)
+        match got {
+            .Ok(_) => assert false,
+            .Err(e) => assert e == "ConnectionClosed",
+        }
+    }
+    provide { std.sys.Clock.Fixed, TestDns, TestNet(zeros, 0, 4, 0) } {
+        let got: Result<FetchOut, str> = fetch_body("http://127.0.0.1:8080/x", 100, 2_000_000_000)
+        match got {
+            .Ok(_) => assert false,
+            .Err(e) => assert e == "IoError",
+        }
+    }
+}
+
+test "open fails https with ProtoError.Tls and never sends plaintext" {
+    let reply: str = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"
+    let words: [u64; 128] = pack_reply(reply)
+    provide { std.sys.Clock.Fixed, TestDns, TestNet(words, reply.len(), 0, 0) } {
+        let got: Result<FetchOut, str> = fetch_body("https://127.0.0.1:443/x", 100, 2_000_000_000)
+        match got {
+            .Ok(_) => assert false,
+            .Err(e) => assert e == "Tls:https is not supported in this build",
+        }
+    }
+}
