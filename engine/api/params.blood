@@ -1,0 +1,558 @@
+// JSON parameter/result helpers for the local API.
+namespace bloodidm.api
+
+priv fn jquote(s: str) -> str {
+    bloodidm.queue.json_quote(s)
+}
+
+pub fn str_to_bytes(s: str) -> Vec<u8> {
+    let v: Vec<u8> = Vec.with_capacity(s.len())
+    for i in 0..s.len() { v.push(s.byte(i)) }
+    v
+}
+
+pub fn json_reply(status: u16, body_text: str) -> HttpReply {
+    let hdr: Vec<bloodidm.job.Header> = []
+    hdr.push(bloodidm.job.Header { name: "Content-Type".clone(), value: "application/json; charset=utf-8".clone() })
+    HttpReply { status, headers: hdr, body: str_to_bytes(body_text) }
+}
+
+pub fn rpc_result(id_raw: str, result_json: str) -> HttpReply {
+    let s: str = "{\"jsonrpc\":\"2.0\",\"id\":"
+    s.push(id_raw.clone())
+    s.push(",\"result\":")
+    s.push(result_json)
+    s.push("}")
+    json_reply(200, s)
+}
+
+pub fn rpc_error(id_raw: str, code: i32, message: str, data: Option<str>) -> HttpReply {
+    let s: str = "{\"jsonrpc\":\"2.0\",\"id\":"
+    s.push(id_raw.clone())
+    s.push(",\"error\":{\"code\":")
+    std.text.push_i64(mut s, code.to_i64())
+    s.push(",\"message\":")
+    s.push(jquote(message.clone()))
+    match data {
+        .Some(d) => {
+            s.push(",\"data\":")
+            s.push(d)
+        }
+        .None => (),
+    }
+    s.push("}}")
+    json_reply(200, s)
+}
+
+pub fn rpc_auth_error(message: str) -> HttpReply {
+    let s: str = "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32001,\"message\":"
+    s.push(jquote(message.clone()))
+    s.push("}}")
+    json_reply(if message == "forbidden" { 403 } else { 401 }, s)
+}
+
+pub fn rpc_app_error(id_raw: str, e: bloodidm.api.ApiError) -> HttpReply {
+    rpc_error(id_raw, -32000, e.message(), .Some(e.data_json()))
+}
+
+// --- Cursor helpers (all Bad failures folded into ApiError.Internal) --------
+
+priv fn bad_internal() -> bloodidm.api.ApiError { bloodidm.api.ApiError.Internal }
+
+pub fn jfield(c: std.json.Cursor, key: str) -> Result<Option<std.json.Cursor>, bloodidm.api.ApiError> {
+    let r: Result<Option<std.json.Cursor>, std.json.Bad> = try {
+        Result<Option<std.json.Cursor>, std.json.Bad>.Ok { value: c.get_field(key)? }
+    } catch { e => Result<Option<std.json.Cursor>, std.json.Bad>.Err { error: e } }
+    match move r { .Ok(v) => Result<Option<std.json.Cursor>, bloodidm.api.ApiError>.Ok { value: v }, .Err(_) => Result<Option<std.json.Cursor>, bloodidm.api.ApiError>.Err { error: bad_internal() } }
+}
+
+pub fn jkind(c: std.json.Cursor) -> Result<std.json.Kind, bloodidm.api.ApiError> {
+    let r: Result<std.json.Kind, std.json.Bad> = try {
+        Result<std.json.Kind, std.json.Bad>.Ok { value: c.kind()? }
+    } catch { e => Result<std.json.Kind, std.json.Bad>.Err { error: e } }
+    match move r { .Ok(v) => Result<std.json.Kind, bloodidm.api.ApiError>.Ok { value: v }, .Err(_) => Result<std.json.Kind, bloodidm.api.ApiError>.Err { error: bad_internal() } }
+}
+
+pub fn jstr(c: std.json.Cursor) -> Result<str, bloodidm.api.ApiError> {
+    let r: Result<str, std.json.Bad> = try {
+        Result<str, std.json.Bad>.Ok { value: c.as_str()? }
+    } catch { e => Result<str, std.json.Bad>.Err { error: e } }
+    match move r { .Ok(v) => Result<str, bloodidm.api.ApiError>.Ok { value: v }, .Err(_) => Result<str, bloodidm.api.ApiError>.Err { error: bad_internal() } }
+}
+
+pub fn ju64(c: std.json.Cursor) -> Result<u64, bloodidm.api.ApiError> {
+    let r: Result<u64, std.json.Bad> = try {
+        Result<u64, std.json.Bad>.Ok { value: c.as_u64()? }
+    } catch { e => Result<u64, std.json.Bad>.Err { error: e } }
+    match move r { .Ok(v) => Result<u64, bloodidm.api.ApiError>.Ok { value: v }, .Err(_) => Result<u64, bloodidm.api.ApiError>.Err { error: bad_internal() } }
+}
+
+pub fn jbool(c: std.json.Cursor) -> Result<bool, bloodidm.api.ApiError> {
+    let r: Result<bool, std.json.Bad> = try {
+        Result<bool, std.json.Bad>.Ok { value: c.as_bool()? }
+    } catch { e => Result<bool, std.json.Bad>.Err { error: e } }
+    match move r { .Ok(v) => Result<bool, bloodidm.api.ApiError>.Ok { value: v }, .Err(_) => Result<bool, bloodidm.api.ApiError>.Err { error: bad_internal() } }
+}
+
+pub fn jraw(c: std.json.Cursor) -> Result<str, bloodidm.api.ApiError> {
+    let r: Result<[u8], std.json.Bad> = try {
+        Result<[u8], std.json.Bad>.Ok { value: c.raw()? }
+    } catch { e => Result<[u8], std.json.Bad>.Err { error: e } }
+    match move r {
+        .Ok(b) => Result<str, bloodidm.api.ApiError>.Ok { value: std.text.from_utf8_lossy(b) },
+        .Err(_) => Result<str, bloodidm.api.ApiError>.Err { error: bad_internal() },
+    }
+}
+
+pub fn jnext_field(mut c: std.json.Cursor) -> Result<Option<std.json.Field>, bloodidm.api.ApiError> {
+    let r: Result<Option<std.json.Field>, std.json.Bad> = try {
+        Result<Option<std.json.Field>, std.json.Bad>.Ok { value: c.next_field()? }
+    } catch { e => Result<Option<std.json.Field>, std.json.Bad>.Err { error: e } }
+    match move r { .Ok(v) => Result<Option<std.json.Field>, bloodidm.api.ApiError>.Ok { value: v }, .Err(_) => Result<Option<std.json.Field>, bloodidm.api.ApiError>.Err { error: bad_internal() } }
+}
+
+pub fn jnext_elem(mut c: std.json.Cursor) -> Result<Option<std.json.Cursor>, bloodidm.api.ApiError> {
+    let r: Result<Option<std.json.Cursor>, std.json.Bad> = try {
+        Result<Option<std.json.Cursor>, std.json.Bad>.Ok { value: c.next_elem()? }
+    } catch { e => Result<Option<std.json.Cursor>, std.json.Bad>.Err { error: e } }
+    match move r { .Ok(v) => Result<Option<std.json.Cursor>, bloodidm.api.ApiError>.Ok { value: v }, .Err(_) => Result<Option<std.json.Cursor>, bloodidm.api.ApiError>.Err { error: bad_internal() } }
+}
+
+pub fn jfield_key(f: std.json.Field) -> Result<str, bloodidm.api.ApiError> {
+    let r: Result<str, std.json.Bad> = try {
+        Result<str, std.json.Bad>.Ok { value: f.key_str()? }
+    } catch { e => Result<str, std.json.Bad>.Err { error: e } }
+    match move r { .Ok(v) => Result<str, bloodidm.api.ApiError>.Ok { value: v }, .Err(_) => Result<str, bloodidm.api.ApiError>.Err { error: bad_internal() } }
+}
+
+// --- typed param accessors --------------------------------------------------
+
+pub fn req_str(params: std.json.Cursor, key: str) -> Result<str, bloodidm.api.ApiError> {
+    match jfield(params, key.clone())? {
+        .None => Result<str, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: key.clone() } },
+        .Some(v) => match jkind(v)? {
+            .Str => Result<str, bloodidm.api.ApiError>.Ok { value: jstr(v)?.clone() },
+            _ => Result<str, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: key.clone() } },
+        },
+    }
+}
+
+pub fn opt_str(params: std.json.Cursor, key: str) -> Result<Option<str>, bloodidm.api.ApiError> {
+    match jfield(params, key.clone())? {
+        .None => Result<Option<str>, bloodidm.api.ApiError>.Ok { value: .None },
+        .Some(v) => match jkind(v)? {
+            .Null => Result<Option<str>, bloodidm.api.ApiError>.Ok { value: .None },
+            .Str => Result<Option<str>, bloodidm.api.ApiError>.Ok { value: .Some(jstr(v)?.clone()) },
+            _ => Result<Option<str>, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: key.clone() } },
+        },
+    }
+}
+
+pub fn req_u64(params: std.json.Cursor, key: str) -> Result<u64, bloodidm.api.ApiError> {
+    match jfield(params, key.clone())? {
+        .None => Result<u64, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: key.clone() } },
+        .Some(v) => match jkind(v)? {
+            .Number => ju64(v),
+            _ => Result<u64, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: key.clone() } },
+        },
+    }
+}
+
+pub fn opt_bool(params: std.json.Cursor, key: str) -> Result<Option<bool>, bloodidm.api.ApiError> {
+    match jfield(params, key.clone())? {
+        .None => Result<Option<bool>, bloodidm.api.ApiError>.Ok { value: .None },
+        .Some(v) => match jkind(v)? {
+            .Null => Result<Option<bool>, bloodidm.api.ApiError>.Ok { value: .None },
+            .Bool => Result<Option<bool>, bloodidm.api.ApiError>.Ok { value: .Some(jbool(v)?) },
+            _ => Result<Option<bool>, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: key.clone() } },
+        },
+    }
+}
+
+// --- field validators -------------------------------------------------------
+
+pub fn is_tchar(b: u8) -> bool {
+    if (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') { return true }
+    b == '!' || b == '#' || b == '$' || b == '%' || b == '&' || b == '\'' || b == '*' || b == '+'
+        || b == '-' || b == '.' || b == '^' || b == '_' || b == '`' || b == '|' || b == '~'
+}
+
+pub fn valid_header_name(s: str) -> bool {
+    if s.len() < 1 || s.len() > 64 { return false }
+    for i in 0..s.len() { if !is_tchar(s.byte(i)) { return false } }
+    true
+}
+
+pub fn valid_header_value(s: str) -> bool {
+    if s.len() > 4096 { return false }
+    for i in 0..s.len() {
+        let b: u8 = s.byte(i)
+        if b == 9 || (b >= 32 && b <= 126) { } else { return false }
+    }
+    true
+}
+
+pub fn valid_cookie_name(s: str) -> bool {
+    if s.len() < 1 || s.len() > 128 { return false }
+    for i in 0..s.len() {
+        let b: u8 = s.byte(i)
+        if b == ';' || !is_tchar(b) { return false }
+    }
+    true
+}
+
+pub fn valid_cookie_value(s: str) -> bool {
+    if s.len() > 4096 { return false }
+    for i in 0..s.len() {
+        let b: u8 = s.byte(i)
+        if b == ';' || b == 13 || b == 10 || b == 0 || b < 32 || b == 127 { return false }
+    }
+    true
+}
+
+pub fn valid_filename(s: str) -> bool {
+    if s.len() < 1 || s.len() > 255 { return false }
+    if s == "." || s == ".." { return false }
+    for i in 0..s.len() {
+        let b: u8 = s.byte(i)
+        if b < 32 || b == 127 { return false }
+        if b == '/' || b == 92 || b == ':' || b == '*' || b == '?' || b == '"' || b == '<' || b == '>' || b == '|' { return false }
+    }
+    true
+}
+
+pub fn valid_name(s: str) -> bool {
+    if s.len() < 1 || s.len() > 64 { return false }
+    for i in 0..s.len() {
+        let b: u8 = s.byte(i)
+        if b < 32 || b == 127 { return false }
+    }
+    true
+}
+
+pub fn valid_key(s: str) -> bool {
+    if s.len() < 1 || s.len() > 64 { return false }
+    let b0: u8 = s.byte(0)
+    if b0 < 'a' || b0 > 'z' { return false }
+    for i in 1..s.len() {
+        let b: u8 = s.byte(i)
+        let ok: bool = (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '_' || b == '.'
+        if !ok { return false }
+    }
+    true
+}
+
+pub fn bad_url_chars(s: str) -> bool {
+    for i in 0..s.len() {
+        let b: u8 = s.byte(i)
+        if b == 13 || b == 10 || b == 0 { return true }
+    }
+    false
+}
+
+pub fn strip_fragment(s: str) -> str {
+    match std.text.find_sub_in(s, 0, s.len(), "#") {
+        .Some(i) => s[0..i].clone(),
+        .None => s.clone(),
+    }
+}
+
+pub fn parse_url_field(s: str, field: str) -> Result<bloodidm.url.Url, bloodidm.api.ApiError> {
+    if s.len() < 1 || s.len() > 8192 || bad_url_chars(s.clone()) {
+        return Result<bloodidm.url.Url, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: field.clone() } }
+    }
+    let clean: str = strip_fragment(s)
+    if clean.len() >= 4 {
+        let p0: u8 = std.text.ascii_lower_str(clean[0..1].clone()).byte(0)
+        let p1: u8 = std.text.ascii_lower_str(clean[1..2].clone()).byte(0)
+        let p2: u8 = std.text.ascii_lower_str(clean[2..3].clone()).byte(0)
+        if p0 == 'f' && p1 == 't' && p2 == 'p' && clean.byte(3) == ':' {
+            return Result<bloodidm.url.Url, bloodidm.api.ApiError>.Err {
+                error: bloodidm.api.ApiError.InvalidParamScheme { field: field.clone(), scheme: "ftp".clone() },
+            }
+        }
+    }
+    let r: Result<bloodidm.url.Url, bloodidm.url.UrlError> = try {
+        Result<bloodidm.url.Url, bloodidm.url.UrlError>.Ok { value: bloodidm.url.parse(clean.clone())? }
+    } catch {
+        e => Result<bloodidm.url.Url, bloodidm.url.UrlError>.Err { error: e },
+    }
+    match move r {
+        .Ok(u) => Result<bloodidm.url.Url, bloodidm.api.ApiError>.Ok { value: u },
+        .Err(e) => match e {
+            bloodidm.url.UrlError.UnsupportedScheme { scheme } => Result<bloodidm.url.Url, bloodidm.api.ApiError>.Err {
+                error: bloodidm.api.ApiError.InvalidParamScheme { field: field.clone(), scheme: scheme.clone() },
+            },
+            _ => Result<bloodidm.url.Url, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: field.clone() } },
+        },
+    }
+}
+
+pub fn parse_headers_obj(c: std.json.Cursor) -> Result<Vec<bloodidm.job.Header>, bloodidm.api.ApiError> {
+    let out: Vec<bloodidm.job.Header> = []
+    let it: std.json.Cursor = c
+    let count: u64 = 0
+    loop {
+        match jnext_field(mut it)? {
+            .None => break,
+            .Some(f) => {
+                count += 1
+                if count > 64 {
+                    return Result<Vec<bloodidm.job.Header>, bloodidm.api.ApiError>.Err {
+                        error: bloodidm.api.ApiError.TooLarge { field: "headers".clone(), limit: 64 },
+                    }
+                }
+                let name: str = jfield_key(f)?
+                let vc: std.json.Cursor = f.value
+                if jkind(vc)? != .Str {
+                    let fld: str = "headers."
+                    fld.push(name.clone())
+                    return Result<Vec<bloodidm.job.Header>, bloodidm.api.ApiError>.Err {
+                        error: bloodidm.api.ApiError.InvalidParam { field: fld },
+                    }
+                }
+                let val: str = jstr(vc)?.clone()
+                if !valid_header_name(name.clone()) || !valid_header_value(val.clone()) {
+                    let fld: str = "headers."
+                    fld.push(name.clone())
+                    return Result<Vec<bloodidm.job.Header>, bloodidm.api.ApiError>.Err {
+                        error: bloodidm.api.ApiError.InvalidParam { field: fld },
+                    }
+                }
+                let mut_replaced: bool = false
+                for i in 0..out.len() {
+                    if std.text.eq_ignore_ascii_case(out[i].name.clone(), name.clone()) {
+                        out[i] = bloodidm.job.Header { name: name.clone(), value: val.clone() }
+                        mut_replaced = true
+                    }
+                }
+                if !mut_replaced { out.push(bloodidm.job.Header { name: name.clone(), value: val.clone() }) }
+            }
+        }
+    }
+    Result<Vec<bloodidm.job.Header>, bloodidm.api.ApiError>.Ok { value: out }
+}
+
+pub fn parse_headers_field(params: std.json.Cursor, key: str) -> Result<Option<Vec<bloodidm.job.Header>>, bloodidm.api.ApiError> {
+    match jfield(params, key.clone())? {
+        .None => Result<Option<Vec<bloodidm.job.Header>>, bloodidm.api.ApiError>.Ok { value: .None },
+        .Some(v) => match jkind(v)? {
+            .Null => Result<Option<Vec<bloodidm.job.Header>>, bloodidm.api.ApiError>.Ok { value: .None },
+            .Object => Result<Option<Vec<bloodidm.job.Header>>, bloodidm.api.ApiError>.Ok { value: .Some(parse_headers_obj(v)?.clone()) },
+            _ => Result<Option<Vec<bloodidm.job.Header>>, bloodidm.api.ApiError>.Err {
+                error: bloodidm.api.ApiError.InvalidParam { field: key.clone() },
+            },
+        },
+    }
+}
+
+pub fn parse_cookies_field(params: std.json.Cursor, key: str) -> Result<Option<Vec<bloodidm.job.Cookie>>, bloodidm.api.ApiError> {
+    match jfield(params, key.clone())? {
+        .None => Result<Option<Vec<bloodidm.job.Cookie>>, bloodidm.api.ApiError>.Ok { value: .None },
+        .Some(v) => match jkind(v)? {
+            .Null => Result<Option<Vec<bloodidm.job.Cookie>>, bloodidm.api.ApiError>.Ok { value: .None },
+            .Array => {
+                let out: Vec<bloodidm.job.Cookie> = []
+                let it: std.json.Cursor = v
+                let n: u64 = 0
+                loop {
+                    match jnext_elem(mut it)? {
+                        .None => break,
+                        .Some(e) => {
+                            n += 1
+                            if n > 500 {
+                                return Result<Option<Vec<bloodidm.job.Cookie>>, bloodidm.api.ApiError>.Err {
+                                    error: bloodidm.api.ApiError.TooLarge { field: key.clone(), limit: 500 },
+                                }
+                            }
+                            if jkind(e)? != .Object {
+                                return Result<Option<Vec<bloodidm.job.Cookie>>, bloodidm.api.ApiError>.Err {
+                                    error: bloodidm.api.ApiError.InvalidParam { field: key.clone() },
+                                }
+                            }
+                            let name: Result<str, bloodidm.api.ApiError> = req_str(e, "name".clone())
+                            let val: Result<str, bloodidm.api.ApiError> = req_str(e, "value".clone())
+                            let nm: str = match name { .Ok(x) => x, .Err(_) => return Result<Option<Vec<bloodidm.job.Cookie>>, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: key.clone() } } }
+                            let vv: str = match val { .Ok(x) => x, .Err(_) => return Result<Option<Vec<bloodidm.job.Cookie>>, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: key.clone() } } }
+                            if !valid_cookie_name(nm.clone()) || !valid_cookie_value(vv.clone()) {
+                                return Result<Option<Vec<bloodidm.job.Cookie>>, bloodidm.api.ApiError>.Err {
+                                    error: bloodidm.api.ApiError.InvalidParam { field: key.clone() },
+                                }
+                            }
+                            out.push(bloodidm.job.Cookie { name: nm.clone(), value: vv.clone() })
+                        }
+                    }
+                }
+                Result<Option<Vec<bloodidm.job.Cookie>>, bloodidm.api.ApiError>.Ok { value: .Some(out.clone()) }
+            }
+            _ => Result<Option<Vec<bloodidm.job.Cookie>>, bloodidm.api.ApiError>.Err {
+                error: bloodidm.api.ApiError.InvalidParam { field: key.clone() },
+            },
+        },
+    }
+}
+
+pub fn parse_download_request(params: std.json.Cursor) -> Result<bloodidm.job.DownloadSpec, bloodidm.api.ApiError> {
+    let url_s: str = req_str(params, "url".clone())?
+    let url: bloodidm.url.Url = parse_url_field(url_s, "url".clone())?
+    let filename: Option<str> = match opt_str(params, "filename".clone())? {
+        .Some(f) => {
+            if !valid_filename(f.clone()) {
+                return Result<bloodidm.job.DownloadSpec, bloodidm.api.ApiError>.Err {
+                    error: bloodidm.api.ApiError.InvalidParam { field: "filename".clone() },
+                }
+            }
+            .Some(f)
+        }
+        .None => .None,
+    }
+    let headers: Vec<bloodidm.job.Header> = parse_headers_field(params, "headers".clone())? ?? []
+    let cookies: Vec<bloodidm.job.Cookie> = parse_cookies_field(params, "cookies".clone())? ?? []
+    let referer: Option<bloodidm.url.Url> = match opt_str(params, "referer".clone())? {
+        .Some(r) => .Some(parse_url_field(r, "referer".clone())?),
+        .None => .None,
+    }
+    let category: Option<str> = match opt_str(params, "category".clone())? {
+        .Some(c) => {
+            if !valid_name(c.clone()) {
+                return Result<bloodidm.job.DownloadSpec, bloodidm.api.ApiError>.Err {
+                    error: bloodidm.api.ApiError.InvalidParam { field: "category".clone() },
+                }
+            }
+            .Some(c)
+        }
+        .None => .None,
+    }
+    let queue: Option<str> = match opt_str(params, "queue".clone())? {
+        .Some(c) => {
+            if !valid_name(c.clone()) {
+                return Result<bloodidm.job.DownloadSpec, bloodidm.api.ApiError>.Err {
+                    error: bloodidm.api.ApiError.InvalidParam { field: "queue".clone() },
+                }
+            }
+            .Some(c)
+        }
+        .None => .None,
+    }
+    let start: bool = opt_bool(params, "start".clone())? ?? true
+    Result<bloodidm.job.DownloadSpec, bloodidm.api.ApiError>.Ok {
+        value: bloodidm.job.DownloadSpec {
+            url: url.clone(),
+            filename: filename,
+            headers: headers,
+            cookies: cookies,
+            referer: referer,
+            category: category,
+            queue: queue,
+            start: start,
+        },
+    }
+}
+
+pub fn parse_job_id_param(params: std.json.Cursor) -> Result<bloodidm.job.JobId, bloodidm.api.ApiError> {
+    let s: str = match jfield(params, "jobId".clone())? {
+        .None => return Result<bloodidm.job.JobId, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: "jobId".clone() } },
+        .Some(v) => match jkind(v)? {
+            .Str => jstr(v)?.clone(),
+            _ => return Result<bloodidm.job.JobId, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: "jobId".clone() } },
+        },
+    }
+    match bloodidm.job.JobId.from_wire(s) {
+        .Some(id) => Result<bloodidm.job.JobId, bloodidm.api.ApiError>.Ok { value: id },
+        .None => Result<bloodidm.job.JobId, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.NotFound { field: "jobId".clone() } },
+    }
+}
+
+pub fn parse_date_str(s: str) -> Option<bloodidm.queue.Date> {
+    if s.len() != 10 || s.byte(4) != '-' || s.byte(7) != '-' { return .None }
+    for i in 0..10 {
+        if i == 4 || i == 7 { continue }
+        let b: u8 = s.byte(i)
+        if b < '0' || b > '9' { return .None }
+    }
+    let y: u64 = std.num.parse_u64(s[0..4].clone()) ?? 0
+    let m: u64 = std.num.parse_u64(s[5..7].clone()) ?? 0
+    let d: u64 = std.num.parse_u64(s[8..10].clone()) ?? 0
+    .Some(bloodidm.queue.Date { year: y.to_u16(), month: m.to_u8(), day: d.to_u8() })
+}
+
+pub fn parse_schedule(params: std.json.Cursor, key: str) -> Result<bloodidm.queue.Schedule, bloodidm.api.ApiError> {
+    let sc: std.json.Cursor = match jfield(params, key.clone())? {
+        .None => return Result<bloodidm.queue.Schedule, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: key.clone() } },
+        .Some(v) => match jkind(v)? {
+            .Object => v,
+            _ => return Result<bloodidm.queue.Schedule, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: key.clone() } },
+        },
+    }
+    let es: bool = req_bool_sched(sc, "enabledStart")?
+    let ep: bool = req_bool_sched(sc, "enabledStop")?
+    let sm: u64 = req_u64_sched(sc, "startMinute")?
+    let stm: u64 = req_u64_sched(sc, "stopMinute")?
+    let days: u64 = req_u64_sched(sc, "days")?
+    let rm: u64 = req_u64_sched(sc, "repeatMinutes")?
+    if sm > 65535 { return Result<bloodidm.queue.Schedule, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: "schedule.startMinute".clone() } } }
+    if stm > 65535 { return Result<bloodidm.queue.Schedule, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: "schedule.stopMinute".clone() } } }
+    if days > 255 { return Result<bloodidm.queue.Schedule, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: "schedule.days".clone() } } }
+    if rm > 4294967295 { return Result<bloodidm.queue.Schedule, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: "schedule.repeatMinutes".clone() } } }
+    let ot: Option<bloodidm.queue.Date> = match jfield(sc, "oneTime".clone())? {
+        .None => .None,
+        .Some(v) => match jkind(v)? {
+            .Null => .None,
+            .Str => match parse_date_str(jstr(v)?.clone()) {
+                .Some(d) => .Some(d),
+                .None => return Result<bloodidm.queue.Schedule, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: "schedule.oneTime".clone() } },
+            },
+            _ => return Result<bloodidm.queue.Schedule, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: "schedule.oneTime".clone() } },
+        },
+    }
+    let rc: Option<u32> = match jfield(sc, "retryCap".clone())? {
+        .None => .None,
+        .Some(v) => match jkind(v)? {
+            .Null => .None,
+            .Number => {
+                let n: u64 = ju64(v)?
+                if n > 4294967295 { return Result<bloodidm.queue.Schedule, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: "schedule.retryCap".clone() } } }
+                .Some(n.to_u32())
+            }
+            _ => return Result<bloodidm.queue.Schedule, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: "schedule.retryCap".clone() } },
+        },
+    }
+    Result<bloodidm.queue.Schedule, bloodidm.api.ApiError>.Ok {
+        value: bloodidm.queue.Schedule {
+            start_enabled: es,
+            stop_enabled: ep,
+            start_minute: sm.to_u16(),
+            stop_minute: stm.to_u16(),
+            days: days.to_u8(),
+            one_time: ot,
+            repeat_minutes: rm.to_u32(),
+            retry_cap: rc,
+        },
+    }
+}
+
+priv fn sched_field(key: str) -> str {
+    let f: str = "schedule."
+    f.push(key.clone())
+    f
+}
+
+priv fn req_bool_sched(sc: std.json.Cursor, key: str) -> Result<bool, bloodidm.api.ApiError> {
+    match jfield(sc, key.clone())? {
+        .None => Result<bool, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: sched_field(key) } },
+        .Some(v) => match jkind(v)? {
+            .Bool => Result<bool, bloodidm.api.ApiError>.Ok { value: jbool(v)?.clone() },
+            _ => Result<bool, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: sched_field(key) } },
+        },
+    }
+}
+
+priv fn req_u64_sched(sc: std.json.Cursor, key: str) -> Result<u64, bloodidm.api.ApiError> {
+    match jfield(sc, key.clone())? {
+        .None => Result<u64, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: sched_field(key) } },
+        .Some(v) => match jkind(v)? {
+            .Number => ju64(v),
+            _ => Result<u64, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: sched_field(key) } },
+        },
+    }
+}

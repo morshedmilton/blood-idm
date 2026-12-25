@@ -1,0 +1,226 @@
+// JSON-RPC method dispatch (§6.5), mutation persistence and runner wake.
+namespace bloodidm.api
+
+priv fn now_s() -> u64 needs { std.sys.Clock } {
+    let w: std.time.Timestamp = std.sys.Clock.wall()
+    if w.ns > 0 { (w.ns / 1_000_000_000).to_u64() } else { 0 }
+}
+
+priv fn req_str_array(params: std.json.Cursor, key: str) -> Result<Vec<str>, bloodidm.api.ApiError> {
+    let c: std.json.Cursor = match jfield(params, key.clone())? {
+        .None => return Result<Vec<str>, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: key.clone() } },
+        .Some(v) => match jkind(v)? {
+            .Array => v,
+            _ => return Result<Vec<str>, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: key.clone() } },
+        },
+    }
+    let out: Vec<str> = []
+    let it: std.json.Cursor = c
+    loop {
+        match jnext_elem(mut it)? {
+            .None => break,
+            .Some(e) => match jkind(e)? {
+                .Str => out.push(jstr(e)?.clone()),
+                _ => return Result<Vec<str>, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: key.clone() } },
+            },
+        }
+    }
+    Result<Vec<str>, bloodidm.api.ApiError>.Ok { value: out }
+}
+
+priv fn opt_str_array(params: std.json.Cursor, key: str) -> Result<Option<Vec<str>>, bloodidm.api.ApiError> {
+    match jfield(params, key.clone())? {
+        .None => Result<Option<Vec<str>>, bloodidm.api.ApiError>.Ok { value: .None },
+        .Some(v) => match jkind(v)? {
+            .Null => Result<Option<Vec<str>>, bloodidm.api.ApiError>.Ok { value: .None },
+            .Array => Result<Option<Vec<str>>, bloodidm.api.ApiError>.Ok { value: .Some(req_str_array(params, key.clone())?) },
+            _ => Result<Option<Vec<str>>, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: key.clone() } },
+        },
+    }
+}
+
+pub fn method_known(method: str) -> bool {
+    method == "ping"
+        || method == "download.add"
+        || method == "download.batch"
+        || method == "media.found"
+        || method == "job.status"
+        || method == "job.list"
+        || method == "job.details"
+        || method == "job.pause"
+        || method == "job.resume"
+        || method == "job.cancel"
+        || method == "job.remove"
+        || method == "job.set_limits"
+        || method == "queue.list"
+        || method == "queue.create"
+        || method == "queue.remove"
+        || method == "queue.start"
+        || method == "queue.stop"
+        || method == "queue.add_job"
+        || method == "queue.remove_job"
+        || method == "queue.set_concurrency"
+        || method == "queue.set_schedule"
+        || method == "category.list"
+        || method == "category.add"
+        || method == "category.update"
+        || method == "category.remove"
+        || method == "settings.get"
+        || method == "settings.set"
+        || method == "quota.status"
+}
+
+pub fn dispatch_method(method: str, params: std.json.Cursor, h: bloodidm.queue.EngineHandle) -> Result<str, bloodidm.api.ApiError> needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
+    if method == "ping" {
+        return Result<str, bloodidm.api.ApiError>.Ok { value: "{\"ok\":true,\"engine\":\"1.0.0\"}".clone() }
+    }
+    if method == "download.add" {
+        let spec: bloodidm.job.DownloadSpec = parse_download_request(params)?
+        let now: u64 = now_s()
+        let r: Result<bloodidm.job.Job, bloodidm.api.ApiError> = op_job(h, Op.AddJob { spec: spec.clone(), now: now })
+        let j: bloodidm.job.Job = match move r { .Ok(v) => v, .Err(e) => return Result<str, bloodidm.api.ApiError>.Err { error: e } }
+        let s: str = "{\"jobId\":"
+        s.push(jquote(bloodidm.job.JobId.to_wire(j.id)))
+        s.push("}")
+        return Result<str, bloodidm.api.ApiError>.Ok { value: s }
+    }
+    if method == "download.batch" {
+        let items: std.json.Cursor = match jfield(params, "items".clone())? {
+            .None => return Result<str, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: "items".clone() } },
+            .Some(v) => match jkind(v)? {
+                .Array => v,
+                _ => return Result<str, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: "items".clone() } },
+            },
+        }
+        let parsed: Vec<Result<bloodidm.job.DownloadSpec, bloodidm.api.ApiError>> = []
+        let it: std.json.Cursor = items
+        loop {
+            match jnext_elem(mut it)? {
+                .None => break,
+                .Some(e) => {
+                    if parsed.len() >= 200 {
+                        return Result<str, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.TooLarge { field: "items".clone(), limit: 200 } }
+                    }
+                    if jkind(e)? != .Object {
+                        parsed.push(Result<bloodidm.job.DownloadSpec, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: "items".clone() } })
+                    } else {
+                        parsed.push(parse_download_request(e))
+                    }
+                }
+            }
+        }
+        if parsed.len() == 0 {
+            return Result<str, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: "items".clone() } }
+        }
+        let now: u64 = now_s()
+        let out: Vec<bloodidm.queue.BatchItem> = []
+        for i in 0..parsed.len() {
+            match parsed[i].clone() {
+                .Ok(sp) => {
+                    let r: Result<bloodidm.job.Job, bloodidm.api.ApiError> = op_job(h, Op.AddJob { spec: sp.clone(), now: now })
+                    match move r {
+                        .Ok(j) => out.push(bloodidm.queue.BatchItem.Ok { id: j.id }),
+                        .Err(e) => out.push(bloodidm.queue.BatchItem.Err { code: e.wire_code(), message: e.message() }),
+                    }
+                }
+                .Err(e) => out.push(bloodidm.queue.BatchItem.Err { code: e.wire_code(), message: e.message() }),
+            }
+        }
+        let s: str = "{\"results\":["
+        let first: bool = true
+        for it in out {
+            if !first { s.push(",") }
+            match it {
+                .Ok { id } => {
+                    s.push("{\"ok\":true,\"jobId\":")
+                    s.push(jquote(bloodidm.job.JobId.to_wire(id)))
+                    s.push("}")
+                }
+                .Err { code, message } => {
+                    s.push("{\"ok\":false,\"error\":{\"code\":")
+                    s.push(jquote(code.clone()))
+                    s.push(",\"message\":")
+                    s.push(jquote(message.clone()))
+                    s.push("}}")
+                }
+            }
+            first = false
+        }
+        s.push("]}")
+        return Result<str, bloodidm.api.ApiError>.Ok { value: s }
+    }
+    if method == "media.found" {
+        let url_s: str = req_str(params, "url".clone())?
+        let url: bloodidm.url.Url = parse_url_field(url_s, "url".clone())?
+        let page_s: str = req_str(params, "pageUrl".clone())?
+        let page: bloodidm.url.Url = parse_url_field(page_s, "pageUrl".clone())?
+        let kind: str = req_str(params, "kind".clone())?
+        if !(kind == "video" || kind == "audio" || kind == "hls" || kind == "dash") {
+            return Result<str, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: "kind".clone() } }
+        }
+        let title: Option<str> = match opt_str(params, "title".clone())? {
+            .Some(t) => if t.len() > 256 { return Result<str, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: "title".clone() } } } else { .Some(t) },
+            .None => .None,
+        }
+        let mime: Option<str> = match opt_str(params, "mime".clone())? {
+            .Some(m) => if m.len() > 127 { return Result<str, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: "mime".clone() } } } else { .Some(m) },
+            .None => .None,
+        }
+        let size: Option<u64> = match jfield(params, "size".clone())? {
+            .None => .None,
+            .Some(v) => match jkind(v)? {
+                .Null => .None,
+                .Number => .Some(ju64(v)?),
+                _ => return Result<str, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: "size".clone() } },
+            },
+        }
+        let hdrs: Vec<bloodidm.job.Header> = parse_headers_field(params, "headers".clone())? ?? []
+        let cks: Vec<bloodidm.job.Cookie> = parse_cookies_field(params, "cookies".clone())? ?? []
+        let entry: bloodidm.queue.MediaEntry = bloodidm.queue.MediaEntry {
+            url: bloodidm.url.to_text(url),
+            page_url: bloodidm.url.to_text(page),
+            kind: kind,
+            title: title,
+            mime: mime,
+            size: size,
+            headers: hdrs,
+            cookies: cks,
+        }
+        let id: str = std.sync.Shared.with_mutex<bloodidm.queue.RegistryCore, str>(h.reg, |mut core: bloodidm.queue.RegistryCore| -> str {
+            let reg: bloodidm.queue.Registry = bloodidm.queue.reg_of_core(core.clone())
+            let m: str = reg.media.found(entry.clone())
+            core.media = reg.media.clone()
+            m
+        })
+        let s: str = "{\"mediaId\":"
+        s.push(jquote(id))
+        s.push("}")
+        return Result<str, bloodidm.api.ApiError>.Ok { value: s }
+    }
+    if method == "job.status" {
+        let id: bloodidm.job.JobId = parse_job_id_param(params)?
+        let r: Result<bloodidm.job.Job, bloodidm.api.ApiError> = std.sync.Shared.with_mutex<bloodidm.queue.RegistryCore, Result<bloodidm.job.Job, bloodidm.api.ApiError>>(h.reg, |mut core: bloodidm.queue.RegistryCore| -> Result<bloodidm.job.Job, bloodidm.api.ApiError> {
+            let reg: bloodidm.queue.Registry = bloodidm.queue.reg_of_core(core.clone())
+            try {
+                Result<bloodidm.job.Job, bloodidm.api.ApiError>.Ok { value: bloodidm.queue.job_status(reg, id)? }
+            } catch {
+                e => Result<bloodidm.job.Job, bloodidm.api.ApiError>.Err { error: e },
+            }
+        })
+        let j: bloodidm.job.Job = match move r { .Ok(v) => v, .Err(e) => return Result<str, bloodidm.api.ApiError>.Err { error: e } }
+        let s: str = "{\"job\":"
+        s.push(job_view_json(job_view(j)))
+        s.push("}")
+        return Result<str, bloodidm.api.ApiError>.Ok { value: s }
+    }
+    match dispatch_jobs(method, params, h)? {
+        .Some(out) => Result<str, bloodidm.api.ApiError>.Ok { value: out },
+        .None => match dispatch_queues(method, params, h)? {
+            .Some(out) => Result<str, bloodidm.api.ApiError>.Ok { value: out },
+            .None => match dispatch_ops(method, params, h)? {
+                .Some(out) => Result<str, bloodidm.api.ApiError>.Ok { value: out },
+                .None => Result<str, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.Internal },
+            },
+        },
+    }
+}

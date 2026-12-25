@@ -1,0 +1,124 @@
+// Pure tests for §6.2/§6.3 helpers (VM-runnable).
+namespace bloodidm.api
+
+test "token_matches is exact lowercase 64-hex with full comparison" {
+    let a: str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    assert token_matches(a.clone(), a.clone())
+    let b: str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdee"
+    assert !token_matches(b, a.clone())
+    assert !token_matches(a[0..63].clone(), a.clone())
+    let long: str = a.clone()
+    long.push("0")
+    assert !token_matches(long, a.clone())
+    let up: str = "0123456789ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef"
+    assert !token_matches(up, a.clone())
+    let nonhex: str = "g123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    assert !token_matches(nonhex, a.clone())
+    assert !token_matches("".clone(), a)
+}
+
+test "ui_file_path and ui_content_type guard the static tree" {
+    let root: str = "C:/ui"
+    let idx: Option<str> = ui_file_path(root.clone(), "/ui/".clone())
+    assert (idx ?? "".clone()).ends_with("index.html")
+    let idx2: Option<str> = ui_file_path(root.clone(), "/ui".clone())
+    assert (idx2 ?? "".clone()).ends_with("index.html")
+    let direct: Option<str> = ui_file_path(root.clone(), "/ui/index.html".clone())
+    assert (direct ?? "".clone()).ends_with("index.html")
+    assert ui_file_path(root.clone(), "/ui/../state.json".clone()).is_none()
+    assert ui_file_path(root.clone(), "/ui/%2e%2e/state.json".clone()).is_none()
+    assert ui_file_path(root.clone(), "/ui/..%5csecret".clone()).is_none()
+    assert ui_file_path(root.clone(), "/ui/..\\secret".clone()).is_none()
+    assert ui_file_path(root.clone(), "/ui//etc/passwd".clone()).is_none()
+    assert ui_file_path(root.clone(), "/ui/bad%zz".clone()).is_none()
+    assert ui_file_path(root.clone(), "/ui/%00x".clone()).is_none()
+    assert ui_file_path(root.clone(), "/rpc".clone()).is_none()
+    assert ui_file_path(root.clone(), "/ui/a/b/app.js".clone()).is_some()
+    assert ui_content_type("a.html".clone()) == "text/html; charset=utf-8"
+    assert ui_content_type("a.CSS".clone()) == "text/css; charset=utf-8"
+    assert ui_content_type("a.mjs".clone()) == "text/javascript; charset=utf-8"
+    assert ui_content_type("a.json".clone()) == "application/json"
+    assert ui_content_type("a.svg".clone()) == "image/svg+xml"
+    assert ui_content_type("a.png".clone()) == "image/png"
+    assert ui_content_type("a.ico".clone()) == "image/x-icon"
+    assert ui_content_type("a.woff2".clone()) == "font/woff2"
+    assert ui_content_type("a.bin".clone()) == "application/octet-stream"
+}
+
+test "views encode the §7 Job and job.details shapes" {
+    let u: bloodidm.url.Url = bloodidm.url.parse("http://example.com/a.zip")?
+    let j: bloodidm.job.Job = bloodidm.job.Job {
+        id: bloodidm.job.JobId { raw: 12 },
+        url: u.clone(),
+        origin_url: u.clone(),
+        category: "Archives".clone(),
+        dest_dir: "C:/dl".clone(),
+        suggested_filename: .None,
+        filename: .Some("a.zip".clone()),
+        state: .Error,
+        total_size: .Some(100),
+        downloaded: 40,
+        ranges_supported: true,
+        validator: bloodidm.job.Validator { etag: .None, last_modified: .None },
+        connections: 0,
+        speed_bps: 0,
+        max_connections: 8,
+        speed_cap_bps: .Some(1000),
+        queue_id: bloodidm.job.QueueId { raw: 1 },
+        headers: [],
+        attempts: 2,
+        retry_at_s: 0,
+        stop_requested: .None,
+        pause_origin: .None,
+        fail: .Some(bloodidm.job.JobFail { code: .Http, message: "server answered 404".clone() }),
+        created_at_s: 1,
+        updated_at_s: 2,
+        next_segment_id: 1,
+    }
+    let v: JobView = job_view(j.clone())
+    assert v.id == "12" && v.state == "error" && v.url == "http://example.com/a.zip"
+    assert v.filename == .Some("a.zip".clone()) && v.bytes_total == .Some(100) && v.bytes_done == 40
+    match v.error {
+        .Some(e) => assert e.code == "http" && e.message == "server answered 404",
+        .None => assert false,
+    }
+    let js: str = job_json(j.clone())
+    assert js == "{\"id\":\"12\",\"state\":\"error\",\"url\":\"http://example.com/a.zip\",\"filename\":\"a.zip\",\"bytesTotal\":100,\"bytesDone\":40,\"speedBps\":0,\"error\":{\"code\":\"http\",\"message\":\"server answered 404\"}}"
+    let segs: Vec<bloodidm.transfer.Segment> = []
+    segs.push(bloodidm.transfer.Segment { id: 0, start: 0, end: .Some(49), done: 40, state: .Active })
+    segs.push(bloodidm.transfer.Segment { id: 1, start: 50, end: .Some(99), done: 0, state: .Pending })
+    let d: JobDetailsView = job_details_with_queue(j.clone(), "Main".clone(), segs)
+    assert d.dest_path == .Some("C:/dl/a.zip".clone()) && d.category == "Archives" && d.queue == "Main"
+    assert d.size_known && d.ranges_supported && d.max_connections == 8 && d.speed_cap_bps == .Some(1000)
+    assert d.attempts == 2 && d.segments.len() == 2 && d.segments[0].state == "active"
+    let dj: str = job_details_json(d)
+    assert dj.contains("\"destPath\":\"C:/dl/a.zip\"") && dj.contains("\"sizeKnown\":true")
+    assert dj.contains("\"id\":1,\"start\":50,\"end\":99,\"done\":0,\"state\":\"pending\"")
+}
+
+test "queue and category views encode camelCase wire shapes" {
+    let sc: bloodidm.queue.Schedule = bloodidm.queue.default_schedule()
+    sc.one_time = .Some(bloodidm.queue.Date { year: 2026, month: 1, day: 2 })
+    let qv: bloodidm.queue.Queue = bloodidm.queue.Queue {
+        id: bloodidm.job.QueueId { raw: 2 },
+        name: "Night".clone(),
+        items: [bloodidm.job.JobId { raw: 7 }],
+        concurrency: 3,
+        active: true,
+        schedule: sc,
+    }
+    let qj: str = queue_json(qv)
+    assert qj.contains("\"id\":2,\"name\":\"Night\",\"concurrency\":3,\"active\":true")
+    assert qj.contains("\"items\":[\"7\"]")
+    assert qj.contains("\"enabledStart\":false,\"enabledStop\":false,\"startMinute\":1380,\"stopMinute\":450,\"days\":127")
+    assert qj.contains("\"oneTime\":\"2026-01-02\"") && qj.contains("\"repeatMinutes\":0,\"retryCap\":null")
+    let c: bloodidm.queue.Category = bloodidm.queue.Category {
+        name: "Archives".clone(), folder: "C:/dl/Archives".clone(),
+        extensions: ["zip".clone()], sites: [], builtin: true,
+    }
+    let cj: str = category_json(c)
+    assert cj == "{\"name\":\"Archives\",\"folder\":\"C:/dl/Archives\",\"extensions\":[\"zip\"],\"sites\":[],\"builtin\":true}"
+    let inv: bloodidm.api.ApiError = bloodidm.api.ApiError.InvalidParamScheme { field: "url".clone(), scheme: "ftp".clone() }
+    assert inv.wire_code() == "E_INVALID_PARAM" && inv.message() == "invalid parameter"
+    assert inv.data_json() == "{\"code\":\"E_INVALID_PARAM\",\"field\":\"url\",\"scheme\":\"ftp\"}"
+}

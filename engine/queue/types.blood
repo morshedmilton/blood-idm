@@ -147,10 +147,12 @@ pub struct RegistryCore {
 
 /// Opaque engine handle: shared registry, runner event channel/sink and store handle.
 pub struct EngineHandle {
-    priv reg: std.sync.Shared<std.sync.Mutex<RegistryCore>>
-    priv store: bloodidm.store.Store
-    priv events: std.sync.Channel<RunnerEvent>
-    priv wake_sink: std.sync.Sink<RunnerEvent>
+    pub reg: std.sync.Shared<std.sync.Mutex<RegistryCore>>
+    pub store: bloodidm.store.Store
+    pub events: std.sync.Channel<RunnerEvent>
+    pub wake_sink: std.sync.Sink<RunnerEvent>
+    pub port: u16 = 0
+    pub token: str = ""
 }
 
 pub fn EngineHandle.close(move h: EngineHandle) {

@@ -1,0 +1,82 @@
+// queue.* JSON-RPC handlers (§6.5.3).
+namespace bloodidm.api
+
+priv fn queue_reply(q: bloodidm.queue.Queue) -> str {
+    let s: str = "{\"queue\":"
+    s.push(queue_view_json(queue_view(q)))
+    s.push("}")
+    s
+}
+
+pub fn dispatch_queues(method: str, params: std.json.Cursor, h: bloodidm.queue.EngineHandle) -> Result<Option<str>, bloodidm.api.ApiError> needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
+    if method == "queue.list" {
+        let list: Vec<bloodidm.queue.Queue> = std.sync.Shared.with_mutex<bloodidm.queue.RegistryCore, Vec<bloodidm.queue.Queue>>(h.reg, |mut core: bloodidm.queue.RegistryCore| -> Vec<bloodidm.queue.Queue> {
+            let reg: bloodidm.queue.Registry = bloodidm.queue.reg_of_core(core.clone())
+            bloodidm.queue.queue_list(reg)
+        })
+        let s: str = "{\"queues\":["
+        let first: bool = true
+        for q in list {
+            if !first { s.push(",") }
+            s.push(queue_view_json(queue_view(q)))
+            first = false
+        }
+        s.push("]}")
+        return Result<Option<str>, bloodidm.api.ApiError>.Ok { value: .Some(s) }
+    }
+    if method == "queue.create" {
+        let name: str = req_str(params, "name".clone())?
+        let r: Result<bloodidm.queue.Queue, bloodidm.api.ApiError> = op_queue(h, Op.QueueCreate { name: name.clone() })
+        let q: bloodidm.queue.Queue = match move r { .Ok(v) => v, .Err(e) => return Result<Option<str>, bloodidm.api.ApiError>.Err { error: e } }
+        return Result<Option<str>, bloodidm.api.ApiError>.Ok { value: .Some(queue_reply(q)) }
+    }
+    if method == "queue.remove" {
+        let name: str = req_str(params, "queue".clone())?
+        let now: u64 = now_s()
+        let r: Result<(), bloodidm.api.ApiError> = op_unit(h, Op.QueueRemove { name: name.clone(), now: now })
+        match move r { .Ok(_) => (), .Err(e) => return Result<Option<str>, bloodidm.api.ApiError>.Err { error: e } }
+        return Result<Option<str>, bloodidm.api.ApiError>.Ok { value: .Some("{\"ok\":true}".clone()) }
+    }
+    if method == "queue.start" || method == "queue.stop" {
+        let name: str = req_str(params, "queue".clone())?
+        let now: u64 = now_s()
+        let op: Op = if method == "queue.start" { Op.QueueStart { name: name.clone(), now: now } } else { Op.QueueStop { name: name.clone(), now: now } }
+        let r: Result<bloodidm.queue.Queue, bloodidm.api.ApiError> = op_queue(h, op)
+        let q: bloodidm.queue.Queue = match move r { .Ok(v) => v, .Err(e) => return Result<Option<str>, bloodidm.api.ApiError>.Err { error: e } }
+        return Result<Option<str>, bloodidm.api.ApiError>.Ok { value: .Some(queue_reply(q)) }
+    }
+    if method == "queue.add_job" || method == "queue.remove_job" {
+        let name: str = req_str(params, "queue".clone())?
+        let id: bloodidm.job.JobId = parse_job_id_param(params)?
+        let now: u64 = now_s()
+        let op: Op = if method == "queue.add_job" {
+            Op.QueueAddJob { name: name.clone(), id: id, now: now }
+        } else {
+            Op.QueueRemoveJob { name: name.clone(), id: id, now: now }
+        }
+        let r: Result<bloodidm.job.Job, bloodidm.api.ApiError> = op_job(h, op)
+        let j: bloodidm.job.Job = match move r { .Ok(v) => v, .Err(e) => return Result<Option<str>, bloodidm.api.ApiError>.Err { error: e } }
+        let s: str = "{\"job\":"
+        s.push(job_view_json(job_view(j)))
+        s.push("}")
+        return Result<Option<str>, bloodidm.api.ApiError>.Ok { value: .Some(s) }
+    }
+    if method == "queue.set_concurrency" {
+        let name: str = req_str(params, "queue".clone())?
+        let c: u64 = req_u64(params, "concurrency".clone())?
+        if c > 4294967295 {
+            return Result<Option<str>, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: "concurrency".clone() } }
+        }
+        let r: Result<bloodidm.queue.Queue, bloodidm.api.ApiError> = op_queue(h, Op.QueueSetConcurrency { name: name.clone(), c: c.to_u32() })
+        let q: bloodidm.queue.Queue = match move r { .Ok(v) => v, .Err(e) => return Result<Option<str>, bloodidm.api.ApiError>.Err { error: e } }
+        return Result<Option<str>, bloodidm.api.ApiError>.Ok { value: .Some(queue_reply(q)) }
+    }
+    if method == "queue.set_schedule" {
+        let name: str = req_str(params, "queue".clone())?
+        let sched: bloodidm.queue.Schedule = parse_schedule(params, "schedule".clone())?
+        let r: Result<bloodidm.queue.Queue, bloodidm.api.ApiError> = op_queue(h, Op.QueueSetSchedule { name: name.clone(), sched: sched.clone() })
+        let q: bloodidm.queue.Queue = match move r { .Ok(v) => v, .Err(e) => return Result<Option<str>, bloodidm.api.ApiError>.Err { error: e } }
+        return Result<Option<str>, bloodidm.api.ApiError>.Ok { value: .Some(queue_reply(q)) }
+    }
+    Result<Option<str>, bloodidm.api.ApiError>.Ok { value: .None }
+}

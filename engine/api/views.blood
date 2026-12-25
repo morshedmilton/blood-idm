@@ -1,0 +1,318 @@
+// Wire views and JSON encoders for §6.2, §6.5, §7.
+namespace bloodidm.api
+
+pub struct JobView {
+    pub id: str
+    pub state: str
+    pub url: str
+    pub filename: Option<str>
+    pub bytes_total: Option<u64>
+    pub bytes_done: u64
+    pub speed_bps: u64
+    pub error: Option<ApiFailView>
+}
+
+pub struct ApiFailView { pub code: str, pub message: str }
+
+pub struct SegmentView { pub id: u32, pub start: u64, pub end: Option<u64>, pub done: u64, pub state: str }
+
+pub struct JobDetailsView {
+    pub dest_path: Option<str>
+    pub category: str
+    pub queue: str
+    pub size_known: bool
+    pub ranges_supported: bool
+    pub max_connections: u32
+    pub speed_cap_bps: Option<u64>
+    pub attempts: u32
+    pub created_at_s: u64
+    pub updated_at_s: u64
+    pub segments: Vec<SegmentView>
+}
+
+pub struct QueueView {
+    pub id: u32
+    pub name: str
+    pub concurrency: u32
+    pub active: bool
+    pub items: Vec<str>
+    pub schedule: bloodidm.queue.Schedule
+}
+
+pub struct CategoryView {
+    pub name: str
+    pub folder: str
+    pub extensions: Vec<str>
+    pub sites: Vec<str>
+    pub builtin: bool
+}
+
+priv fn q(s: str) -> str {
+    bloodidm.queue.json_quote(s)
+}
+
+pub fn job_view(j: bloodidm.job.Job) -> JobView {
+    let err: Option<ApiFailView> = match j.fail {
+        .Some(f) => .Some(ApiFailView { code: bloodidm.queue.fail_wire(f.code), message: f.message.clone() }),
+        .None => .None,
+    }
+    JobView {
+        id: bloodidm.job.JobId.to_wire(j.id),
+        state: bloodidm.job.JobState.wire(j.state),
+        url: bloodidm.url.to_text(j.url.clone()),
+        filename: j.filename.clone(),
+        bytes_total: j.total_size,
+        bytes_done: j.downloaded,
+        speed_bps: j.speed_bps,
+        error: err,
+    }
+}
+
+priv fn seg_state_wire(s: bloodidm.transfer.SegmentState) -> str {
+    match s {
+        .Pending => "pending",
+        .Active => "active",
+        .Done => "done",
+    }
+}
+
+pub fn job_details(j: bloodidm.job.Job, segments: Vec<bloodidm.transfer.Segment>) -> JobDetailsView {
+    let segs: Vec<SegmentView> = []
+    for sg in segments {
+        segs.push(SegmentView {
+            id: sg.id,
+            start: sg.start,
+            end: sg.end,
+            done: sg.done,
+            state: seg_state_wire(sg.state).clone(),
+        })
+    }
+    JobDetailsView {
+        dest_path: j.dest_path(),
+        category: j.category.clone(),
+        queue: "".clone(),
+        size_known: j.total_size.is_some(),
+        ranges_supported: j.ranges_supported,
+        max_connections: j.max_connections,
+        speed_cap_bps: j.speed_cap_bps,
+        attempts: j.attempts,
+        created_at_s: j.created_at_s,
+        updated_at_s: j.updated_at_s,
+        segments: segs,
+    }
+}
+
+pub fn job_details_with_queue(j: bloodidm.job.Job, queue_name: str, segments: Vec<bloodidm.transfer.Segment>) -> JobDetailsView {
+    let d: JobDetailsView = job_details(j, segments)
+    d.queue = if queue_name.len() > 0 { queue_name.clone() } else { "Main".clone() }
+    d
+}
+
+pub fn job_view_json(v: JobView) -> str {
+    let s: str = "{\"id\":"
+    s.push(q(v.id.clone()))
+    s.push(",\"state\":")
+    s.push(q(v.state.clone()))
+    s.push(",\"url\":")
+    s.push(q(v.url.clone()))
+    s.push(",\"filename\":")
+    match v.filename {
+        .Some(f) => s.push(q(f)),
+        .None => s.push("null"),
+    }
+    s.push(",\"bytesTotal\":")
+    match v.bytes_total {
+        .Some(n) => std.text.push_u64(mut s, n),
+        .None => s.push("null"),
+    }
+    s.push(",\"bytesDone\":")
+    std.text.push_u64(mut s, v.bytes_done)
+    s.push(",\"speedBps\":")
+    std.text.push_u64(mut s, v.speed_bps)
+    s.push(",\"error\":")
+    match v.error {
+        .Some(e) => {
+            s.push("{\"code\":")
+            s.push(q(e.code.clone()))
+            s.push(",\"message\":")
+            s.push(q(e.message.clone()))
+            s.push("}")
+        }
+        .None => s.push("null"),
+    }
+    s.push("}")
+    s
+}
+
+pub fn job_json(j: bloodidm.job.Job) -> str {
+    job_view_json(job_view(j))
+}
+
+priv fn date_str(d: bloodidm.queue.Date) -> str {
+    let s: str = ""
+    let y: u64 = d.year.to_u64()
+    std.text.push_u64_pad_start(mut s, y, 4, std.text.Char(48))
+    s.push("-")
+    std.text.push_u64_pad_start(mut s, d.month.to_u64(), 2, std.text.Char(48))
+    s.push("-")
+    std.text.push_u64_pad_start(mut s, d.day.to_u64(), 2, std.text.Char(48))
+    s
+}
+
+pub fn schedule_json(s: bloodidm.queue.Schedule) -> str {
+    let o: str = "{\"enabledStart\":"
+    o.push(if s.start_enabled { "true".clone() } else { "false".clone() })
+    o.push(",\"enabledStop\":")
+    o.push(if s.stop_enabled { "true".clone() } else { "false".clone() })
+    o.push(",\"startMinute\":")
+    std.text.push_u64(mut o, s.start_minute.to_u64())
+    o.push(",\"stopMinute\":")
+    std.text.push_u64(mut o, s.stop_minute.to_u64())
+    o.push(",\"days\":")
+    std.text.push_u64(mut o, s.days.to_u64())
+    o.push(",\"oneTime\":")
+    match s.one_time {
+        .Some(d) => o.push(q(date_str(d))),
+        .None => o.push("null"),
+    }
+    o.push(",\"repeatMinutes\":")
+    std.text.push_u64(mut o, s.repeat_minutes.to_u64())
+    o.push(",\"retryCap\":")
+    match s.retry_cap {
+        .Some(c) => std.text.push_u64(mut o, c.to_u64()),
+        .None => o.push("null"),
+    }
+    o.push("}")
+    o
+}
+
+pub fn queue_view(qv: bloodidm.queue.Queue) -> QueueView {
+    let its: Vec<str> = []
+    for it in qv.items { its.push(bloodidm.job.JobId.to_wire(it)) }
+    QueueView {
+        id: qv.id.raw,
+        name: qv.name.clone(),
+        concurrency: qv.concurrency,
+        active: qv.active,
+        items: its,
+        schedule: qv.schedule.clone(),
+    }
+}
+
+pub fn queue_view_json(v: QueueView) -> str {
+    let s: str = "{\"id\":"
+    std.text.push_u64(mut s, v.id.to_u64())
+    s.push(",\"name\":")
+    s.push(q(v.name.clone()))
+    s.push(",\"concurrency\":")
+    std.text.push_u64(mut s, v.concurrency.to_u64())
+    s.push(",\"active\":")
+    s.push(if v.active { "true".clone() } else { "false".clone() })
+    s.push(",\"items\":[")
+    let first: bool = true
+    for it in v.items {
+        if !first { s.push(",") }
+        s.push(q(it.clone()))
+        first = false
+    }
+    s.push("],\"schedule\":")
+    s.push(schedule_json(v.schedule.clone()))
+    s.push("}")
+    s
+}
+
+pub fn queue_json(qv: bloodidm.queue.Queue) -> str {
+    queue_view_json(queue_view(qv))
+}
+
+pub fn category_view(c: bloodidm.queue.Category) -> CategoryView {
+    CategoryView {
+        name: c.name.clone(),
+        folder: c.folder.clone(),
+        extensions: c.extensions.clone(),
+        sites: c.sites.clone(),
+        builtin: c.builtin,
+    }
+}
+
+priv fn str_array_json(xs: Vec<str>) -> str {
+    let s: str = "["
+    let first: bool = true
+    for x in xs {
+        if !first { s.push(",") }
+        s.push(q(x.clone()))
+        first = false
+    }
+    s.push("]")
+    s
+}
+
+pub fn category_view_json(v: CategoryView) -> str {
+    let s: str = "{\"name\":"
+    s.push(q(v.name.clone()))
+    s.push(",\"folder\":")
+    s.push(q(v.folder.clone()))
+    s.push(",\"extensions\":")
+    s.push(str_array_json(v.extensions.clone()))
+    s.push(",\"sites\":")
+    s.push(str_array_json(v.sites.clone()))
+    s.push(",\"builtin\":")
+    s.push(if v.builtin { "true".clone() } else { "false".clone() })
+    s.push("}")
+    s
+}
+
+pub fn category_json(c: bloodidm.queue.Category) -> str {
+    category_view_json(category_view(c))
+}
+
+pub fn job_details_json(d: JobDetailsView) -> str {
+    let s: str = "{\"destPath\":"
+    match d.dest_path {
+        .Some(p) => s.push(q(p)),
+        .None => s.push("null"),
+    }
+    s.push(",\"category\":")
+    s.push(q(d.category.clone()))
+    s.push(",\"queue\":")
+    s.push(q(d.queue.clone()))
+    s.push(",\"sizeKnown\":")
+    s.push(if d.size_known { "true".clone() } else { "false".clone() })
+    s.push(",\"rangesSupported\":")
+    s.push(if d.ranges_supported { "true".clone() } else { "false".clone() })
+    s.push(",\"maxConnections\":")
+    std.text.push_u64(mut s, d.max_connections.to_u64())
+    s.push(",\"speedCapBps\":")
+    match d.speed_cap_bps {
+        .Some(n) => std.text.push_u64(mut s, n),
+        .None => s.push("null"),
+    }
+    s.push(",\"attempts\":")
+    std.text.push_u64(mut s, d.attempts.to_u64())
+    s.push(",\"createdAtS\":")
+    std.text.push_u64(mut s, d.created_at_s)
+    s.push(",\"updatedAtS\":")
+    std.text.push_u64(mut s, d.updated_at_s)
+    s.push(",\"segments\":[")
+    let first: bool = true
+    for sg in d.segments {
+        if !first { s.push(",") }
+        s.push("{\"id\":")
+        std.text.push_u64(mut s, sg.id.to_u64())
+        s.push(",\"start\":")
+        std.text.push_u64(mut s, sg.start)
+        s.push(",\"end\":")
+        match sg.end {
+            .Some(e) => std.text.push_u64(mut s, e),
+            .None => s.push("null"),
+        }
+        s.push(",\"done\":")
+        std.text.push_u64(mut s, sg.done)
+        s.push(",\"state\":")
+        s.push(q(sg.state.clone()))
+        s.push("}")
+        first = false
+    }
+    s.push("]}")
+    s
+}

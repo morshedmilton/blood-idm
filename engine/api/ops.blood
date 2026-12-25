@@ -1,0 +1,176 @@
+// Registry mutation operations + state persistence + runner wake for API dispatch.
+namespace bloodidm.api
+
+pub enum Op {
+    AddJob { spec: bloodidm.job.DownloadSpec, now: u64 }
+    BatchAdd { specs: Vec<bloodidm.job.DownloadSpec>, now: u64 }
+    Pause { id: bloodidm.job.JobId, now: u64 }
+    Resume { id: bloodidm.job.JobId, now: u64 }
+    Cancel { id: bloodidm.job.JobId, now: u64 }
+    SetLimits { id: bloodidm.job.JobId, speed: Option<u64>, mc: Option<u32>, now: u64 }
+    RemoveJob { id: bloodidm.job.JobId, delete_file: bool }
+    QueueCreate { name: str }
+    QueueRemove { name: str, now: u64 }
+    QueueStart { name: str, now: u64 }
+    QueueStop { name: str, now: u64 }
+    QueueAddJob { name: str, id: bloodidm.job.JobId, now: u64 }
+    QueueRemoveJob { name: str, id: bloodidm.job.JobId, now: u64 }
+    QueueSetConcurrency { name: str, c: u32 }
+    QueueSetSchedule { name: str, sched: bloodidm.queue.Schedule }
+    CategoryAdd { name: str, folder: str, extensions: Vec<str>, sites: Vec<str> }
+    CategoryUpdate { name: str, folder: Option<str>, extensions: Option<Vec<str>>, sites: Option<Vec<str>> }
+    CategoryRemove { name: str }
+    SettingsSet { pairs: Vec<(str, str)>, now: u64 }
+}
+
+pub enum OpResult {
+    Job(bloodidm.job.Job)
+    Batch(Vec<bloodidm.queue.BatchItem>)
+    Queue(bloodidm.queue.Queue)
+    Category(bloodidm.queue.Category)
+    Settings(Vec<(str, str)>)
+    Unit
+    RemoveDest(Option<str>)
+}
+
+priv fn persist_core(store: bloodidm.store.Store, core: bloodidm.queue.RegistryCore) -> Result<(), bloodidm.api.ApiError> needs { std.sys.Fs } {
+    let reg: bloodidm.queue.Registry = bloodidm.queue.reg_of_core(core.clone())
+    let txt: str = bloodidm.queue.encode_state(reg)
+    let r: Result<(), bloodidm.api.ApiError> = try {
+        Result<(), bloodidm.api.ApiError>.Ok { value: store.write_state(txt)? }
+    } catch {
+        std.sys.IoError { .. } => Result<(), bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.Internal },
+        _ => Result<(), bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.Internal },
+    }
+    r
+}
+
+priv fn run_op(mut reg: bloodidm.queue.Registry, op: Op) -> OpResult needs { std.tasks.Tasks } fails { bloodidm.api.ApiError } {
+    match op {
+        .AddJob { spec, now } => OpResult.Job(bloodidm.queue.add_job(mut reg, spec, now)?),
+        .BatchAdd { specs, now } => {
+            let out: Vec<bloodidm.queue.BatchItem> = []
+            for sp in specs {
+                let r: Result<bloodidm.job.Job, bloodidm.api.ApiError> = try {
+                    Result<bloodidm.job.Job, bloodidm.api.ApiError>.Ok { value: bloodidm.queue.add_job(mut reg, sp, now)? }
+                } catch {
+                    e => Result<bloodidm.job.Job, bloodidm.api.ApiError>.Err { error: e },
+                }
+                match move r {
+                    .Ok(j) => out.push(bloodidm.queue.BatchItem.Ok { id: j.id }),
+                    .Err(e) => out.push(bloodidm.queue.BatchItem.Err { code: e.wire_code(), message: e.message() }),
+                }
+            }
+            OpResult.Batch(out)
+        }
+        .Pause { id, now } => OpResult.Job(bloodidm.queue.pause(mut reg, id, now)?),
+        .Resume { id, now } => OpResult.Job(bloodidm.queue.resume(mut reg, id, now)?),
+        .Cancel { id, now } => OpResult.Job(bloodidm.queue.cancel(mut reg, id, now)?),
+        .SetLimits { id, speed, mc, now } => OpResult.Job(bloodidm.queue.set_limits(mut reg, id, speed, mc, now)?),
+        .RemoveJob { id, delete_file } => {
+            let j: bloodidm.job.Job = bloodidm.queue.job_status(reg, id)?
+            let st: bloodidm.job.JobState = j.state
+            if st != .Complete && st != .Cancelled && st != .Error {
+                fail bloodidm.api.ApiError.BadState { state: bloodidm.job.JobState.wire(st) }
+            }
+            let dest: Option<str> = if delete_file && st == .Complete { j.dest_path() } else { .None }
+            let ji: u64 = bloodidm.queue.find_job_idx(reg, id) ?? 0
+            let jobs: Vec<bloodidm.job.Job> = []
+            for i in 0..reg.jobs.len() { if i != ji { jobs.push(reg.jobs[i].clone()) } }
+            reg.jobs = jobs
+            bloodidm.queue.queue_clear_id(mut reg, id)
+            OpResult.RemoveDest(dest)
+        }
+        .QueueCreate { name } => OpResult.Queue(bloodidm.queue.queue_create(mut reg, name)?),
+        .QueueRemove { name, now } => { let _ = bloodidm.queue.queue_remove(mut reg, name, now)?; OpResult.Unit }
+        .QueueStart { name, now } => OpResult.Queue(bloodidm.queue.queue_start(mut reg, name, now)?),
+        .QueueStop { name, now } => OpResult.Queue(bloodidm.queue.queue_stop(mut reg, name, now)?),
+        .QueueAddJob { name, id, now } => OpResult.Job(bloodidm.queue.queue_add_job(mut reg, name, id, now)?),
+        .QueueRemoveJob { name, id, now } => OpResult.Job(bloodidm.queue.queue_remove_job(mut reg, name, id, now)?),
+        .QueueSetConcurrency { name, c } => OpResult.Queue(bloodidm.queue.queue_set_concurrency(mut reg, name, c)?),
+        .QueueSetSchedule { name, sched } => OpResult.Queue(bloodidm.queue.queue_set_schedule(mut reg, name, sched)?),
+        .CategoryAdd { name, folder, extensions, sites } => OpResult.Category(bloodidm.queue.category_add(mut reg, name, folder, extensions, sites)?),
+        .CategoryUpdate { name, folder, extensions, sites } => OpResult.Category(bloodidm.queue.category_update(mut reg, name, folder, extensions, sites)?),
+        .CategoryRemove { name } => { let _ = bloodidm.queue.category_remove(mut reg, name)?; OpResult.Unit }
+        .SettingsSet { pairs, now } => OpResult.Settings(bloodidm.queue.settings_set(mut reg, pairs, now)?),
+    }
+}
+
+pub fn with_op(h: bloodidm.queue.EngineHandle, op: Op) -> Result<OpResult, bloodidm.api.ApiError> needs { std.sys.Fs, std.tasks.Tasks } {
+    let store: bloodidm.store.Store = bloodidm.store.Store { data_dir: h.store.data_dir.clone(), temp_root: h.store.temp_root.clone() }
+    let rr: Result<OpResult, bloodidm.api.ApiError> = std.sync.Shared.with_mutex<bloodidm.queue.RegistryCore, Result<OpResult, bloodidm.api.ApiError>>(h.reg, |mut core: bloodidm.queue.RegistryCore| -> Result<OpResult, bloodidm.api.ApiError> {
+        let reg: bloodidm.queue.Registry = bloodidm.queue.reg_of_core(core.clone())
+        let res: Result<OpResult, bloodidm.api.ApiError> = try {
+            Result<OpResult, bloodidm.api.ApiError>.Ok { value: run_op(mut reg, op)? }
+        } catch {
+            e => Result<OpResult, bloodidm.api.ApiError>.Err { error: e },
+        }
+        match res {
+            .Ok(v) => {
+                core = bloodidm.queue.core_of(reg)
+                let p: Result<(), bloodidm.api.ApiError> = persist_core(store, core.clone())
+                match p {
+                    .Ok(_) => Result<OpResult, bloodidm.api.ApiError>.Ok { value: v },
+                    .Err(e) => Result<OpResult, bloodidm.api.ApiError>.Err { error: e },
+                }
+            }
+            .Err(e) => Result<OpResult, bloodidm.api.ApiError>.Err { error: e },
+        }
+    })
+    match move rr {
+        .Ok(v) => {
+            bloodidm.queue.EngineHandle.wake(h)
+            Result<OpResult, bloodidm.api.ApiError>.Ok { value: v }
+        }
+        .Err(e) => Result<OpResult, bloodidm.api.ApiError>.Err { error: e },
+    }
+}
+
+pub fn op_job(h: bloodidm.queue.EngineHandle, op: Op) -> Result<bloodidm.job.Job, bloodidm.api.ApiError> needs { std.sys.Fs, std.tasks.Tasks } {
+    match with_op(h, op)? {
+        OpResult.Job(j) => Result<bloodidm.job.Job, bloodidm.api.ApiError>.Ok { value: j },
+        _ => Result<bloodidm.job.Job, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.Internal },
+    }
+}
+
+pub fn op_batch(h: bloodidm.queue.EngineHandle, op: Op) -> Result<Vec<bloodidm.queue.BatchItem>, bloodidm.api.ApiError> needs { std.sys.Fs, std.tasks.Tasks } {
+    match with_op(h, op)? {
+        OpResult.Batch(v) => Result<Vec<bloodidm.queue.BatchItem>, bloodidm.api.ApiError>.Ok { value: v },
+        _ => Result<Vec<bloodidm.queue.BatchItem>, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.Internal },
+    }
+}
+
+pub fn op_queue(h: bloodidm.queue.EngineHandle, op: Op) -> Result<bloodidm.queue.Queue, bloodidm.api.ApiError> needs { std.sys.Fs, std.tasks.Tasks } {
+    match with_op(h, op)? {
+        OpResult.Queue(q) => Result<bloodidm.queue.Queue, bloodidm.api.ApiError>.Ok { value: q },
+        _ => Result<bloodidm.queue.Queue, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.Internal },
+    }
+}
+
+pub fn op_category(h: bloodidm.queue.EngineHandle, op: Op) -> Result<bloodidm.queue.Category, bloodidm.api.ApiError> needs { std.sys.Fs, std.tasks.Tasks } {
+    match with_op(h, op)? {
+        OpResult.Category(c) => Result<bloodidm.queue.Category, bloodidm.api.ApiError>.Ok { value: c },
+        _ => Result<bloodidm.queue.Category, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.Internal },
+    }
+}
+
+pub fn op_unit(h: bloodidm.queue.EngineHandle, op: Op) -> Result<(), bloodidm.api.ApiError> needs { std.sys.Fs, std.tasks.Tasks } {
+    match with_op(h, op)? {
+        OpResult.Unit => Result<(), bloodidm.api.ApiError>.Ok { value: () },
+        _ => Result<(), bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.Internal },
+    }
+}
+
+pub fn op_settings(h: bloodidm.queue.EngineHandle, op: Op) -> Result<Vec<(str, str)>, bloodidm.api.ApiError> needs { std.sys.Fs, std.tasks.Tasks } {
+    match with_op(h, op)? {
+        OpResult.Settings(v) => Result<Vec<(str, str)>, bloodidm.api.ApiError>.Ok { value: v },
+        _ => Result<Vec<(str, str)>, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.Internal },
+    }
+}
+
+pub fn op_remove_dest(h: bloodidm.queue.EngineHandle, op: Op) -> Result<Option<str>, bloodidm.api.ApiError> needs { std.sys.Fs, std.tasks.Tasks } {
+    match with_op(h, op)? {
+        OpResult.RemoveDest(d) => Result<Option<str>, bloodidm.api.ApiError>.Ok { value: d },
+        _ => Result<Option<str>, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.Internal },
+    }
+}

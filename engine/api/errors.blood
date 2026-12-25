@@ -4,6 +4,7 @@ namespace bloodidm.api
 @derive(Eq, Show)
 pub enum ApiError {
     InvalidParam { field: str }
+    InvalidParamScheme { field: str, scheme: str }
     TooLarge { field: str, limit: u64 }
     NotFound { field: str }
     Duplicate { job_id: str }
@@ -46,7 +47,7 @@ pub fn ApiError.jsonrpc_code(e: ApiError) -> i32 {
 
 pub fn ApiError.wire_code(e: ApiError) -> str {
     match e {
-        .InvalidParam { .. } => "E_INVALID_PARAM",
+        .InvalidParam { .. } | .InvalidParamScheme { .. } => "E_INVALID_PARAM",
         .TooLarge { .. } => "E_TOO_LARGE",
         .NotFound { .. } => "E_NOT_FOUND",
         .Duplicate { .. } => "E_DUPLICATE",
@@ -57,7 +58,7 @@ pub fn ApiError.wire_code(e: ApiError) -> str {
 
 pub fn ApiError.message(e: ApiError) -> str {
     match e {
-        .InvalidParam { .. } => "invalid parameter",
+        .InvalidParam { .. } | .InvalidParamScheme { .. } => "invalid parameter",
         .TooLarge { .. } => "value too large",
         .NotFound { .. } => "not found",
         .Duplicate { .. } => "an active job with this URL exists",
@@ -71,6 +72,14 @@ pub fn ApiError.data_json(e: ApiError) -> str {
         .InvalidParam { field } => {
             let s: str = "{\"code\":\"E_INVALID_PARAM\",\"field\":"
             s.push(json_quote(field.clone()))
+            s.push("}")
+            s
+        }
+        .InvalidParamScheme { field, scheme } => {
+            let s: str = "{\"code\":\"E_INVALID_PARAM\",\"field\":"
+            s.push(json_quote(field.clone()))
+            s.push(",\"scheme\":")
+            s.push(json_quote(scheme.clone()))
             s.push("}")
             s
         }

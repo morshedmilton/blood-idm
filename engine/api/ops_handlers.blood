@@ -1,0 +1,149 @@
+// category.*, settings.* and quota.status JSON-RPC handlers.
+namespace bloodidm.api
+
+priv fn category_reply(c: bloodidm.queue.Category) -> str {
+    let s: str = "{\"category\":"
+    s.push(category_view_json(category_view(c)))
+    s.push("}")
+    s
+}
+
+pub fn dispatch_ops(method: str, params: std.json.Cursor, h: bloodidm.queue.EngineHandle) -> Result<Option<str>, bloodidm.api.ApiError> needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
+    if method == "category.list" {
+        let list: Vec<bloodidm.queue.Category> = std.sync.Shared.with_mutex<bloodidm.queue.RegistryCore, Vec<bloodidm.queue.Category>>(h.reg, |mut core: bloodidm.queue.RegistryCore| -> Vec<bloodidm.queue.Category> {
+            let reg: bloodidm.queue.Registry = bloodidm.queue.reg_of_core(core.clone())
+            bloodidm.queue.category_list(reg)
+        })
+        let s: str = "{\"categories\":["
+        let first: bool = true
+        for c in list {
+            if !first { s.push(",") }
+            s.push(category_view_json(category_view(c)))
+            first = false
+        }
+        s.push("]}")
+        return Result<Option<str>, bloodidm.api.ApiError>.Ok { value: .Some(s) }
+    }
+    if method == "category.add" {
+        let name: str = req_str(params, "name".clone())?
+        let folder: str = req_str(params, "folder".clone())?
+        let exts: Vec<str> = req_str_array(params, "extensions".clone())?
+        let sites: Vec<str> = req_str_array(params, "sites".clone())?
+        let r: Result<bloodidm.queue.Category, bloodidm.api.ApiError> = op_category(h, Op.CategoryAdd { name: name.clone(), folder: folder.clone(), extensions: exts.clone(), sites: sites.clone() })
+        let c: bloodidm.queue.Category = match move r { .Ok(v) => v, .Err(e) => return Result<Option<str>, bloodidm.api.ApiError>.Err { error: e } }
+        return Result<Option<str>, bloodidm.api.ApiError>.Ok { value: .Some(category_reply(c)) }
+    }
+    if method == "category.update" {
+        let name: str = req_str(params, "name".clone())?
+        let folder: Option<str> = opt_str(params, "folder".clone())?
+        let exts: Option<Vec<str>> = opt_str_array(params, "extensions".clone())?
+        let sites: Option<Vec<str>> = opt_str_array(params, "sites".clone())?
+        let r: Result<bloodidm.queue.Category, bloodidm.api.ApiError> = op_category(h, Op.CategoryUpdate { name: name.clone(), folder: folder.clone(), extensions: exts.clone(), sites: sites.clone() })
+        let c: bloodidm.queue.Category = match move r { .Ok(v) => v, .Err(e) => return Result<Option<str>, bloodidm.api.ApiError>.Err { error: e } }
+        return Result<Option<str>, bloodidm.api.ApiError>.Ok { value: .Some(category_reply(c)) }
+    }
+    if method == "category.remove" {
+        let name: str = req_str(params, "name".clone())?
+        let r: Result<(), bloodidm.api.ApiError> = op_unit(h, Op.CategoryRemove { name: name.clone() })
+        match move r { .Ok(_) => (), .Err(e) => return Result<Option<str>, bloodidm.api.ApiError>.Err { error: e } }
+        return Result<Option<str>, bloodidm.api.ApiError>.Ok { value: .Some("{\"ok\":true}".clone()) }
+    }
+    if method == "settings.get" {
+        let keys: Option<Vec<str>> = match jfield(params, "keys".clone())? {
+            .None => .None,
+            .Some(v) => match jkind(v)? {
+                .Null => .None,
+                .Array => {
+                    let arr: Vec<str> = req_str_array(params, "keys".clone())?
+                    if arr.len() == 0 {
+                        return Result<Option<str>, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: "keys".clone() } }
+                    }
+                    if arr.len() > 64 {
+                        return Result<Option<str>, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.TooLarge { field: "keys".clone(), limit: 64 } }
+                    }
+                    .Some(arr)
+                }
+                _ => return Result<Option<str>, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: "keys".clone() } },
+            },
+        }
+        let r: Result<Vec<(str, str)>, bloodidm.api.ApiError> = std.sync.Shared.with_mutex<bloodidm.queue.RegistryCore, Result<Vec<(str, str)>, bloodidm.api.ApiError>>(h.reg, |mut core: bloodidm.queue.RegistryCore| -> Result<Vec<(str, str)>, bloodidm.api.ApiError> {
+            let reg: bloodidm.queue.Registry = bloodidm.queue.reg_of_core(core.clone())
+            try {
+                Result<Vec<(str, str)>, bloodidm.api.ApiError>.Ok { value: bloodidm.queue.settings_get(reg, keys.clone())? }
+            } catch {
+                e => Result<Vec<(str, str)>, bloodidm.api.ApiError>.Err { error: e },
+            }
+        })
+        let pairs: Vec<(str, str)> = match move r { .Ok(v) => v, .Err(e) => return Result<Option<str>, bloodidm.api.ApiError>.Err { error: e } }
+        let s: str = "{\"settings\":{"
+        let first: bool = true
+        for kv in pairs {
+            if !first { s.push(",") }
+            s.push(jquote(kv.0.clone()))
+            s.push(":")
+            s.push(kv.1.clone())
+            first = false
+        }
+        s.push("}}")
+        return Result<Option<str>, bloodidm.api.ApiError>.Ok { value: .Some(s) }
+    }
+    if method == "settings.set" {
+        let values: std.json.Cursor = match jfield(params, "values".clone())? {
+            .None => return Result<Option<str>, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: "values".clone() } },
+            .Some(v) => match jkind(v)? {
+                .Object => v,
+                _ => return Result<Option<str>, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: "values".clone() } },
+            },
+        }
+        let pairs: Vec<(str, str)> = []
+        let it: std.json.Cursor = values
+        loop {
+            match jnext_field(mut it)? {
+                .None => break,
+                .Some(f) => {
+                    if pairs.len() >= 64 {
+                        return Result<Option<str>, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.TooLarge { field: "values".clone(), limit: 64 } }
+                    }
+                    let k: str = jfield_key(f)?
+                    let raw: str = jraw(f.value)?
+                    pairs.push((k, raw))
+                }
+            }
+        }
+        if pairs.len() == 0 {
+            return Result<Option<str>, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: "values".clone() } }
+        }
+        let now: u64 = now_s()
+        let applied: Result<Vec<(str, str)>, bloodidm.api.ApiError> = op_settings(h, Op.SettingsSet { pairs: pairs.clone(), now: now })
+        let list: Vec<(str, str)> = match move applied { .Ok(v) => v, .Err(e) => return Result<Option<str>, bloodidm.api.ApiError>.Err { error: e } }
+        let s: str = "{\"settings\":{"
+        let first: bool = true
+        for kv in list {
+            if !first { s.push(",") }
+            s.push(jquote(kv.0.clone()))
+            s.push(":")
+            s.push(kv.1.clone())
+            first = false
+        }
+        s.push("}}")
+        return Result<Option<str>, bloodidm.api.ApiError>.Ok { value: .Some(s) }
+    }
+    if method == "quota.status" {
+        let now: u64 = now_s()
+        let v: bloodidm.queue.QuotaView = std.sync.Shared.with_mutex<bloodidm.queue.RegistryCore, bloodidm.queue.QuotaView>(h.reg, |mut core: bloodidm.queue.RegistryCore| -> bloodidm.queue.QuotaView {
+            let reg: bloodidm.queue.Registry = bloodidm.queue.reg_of_core(core.clone())
+            bloodidm.queue.quota_status(reg, now)
+        })
+        let s: str = "{\"enabled\":"
+        s.push(if v.enabled { "true".clone() } else { "false".clone() })
+        s.push(",\"usedBytes\":")
+        std.text.push_u64(mut s, v.used_bytes)
+        s.push(",\"limitBytes\":")
+        std.text.push_u64(mut s, v.limit_bytes)
+        s.push(",\"exceeded\":")
+        s.push(if v.exceeded { "true".clone() } else { "false".clone() })
+        s.push("}")
+        return Result<Option<str>, bloodidm.api.ApiError>.Ok { value: .Some(s) }
+    }
+    Result<Option<str>, bloodidm.api.ApiError>.Ok { value: .None }
+}

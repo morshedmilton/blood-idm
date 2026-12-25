@@ -1,0 +1,155 @@
+// job.* JSON-RPC handlers (UI-only methods included, §6.5.3).
+namespace bloodidm.api
+
+priv fn job_reply(j: bloodidm.job.Job) -> str {
+    let s: str = "{\"job\":"
+    s.push(job_view_json(job_view(j)))
+    s.push("}")
+    s
+}
+
+pub fn dispatch_jobs(method: str, params: std.json.Cursor, h: bloodidm.queue.EngineHandle) -> Result<Option<str>, bloodidm.api.ApiError> needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
+    if method == "job.list" {
+        let queue: Option<str> = opt_str(params, "queue".clone())?
+        let state: Option<str> = opt_str(params, "state".clone())?
+        let list: Vec<bloodidm.job.Job> = std.sync.Shared.with_mutex<bloodidm.queue.RegistryCore, Vec<bloodidm.job.Job>>(h.reg, |mut core: bloodidm.queue.RegistryCore| -> Vec<bloodidm.job.Job> {
+            let reg: bloodidm.queue.Registry = bloodidm.queue.reg_of_core(core.clone())
+            bloodidm.queue.job_list(reg, queue.clone(), state.clone())
+        })
+        let s: str = "{\"jobs\":["
+        let first: bool = true
+        for j in list {
+            if !first { s.push(",") }
+            s.push(job_view_json(job_view(j)))
+            first = false
+        }
+        s.push("]}")
+        return Result<Option<str>, bloodidm.api.ApiError>.Ok { value: .Some(s) }
+    }
+    if method == "job.details" {
+        let id: bloodidm.job.JobId = parse_job_id_param(params)?
+        let r: Result<bloodidm.job.Job, bloodidm.api.ApiError> = std.sync.Shared.with_mutex<bloodidm.queue.RegistryCore, Result<bloodidm.job.Job, bloodidm.api.ApiError>>(h.reg, |mut core: bloodidm.queue.RegistryCore| -> Result<bloodidm.job.Job, bloodidm.api.ApiError> {
+            let reg: bloodidm.queue.Registry = bloodidm.queue.reg_of_core(core.clone())
+            try {
+                Result<bloodidm.job.Job, bloodidm.api.ApiError>.Ok { value: bloodidm.queue.job_status(reg, id)? }
+            } catch {
+                e => Result<bloodidm.job.Job, bloodidm.api.ApiError>.Err { error: e },
+            }
+        })
+        let j: bloodidm.job.Job = match move r { .Ok(v) => v, .Err(e) => return Result<Option<str>, bloodidm.api.ApiError>.Err { error: e } }
+        let qname: str = std.sync.Shared.with_mutex<bloodidm.queue.RegistryCore, str>(h.reg, |mut core: bloodidm.queue.RegistryCore| -> str {
+            let reg: bloodidm.queue.Registry = bloodidm.queue.reg_of_core(core.clone())
+            for q in reg.queues { if q.id == j.queue_id { return q.name.clone() } }
+            "Main".clone()
+        })
+        let resume: Option<bloodidm.store.ResumeRecord> = try {
+            h.store.load_resume(id)?
+        } catch {
+            std.sys.IoError { .. } => .None,
+        }
+        let segs: Vec<bloodidm.transfer.Segment> = []
+        match resume {
+            .Some(rec) => {
+                for sg in rec.segments {
+                    let st: bloodidm.transfer.SegmentState = match sg.end {
+                        .Some(e) => {
+                            let len: u64 = if e >= sg.start { e - sg.start + 1 } else { 0 }
+                            if sg.done >= len { .Done } else { .Pending }
+                        }
+                        .None => .Pending,
+                    }
+                    segs.push(bloodidm.transfer.Segment { id: sg.id, start: sg.start, end: sg.end, done: sg.done, state: st })
+                }
+            }
+            .None => (),
+        }
+        let d: JobDetailsView = job_details_with_queue(j.clone(), qname, segs)
+        let s: str = "{\"job\":"
+        s.push(job_view_json(job_view(j)))
+        s.push(",\"details\":")
+        s.push(job_details_json(d))
+        s.push("}")
+        return Result<Option<str>, bloodidm.api.ApiError>.Ok { value: .Some(s) }
+    }
+    if method == "job.pause" || method == "job.resume" || method == "job.cancel" {
+        let id: bloodidm.job.JobId = parse_job_id_param(params)?
+        let now: u64 = now_s()
+        let op: Op = if method == "job.pause" {
+            Op.Pause { id: id, now: now }
+        } else if method == "job.resume" {
+            Op.Resume { id: id, now: now }
+        } else {
+            Op.Cancel { id: id, now: now }
+        }
+        let r: Result<bloodidm.job.Job, bloodidm.api.ApiError> = op_job(h, op)
+        let j: bloodidm.job.Job = match move r { .Ok(v) => v, .Err(e) => return Result<Option<str>, bloodidm.api.ApiError>.Err { error: e } }
+        return Result<Option<str>, bloodidm.api.ApiError>.Ok { value: .Some(job_reply(j)) }
+    }
+    if method == "job.remove" {
+        let id: bloodidm.job.JobId = parse_job_id_param(params)?
+        let delete_file: bool = opt_bool(params, "deleteFile".clone())? ?? false
+        let store: bloodidm.store.Store = bloodidm.store.Store { data_dir: h.store.data_dir.clone(), temp_root: h.store.temp_root.clone() }
+        let dest_opt: Result<Option<str>, bloodidm.api.ApiError> = op_remove_dest(h, Op.RemoveJob { id: id, delete_file: delete_file })
+        let dest: Option<str> = match move dest_opt { .Ok(v) => v, .Err(e) => return Result<Option<str>, bloodidm.api.ApiError>.Err { error: e } }
+        let rd: Result<(), bloodidm.api.ApiError> = try {
+            Result<(), bloodidm.api.ApiError>.Ok { value: store.remove_job_data(id)? }
+        } catch {
+            bloodidm.store.StoreError.Corrupt { .. } | bloodidm.store.StoreError.UnsupportedVersion { .. }
+            | bloodidm.store.StoreError.NotComplete { .. } | bloodidm.store.StoreError.SizeMismatch { .. }
+            | bloodidm.store.StoreError.PartMissing { .. } | bloodidm.store.StoreError.BadPath { .. } => Result<(), bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.Internal },
+            std.sys.IoError { .. } => Result<(), bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.Internal },
+        }
+        match move rd { .Ok(_) => (), .Err(e) => return Result<Option<str>, bloodidm.api.ApiError>.Err { error: e } }
+        match dest {
+            .Some(dp) => {
+                let er: Result<bool, std.sys.IoError> = try {
+                    Result<bool, std.sys.IoError>.Ok { value: std.sys.Fs.exists(dp.clone())? }
+                } catch {
+                    e => Result<bool, std.sys.IoError>.Err { error: e },
+                }
+                let exists: bool = match move er { .Ok(v) => v, .Err(_) => false }
+                if exists {
+                    let dr: Result<(), bloodidm.api.ApiError> = try {
+                        Result<(), bloodidm.api.ApiError>.Ok { value: std.sys.Fs.remove(dp)? }
+                    } catch {
+                        std.sys.IoError { .. } => Result<(), bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.Internal },
+                    }
+                    match move dr { .Ok(_) => (), .Err(e) => return Result<Option<str>, bloodidm.api.ApiError>.Err { error: e } }
+                }
+            }
+            .None => (),
+        }
+        return Result<Option<str>, bloodidm.api.ApiError>.Ok { value: .Some("{\"ok\":true}".clone()) }
+    }
+    if method == "job.set_limits" {
+        let id: bloodidm.job.JobId = parse_job_id_param(params)?
+        let speed: Option<u64> = match jfield(params, "speedCapBps".clone())? {
+            .None => return Result<Option<str>, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: "speedCapBps".clone() } },
+            .Some(v) => match jkind(v)? {
+                .Null => .None,
+                .Number => .Some(ju64(v)?),
+                _ => return Result<Option<str>, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: "speedCapBps".clone() } },
+            },
+        }
+        let mc_raw: Option<u64> = match jfield(params, "maxConnections".clone())? {
+            .None => return Result<Option<str>, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: "maxConnections".clone() } },
+            .Some(v) => match jkind(v)? {
+                .Null => .None,
+                .Number => .Some(ju64(v)?),
+                _ => return Result<Option<str>, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: "maxConnections".clone() } },
+            },
+        }
+        let mc: Option<u32> = match mc_raw {
+            .None => .None,
+            .Some(n) => {
+                if n > 4294967295 { return Result<Option<str>, bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.InvalidParam { field: "maxConnections".clone() } } }
+                .Some(n.to_u32())
+            }
+        }
+        let now: u64 = now_s()
+        let r: Result<bloodidm.job.Job, bloodidm.api.ApiError> = op_job(h, Op.SetLimits { id: id, speed: speed, mc: mc, now: now })
+        let j: bloodidm.job.Job = match move r { .Ok(v) => v, .Err(e) => return Result<Option<str>, bloodidm.api.ApiError>.Err { error: e } }
+        return Result<Option<str>, bloodidm.api.ApiError>.Ok { value: .Some(job_reply(j)) }
+    }
+    Result<Option<str>, bloodidm.api.ApiError>.Ok { value: .None }
+}

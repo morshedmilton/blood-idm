@@ -1,0 +1,201 @@
+// handle: routing, guards, auth and JSON-RPC envelope (§6.1, §6.4, §6.5).
+namespace bloodidm.api
+
+priv fn origin_ok(origin: str, port: u16) -> bool {
+    let want: str = "http://127.0.0.1:"
+    std.text.push_u64(mut want, port.to_u64())
+    if origin == want { return true }
+    let want2: str = "http://localhost:"
+    std.text.push_u64(mut want2, port.to_u64())
+    if origin == want2 { return true }
+    false
+}
+
+priv fn media_type_of(ct: str) -> str {
+    let semi: u64 = match std.text.find_sub_in(ct, 0, ct.len(), ";") {
+        .Some(i) => i,
+        .None => ct.len(),
+    }
+    std.text.trim(ct[0..semi].clone())
+}
+
+priv fn ui_headers(path: str) -> Vec<bloodidm.job.Header> {
+    let hs: Vec<bloodidm.job.Header> = []
+    hs.push(bloodidm.job.Header { name: "Content-Type".clone(), value: ui_content_type(path.clone()) })
+    hs.push(bloodidm.job.Header { name: "Cache-Control".clone(), value: "no-store".clone() })
+    let low: str = std.text.ascii_lower_str(path.clone())
+    if std.text.ends_with(low.clone(), ".html") {
+        hs.push(bloodidm.job.Header { name: "Content-Security-Policy".clone(), value: "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'".clone() })
+    }
+    hs
+}
+
+priv enum RpcParse { Malformed, Invalid, BadParams { id: str } }
+
+priv fn rget(c: std.json.Cursor, key: str) -> Result<Option<std.json.Cursor>, RpcParse> {
+    let r: Result<Option<std.json.Cursor>, std.json.Bad> = try {
+        Result<Option<std.json.Cursor>, std.json.Bad>.Ok { value: c.get_field(key)? }
+    } catch { e => Result<Option<std.json.Cursor>, std.json.Bad>.Err { error: e } }
+    match move r { .Ok(v) => Result<Option<std.json.Cursor>, RpcParse>.Ok { value: v }, .Err(_) => Result<Option<std.json.Cursor>, RpcParse>.Err { error: RpcParse.Malformed } }
+}
+
+priv fn rkind(c: std.json.Cursor) -> Result<std.json.Kind, RpcParse> {
+    let r: Result<std.json.Kind, std.json.Bad> = try {
+        Result<std.json.Kind, std.json.Bad>.Ok { value: c.kind()? }
+    } catch { e => Result<std.json.Kind, std.json.Bad>.Err { error: e } }
+    match move r { .Ok(v) => Result<std.json.Kind, RpcParse>.Ok { value: v }, .Err(_) => Result<std.json.Kind, RpcParse>.Err { error: RpcParse.Malformed } }
+}
+
+priv fn rstr(c: std.json.Cursor) -> Result<str, RpcParse> {
+    let r: Result<str, std.json.Bad> = try {
+        Result<str, std.json.Bad>.Ok { value: c.as_str()? }
+    } catch { e => Result<str, std.json.Bad>.Err { error: e } }
+    match move r { .Ok(v) => Result<str, RpcParse>.Ok { value: v }, .Err(_) => Result<str, RpcParse>.Err { error: RpcParse.Malformed } }
+}
+
+priv fn rraw(c: std.json.Cursor) -> Result<str, RpcParse> {
+    let r: Result<[u8], std.json.Bad> = try {
+        Result<[u8], std.json.Bad>.Ok { value: c.raw()? }
+    } catch { e => Result<[u8], std.json.Bad>.Err { error: e } }
+    match move r { .Ok(v) => Result<str, RpcParse>.Ok { value: std.text.from_utf8_lossy(v) }, .Err(_) => Result<str, RpcParse>.Err { error: RpcParse.Malformed } }
+}
+
+priv fn jsonrpc_parse(body: str) -> Result<(str, str, std.json.Cursor), RpcParse> {
+    let cur: std.json.Cursor = std.json.Cursor.new(body)
+    let kind: std.json.Kind = match rkind(cur) {
+        .Ok(k) => k,
+        .Err(e) => return Result<(str, str, std.json.Cursor), RpcParse>.Err { error: e.clone() },
+    }
+    if kind != .Object { return Result<(str, str, std.json.Cursor), RpcParse>.Err { error: RpcParse.Invalid } }
+    let jv_opt: Option<std.json.Cursor> = match rget(cur, "jsonrpc") {
+        .Ok(v) => v,
+        .Err(e) => return Result<(str, str, std.json.Cursor), RpcParse>.Err { error: e.clone() },
+    }
+    let jsonrpc: Option<str> = match jv_opt {
+        .None => .None,
+        .Some(v) => match rkind(v) {
+            .Ok(.Str) => match rstr(v) { .Ok(s) => .Some(s), .Err(_) => .None },
+            .Ok(_) => .None,
+            .Err(_) => .None,
+        },
+    }
+    if jsonrpc != .Some("2.0".clone()) { return Result<(str, str, std.json.Cursor), RpcParse>.Err { error: RpcParse.Invalid } }
+    let iv_opt: Option<std.json.Cursor> = match rget(cur, "id") {
+        .Ok(v) => v,
+        .Err(e) => return Result<(str, str, std.json.Cursor), RpcParse>.Err { error: e.clone() },
+    }
+    let id_raw: str = match iv_opt {
+        .None => return Result<(str, str, std.json.Cursor), RpcParse>.Err { error: RpcParse.Invalid },
+        .Some(v) => match rkind(v) {
+            .Ok(.Number) | .Ok(.Str) => match rraw(v) { .Ok(r) => r, .Err(e) => return Result<(str, str, std.json.Cursor), RpcParse>.Err { error: e.clone() } },
+            _ => return Result<(str, str, std.json.Cursor), RpcParse>.Err { error: RpcParse.Invalid },
+        },
+    }
+    let mv_opt: Option<std.json.Cursor> = match rget(cur, "method") {
+        .Ok(v) => v,
+        .Err(e) => return Result<(str, str, std.json.Cursor), RpcParse>.Err { error: e.clone() },
+    }
+    let method: str = match mv_opt {
+        .None => return Result<(str, str, std.json.Cursor), RpcParse>.Err { error: RpcParse.Invalid },
+        .Some(v) => match rkind(v) {
+            .Ok(.Str) => match rstr(v) { .Ok(s) => s, .Err(e) => return Result<(str, str, std.json.Cursor), RpcParse>.Err { error: e.clone() } },
+            .Ok(_) => return Result<(str, str, std.json.Cursor), RpcParse>.Err { error: RpcParse.Invalid },
+            .Err(e) => return Result<(str, str, std.json.Cursor), RpcParse>.Err { error: e.clone() },
+        },
+    }
+    let pv_opt: Option<std.json.Cursor> = match rget(cur, "params") {
+        .Ok(v) => v,
+        .Err(e) => return Result<(str, str, std.json.Cursor), RpcParse>.Err { error: e.clone() },
+    }
+    let params: std.json.Cursor = match pv_opt {
+        .None => std.json.Cursor.new("{}"),
+        .Some(v) => match rkind(v) {
+            .Ok(.Object) => v,
+            .Ok(_) => return Result<(str, str, std.json.Cursor), RpcParse>.Err { error: RpcParse.BadParams { id: id_raw.clone() } },
+            .Err(e) => return Result<(str, str, std.json.Cursor), RpcParse>.Err { error: e.clone() },
+        },
+    }
+    Result<(str, str, std.json.Cursor), RpcParse>.Ok { value: (id_raw, method.clone(), params) }
+}
+
+priv fn handle_rpc(body: str, h: bloodidm.queue.EngineHandle) -> HttpReply needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
+    let parsed: Result<(str, str, std.json.Cursor), RpcParse> = jsonrpc_parse(body.clone())
+    let triple: (str, str, std.json.Cursor) = match move parsed {
+        .Ok(v) => v,
+        .Err(RpcParse.Malformed) => return rpc_error("null".clone(), -32700, "parse error", .None),
+        .Err(RpcParse.Invalid) => return rpc_error("null".clone(), -32600, "invalid request", .None),
+        .Err(RpcParse.BadParams { id }) => return rpc_error(id.clone(), -32602, "invalid params", .None),
+    }
+    let id_raw: str = triple.0
+    let method: str = triple.1
+    let params: std.json.Cursor = triple.2
+    if !method_known(method.clone()) {
+        return rpc_error(id_raw.clone(), -32601, "method not found", .None)
+    }
+    match dispatch_method(method.clone(), params, h) {
+        .Ok(result_json) => rpc_result(id_raw, result_json),
+        .Err(e) => rpc_app_error(id_raw, e),
+    }
+}
+pub fn handle(req: HttpReq, h: bloodidm.queue.EngineHandle, ui_root: str) -> HttpReply needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
+    let port: u16 = h.port
+    let want_host: str = "127.0.0.1:"
+    std.text.push_u64(mut want_host, port.to_u64())
+    if req.host != want_host {
+        return rpc_auth_error("forbidden".clone())
+    }
+    if req.path == "/ui" || std.text.starts_with(req.path.clone(), "/ui/") {
+        if req.method != "GET" {
+            return HttpReply { status: 405, headers: [], body: Vec.with_capacity(0) }
+        }
+        let fp: Option<str> = ui_file_path(ui_root.clone(), req.path.clone())
+        let path: str = match fp {
+            .Some(p) => p,
+            .None => return HttpReply { status: 404, headers: [], body: Vec.with_capacity(0) },
+        }
+        let fr: Result<Vec<u8>, std.sys.IoError> = try {
+            Result<Vec<u8>, std.sys.IoError>.Ok { value: std.sys.Fs.read(path.clone())? }
+        } catch {
+            e => Result<Vec<u8>, std.sys.IoError>.Err { error: e },
+        }
+        let body: Vec<u8> = match move fr { .Ok(v) => v, .Err(_) => return HttpReply { status: 404, headers: [], body: Vec.with_capacity(0) } }
+        let hs: Vec<bloodidm.job.Header> = ui_headers(path.clone())
+        return HttpReply { status: 200, headers: hs, body: body }
+    }
+    if req.path == "/rpc" {
+        if req.method != "POST" {
+            return HttpReply { status: 405, headers: [], body: Vec.with_capacity(0) }
+        }
+        match req.origin {
+            .Some(o) => if !origin_ok(o, port) {
+                return rpc_auth_error("forbidden".clone())
+            },
+            .None => (),
+        }
+        let ct_ok: bool = match req.content_type {
+            .None => false,
+            .Some(ct) => media_type_of(ct) == "application/json",
+        }
+        if !ct_ok {
+            return rpc_error("null".clone(), -32600, "invalid request", .None)
+        }
+        let auth_ok: bool = match req.authorization {
+            .None => false,
+            .Some(a) => {
+                if std.text.starts_with(a.clone(), "Bearer ") {
+                    token_matches(a[7..].clone(), h.token.clone())
+                } else {
+                    false
+                }
+            },
+        }
+        if !auth_ok {
+            return rpc_auth_error("unauthorized".clone())
+        }
+        if req.body.len() > bloodidm.queue.API_MAX_BODY_BYTES {
+            return json_reply(413, "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32600,\"message\":\"payload too large\"}}".clone())
+        }
+        return handle_rpc(req.body, h)
+    }
+    HttpReply { status: 404, headers: [], body: Vec.with_capacity(0) }
+}
