@@ -398,7 +398,9 @@ priv fn plan_has_segment(plan: Plan, id: u32) -> bool {
 }
 
 priv fn header_is_secret(name: str) -> bool {
-    std.text.eq_ignore_ascii_case(name, "authorization") || std.text.eq_ignore_ascii_case(name, "cookie")
+    std.text.eq_ignore_ascii_case(name, "authorization")
+        || std.text.eq_ignore_ascii_case(name, "proxy-authorization")
+        || std.text.eq_ignore_ascii_case(name, "cookie")
 }
 
 priv fn drop_secret_headers(hs: Vec<bloodidm.job.Header>) -> Vec<bloodidm.job.Header> {

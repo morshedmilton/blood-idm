@@ -19,10 +19,11 @@ pub fn header_len(buf: [u8], at: u64) -> u32 {
         | (buf[at + 3].to_u32() << 24)
 }
 
-/// Encodes one frame; fails with the payload length when it would exceed the 1 MiB §3.2 limit.
+/// Encodes one frame; fails with the payload length when it is 0/1 bytes (a receiver treats those as
+/// BadLength, §3) or would exceed the 1 MiB §3.2 limit.
 pub fn encode_frame(payload: str) -> Result<Vec<u8>, u64> {
     let n: u64 = payload.len()
-    if n > MAX_MESSAGE_BYTES { return Result<Vec<u8>, u64>.Err { error: n } }
+    if n < 2 || n > MAX_MESSAGE_BYTES { return Result<Vec<u8>, u64>.Err { error: n } }
     let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(n + FRAME_HEADER_BYTES)
     let v: u32 = n.to_u32()
     out.push_byte((v & 255).to_u8())

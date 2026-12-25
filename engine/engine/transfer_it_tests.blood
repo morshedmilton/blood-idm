@@ -15,6 +15,7 @@ priv struct ItLog {
     range: Option<str>
     auth: Option<str>
     cookie: Option<str>
+    proxy_auth: Option<str>
 }
 
 priv struct ItState {
@@ -169,8 +170,9 @@ priv fn it_handle_conn(move fd: std.os.Fd, cfg: ItCfg, shared: std.sync.Shared<s
     let range_opt: Option<str> = it_header(text.clone(), "range")
     let auth_opt: Option<str> = it_header(text.clone(), "authorization")
     let cookie_opt: Option<str> = it_header(text.clone(), "cookie")
+    let proxy_opt: Option<str> = it_header(text.clone(), "proxy-authorization")
     let _ = std.sync.Shared.with_mutex<ItState, ()>(shared, |mut st: ItState| {
-        st.logs.push(ItLog { path: path.clone(), range: range_opt.clone(), auth: auth_opt.clone(), cookie: cookie_opt.clone() })
+        st.logs.push(ItLog { path: path.clone(), range: range_opt.clone(), auth: auth_opt.clone(), cookie: cookie_opt.clone(), proxy_auth: proxy_opt.clone() })
         st.count = st.count + 1
     })
     if path == "/missing" {
@@ -367,7 +369,7 @@ priv fn it_logs(shared: std.sync.Shared<std.sync.Mutex<ItState>>) -> Vec<ItLog> 
     std.sync.Shared.with_mutex<ItState, Vec<ItLog>>(shared, |mut st: ItState| -> Vec<ItLog> {
         let out: Vec<ItLog> = []
         for l in st.logs {
-            out.push(ItLog { path: l.path.clone(), range: l.range.clone(), auth: l.auth.clone(), cookie: l.cookie.clone() })
+            out.push(ItLog { path: l.path.clone(), range: l.range.clone(), auth: l.auth.clone(), cookie: l.cookie.clone(), proxy_auth: l.proxy_auth.clone() })
         }
         out
     })
@@ -655,7 +657,7 @@ test "416 reconciliation clips the plan and finishes with the new size" {
     }
 }
 
-test "redirect drops Authorization and Cookie on origin change" {
+test "redirect drops Authorization, Proxy-Authorization and Cookie on origin change" {
     provide {
         std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Live, std.sys.Dns.Live,
         std.tasks.Tasks = std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32
@@ -682,6 +684,7 @@ test "redirect drops Authorization and Cookie on origin change" {
         let hs: Vec<bloodidm.job.Header> = []
         hs.push(bloodidm.job.Header { name: "Authorization".clone(), value: "Bearer fixture-value".clone() })
         hs.push(bloodidm.job.Header { name: "Cookie".clone(), value: "sid=fixture-value".clone() })
+        hs.push(bloodidm.job.Header { name: "Proxy-Authorization".clone(), value: "Basic fixture-proxy".clone() })
         let job: bloodidm.job.Job = it_job(5, port, "/old", out_dir.clone(), hs, .None, 4)?
         let (pch, sink): (std.sync.Channel<Progress>, std.sync.Sink<Progress>) = it_sink()
         defer { let _ = std.sync.Channel.into_vec<Progress>(move pch) }
@@ -716,8 +719,9 @@ test "redirect drops Authorization and Cookie on origin change" {
                 old_seen = true
                 assert l.auth.is_some()
                 assert l.cookie.is_some()
+                assert l.proxy_auth.is_some()
             } else {
-                if l.auth.is_some() || l.cookie.is_some() { leaked = true }
+                if l.auth.is_some() || l.cookie.is_some() || l.proxy_auth.is_some() { leaked = true }
             }
         }
         assert old_seen

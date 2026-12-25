@@ -1,16 +1,16 @@
 # PD gate evidence (engine-spec / AGENT.md §3)
 
-- Date (UTC): 2026-12-25 16:09:07
+- Date (UTC): 2026-12-25 22:15:12
 - Host: nt win32; Python 3.15.3
 - Driver: `E:\! Don't Sleep\Blood IDM\build\pd_gate.exe` (built by `scripts\pd-gate.cmd`) via `scripts\native.cmd build engine.gate.main -o build\pd_gate.exe`
-- Fixture: Python stdlib ThreadingHTTPServer on 127.0.0.1:55881, deterministic 1 MiB SHAKE-256 pattern, total 1073741824 bytes, global rate 48.0 MiB/s
+- Fixture: Python stdlib ThreadingHTTPServer on 127.0.0.1:62975, deterministic 1 MiB SHAKE-256 pattern, total 1073741824 bytes, global rate 48.0 MiB/s
 - Expected SHA-256: `d9cc0d0aa9aa3eb87724bdddb7bb20a21b7632085372697a58166776b503ea0e`
 - Per scenario: real `bloodidm.queue.boot` + `bloodidm.api.serve` + `download.add` over local JSON-RPC + `bloodidm.queue.run_engine` + `bloodidm.transfer.run`.
 - Reproduce: `MSYS_NO_PATHCONV=1 cmd /c "scripts\pd-gate.cmd"` (builds driver, runs `python tests\pd_gate.py build\pd_gate.exe` with size=1073741824, rate=48.0 MiB/s, speed-cap=32.0 MiB/s, min-segments=16; stdout is this file).
 
 ## HTTPS attempt (required by PD gate)
 
-- URL `https://127.0.0.1:55881/gate.bin`; jobId `1`; `download.add start=true` over local JSON-RPC.
+- URL `https://127.0.0.1:62975/gate.bin`; jobId `1`; `download.add start=true` over local JSON-RPC.
 - After 3 s: job state=`connecting`, bytesDone=0, error=`None`; fixture requests so far=0 (must stay 0: no plaintext downgrade).
 - No terminal job state: driver timed out waiting for terminal job
 - Engine fails closed before TLS: `engine/protocols/http.blood:1090` returns `ProtoError.Tls { reason: "https is not supported in this build" }`.
@@ -19,44 +19,44 @@
 
 ## Scenario 1: fresh download, 16 connections/segments
 
-- jobId `1`, URL `http://127.0.0.1:55881/gate.bin`; `settings.set general.max_connections=16`; `download.add start=true`.
-- Elapsed 23.199 s; marker=`{'jobId': '1', 'state': 'complete', 'downloaded': 1073741824, 'total': 1073741824}`; driver rc=0
-- Output `C:\Users\morsh\AppData\Local\Temp\blood-pd-gate-hs750rm0\full\downloads\BloodIDM\Other\gate.bin` size=1073741824 (ok=True); SHA-256 `d9cc0d0aa9aa3eb87724bdddb7bb20a21b7632085372697a58166776b503ea0e` (match=True)
-- job.details polling: samples=392, max_segments=24, min_len=1318912, max_len=193273856, all_ge_1MiB=True, job_max_connections=16
-- Segment snapshot: `[{"id": 0, "start": 0, "end": 193273855, "done": 192348160, "state": "pending"}, {"id": 1, "start": 563281920, "end": 699645951, "done": 136364032, "state": "done"}, {"id": 2, "start": 831651840, "end": 945692671, "done": 112787456, "state": "pending"}, {"id": 3, "start": 330170368, "end": 425377791, "done": 95207424, "state": "done"}, {"id": 4, "start": 453312512, "end": 536215551, "done": 81920000, "state": "pending"}, {"id": 5, "start": 225542144, "end": 294780927, "done": 69238784, "state": "done"}, {"id": 6, "start": 977764352, "end": 1040744447, "done": 62554112, "state": "pending"}, {"id": 7, "start": 739475456, "end": 788758527, "done": 49283072, "state": "done"}, {"id": 8, "start": 788758528, "end": 831651839, "done": 42893312, "state": "done"}, {"id": 9, "start": 699645952, "end": 739475455, "done": 39829504, "state": "done"}, {"id": 10, "start": 294780928, "end": 330170367, "done": 35389440, "state": "done"}, {"id": 11, "start": 1040744448, "end": 1073741823, "done": 32473088, "state": "pending"}, {"id": 12, "start": 947011584, "end": 976404479, "done": 28098560, "state": "pending"}, {"id": 13, "start": 196886528, "end": 221822975, "done": 24035328, "state": "pending"}, {"id": 14, "start": 539099136, "end": 560332799, "done": 20316160, "state": "pending"}, {"id": 15, "start": 430931968, "end": 447676415, "done": 16744448, "state": "done"}, {"id": 16, "start": 447676416, "end": 453312511, "done": 5636096, "state": "done"}, {"id": 17, "start": 425377792, "end": 430931967, "done": 5390336, "state": "pending"}, {"id": 18, "start": 221822976, "end": 225542143, "done": 2703360, "state": "pending"}, {"id": 19, "start": 193273856, "end": 196886527, "done": 2678784, "state": "pending"}, {"id": 20, "start": 560332800, "end": 563281919, "done": 1966080, "state": "pending"}, {"id": 21, "start": 536215552, "end": 539099135, "done": 1900544, "state": "pending"}, {"id": 22, "start": 976404480, "end": 977764351, "done": 0, "state": "pending"}, {"id": 23, "start": 945692672, "end": 947011583, "done": 0, "state": "pending"}]`
-- Fixture stats: requests=24, bytes_sent=1074774016, max_concurrent_connections=17, aborted=12
-- Range requests seen (23): `['bytes=788758528-831651839', 'bytes=739475456-831651839', 'bytes=699645952-739475455', 'bytes=563281920-1073741823', 'bytes=294780928-330170367', 'bytes=225542144-330170367', 'bytes=447676416-453312511', 'bytes=430931968-453312511', 'bytes=330170368-563281919', 'bytes=425377792-430931967', 'bytes=1040744448-1073741823', 'bytes=977764352-1073741823', 'bytes=560332800-563281919', 'bytes=536215552-539099135', 'bytes=193273856-196886527', 'bytes=196886528-225542143', 'bytes=221822976-225542143', 'bytes=539099136-563281919', 'bytes=453312512-563281919', 'bytes=976404480-977764351', 'bytes=947011584-977764351', 'bytes=945692672-947011583', 'bytes=831651840-1073741823']`
+- jobId `1`, URL `http://127.0.0.1:62975/gate.bin`; `settings.set general.max_connections=16`; `download.add start=true`.
+- Elapsed 22.401 s; marker=`{'jobId': '1', 'state': 'complete', 'downloaded': 1073741824, 'total': 1073741824}`; driver rc=0
+- Output `C:\Users\morsh\AppData\Local\Temp\blood-pd-gate-fubn_nt9\full\downloads\BloodIDM\Other\gate.bin` size=1073741824 (ok=True); SHA-256 `d9cc0d0aa9aa3eb87724bdddb7bb20a21b7632085372697a58166776b503ea0e` (match=True)
+- job.details polling: samples=385, max_segments=24, min_len=1327104, max_len=193429504, all_ge_1MiB=True, job_max_connections=16
+- Segment snapshot: `[{"id": 0, "start": 0, "end": 193429503, "done": 192479232, "state": "pending"}, {"id": 1, "start": 563347456, "end": 699318271, "done": 135970816, "state": "done"}, {"id": 2, "start": 831455232, "end": 944619519, "done": 112721920, "state": "pending"}, {"id": 3, "start": 330301440, "end": 426344447, "done": 95158272, "state": "pending"}, {"id": 4, "start": 453378048, "end": 535314431, "done": 81936384, "state": "done"}, {"id": 5, "start": 225640448, "end": 298205183, "done": 71303168, "state": "pending"}, {"id": 6, "start": 977633280, "end": 1038286847, "done": 60653568, "state": "done"}, {"id": 7, "start": 739213312, "end": 788594687, "done": 49381376, "state": "done"}, {"id": 8, "start": 788594688, "end": 831455231, "done": 42860544, "state": "done"}, {"id": 9, "start": 699318272, "end": 739213311, "done": 39895040, "state": "done"}, {"id": 10, "start": 1038286848, "end": 1073741823, "done": 35454976, "state": "done"}, {"id": 11, "start": 944619520, "end": 977633279, "done": 32456704, "state": "pending"}, {"id": 12, "start": 299532288, "end": 328957951, "done": 28082176, "state": "pending"}, {"id": 13, "start": 197001216, "end": 221970431, "done": 24117248, "state": "pending"}, {"id": 14, "start": 429195264, "end": 450461695, "done": 20316160, "state": "pending"}, {"id": 15, "start": 540901376, "end": 557645823, "done": 16744448, "state": "done"}, {"id": 16, "start": 557645824, "end": 563347455, "done": 5701632, "state": "done"}, {"id": 17, "start": 535314432, "end": 540901375, "done": 5586944, "state": "done"}, {"id": 18, "start": 221970432, "end": 225640447, "done": 2752512, "state": "pending"}, {"id": 19, "start": 193429504, "end": 197001215, "done": 2588672, "state": "pending"}, {"id": 20, "start": 450461696, "end": 453378047, "done": 1867776, "state": "pending"}, {"id": 21, "start": 426344448, "end": 429195263, "done": 1802240, "state": "pending"}, {"id": 22, "start": 328957952, "end": 330301439, "done": 0, "state": "pending"}, {"id": 23, "start": 298205184, "end": 299532287, "done": 0, "state": "pending"}]`
+- Fixture stats: requests=24, bytes_sent=1074790400, max_concurrent_connections=17, aborted=12
+- Range requests seen (23): `['bytes=788594688-831455231', 'bytes=739213312-831455231', 'bytes=699318272-739213311', 'bytes=563347456-1073741823', 'bytes=1038286848-1073741823', 'bytes=977633280-1073741823', 'bytes=535314432-540901375', 'bytes=557645824-563347455', 'bytes=540901376-563347455', 'bytes=453378048-563347455', 'bytes=944619520-977633279', 'bytes=831455232-1073741823', 'bytes=221970432-225640447', 'bytes=193429504-197001215', 'bytes=197001216-225640447', 'bytes=426344448-429195263', 'bytes=450461696-453378047', 'bytes=330301440-563347455', 'bytes=429195264-453378047', 'bytes=298205184-299532287', 'bytes=328957952-330301439', 'bytes=225640448-330301439', 'bytes=299532288-330301439']`
 
 ## Scenario 2: resume after killing the engine mid-transfer
 
-- Run 1: jobId `1`, killed at bytesDone=277127168 after 5.512 s; fixture bytes_sent=277323776, requests=6.
+- Run 1: jobId `1`, killed at bytesDone=276217856 after 5.498 s; fixture bytes_sent=276480000, requests=6.
 - Restart: boot state `paused`, bytesDone=0; `job.resume` issued.
-- Resume elapsed 17.484 s; marker=`{'jobId': '1', 'state': 'complete', 'downloaded': 1073741824, 'total': 1073741824}`; rc=0
-- Output `C:\Users\morsh\AppData\Local\Temp\blood-pd-gate-hs750rm0\resume\downloads\BloodIDM\Other\gate.bin` size=1073741824 (ok=True); SHA-256 match=True
-- After restart: fixture requests=25, bytes_sent=811218945 (expected remaining ~796614656; extra/overhead=14604289), max_concurrent=18
+- Resume elapsed 17.243 s; marker=`{'jobId': '1', 'state': 'complete', 'downloaded': 1073741824, 'total': 1073741824}`; rc=0
+- Output `C:\Users\morsh\AppData\Local\Temp\blood-pd-gate-fubn_nt9\resume\downloads\BloodIDM\Other\gate.bin` size=1073741824 (ok=True); SHA-256 match=True
+- After restart: fixture requests=25, bytes_sent=811880449 (expected remaining ~797523968; extra/overhead=14356481), max_concurrent=17
 
 ## Scenario 3: pause mid-transfer then resume
 
-- jobId `1`; pause target bytesDone=144539648; `job.pause` → paused after 32.4 ms (paused bytesDone=145391616); still `paused` after 0.5 s
-- `job.resume` → complete in 19.386 s; marker=`{'jobId': '1', 'state': 'complete', 'downloaded': 1073741824, 'total': 1073741824}`; rc=0
-- Output `C:\Users\morsh\AppData\Local\Temp\blood-pd-gate-hs750rm0\pause\downloads\BloodIDM\Other\gate.bin` size=1073741824 (ok=True); SHA-256 match=True
-- Fixture stats: requests=26, bytes_sent=1075011585 (file 1073741824; extra=1269761), max_concurrent=18
+- jobId `1`; pause target bytesDone=144211968; `job.pause` → paused after 21.6 ms (paused bytesDone=144998400); still `paused` after 0.5 s
+- `job.resume` → complete in 19.525 s; marker=`{'jobId': '1', 'state': 'complete', 'downloaded': 1073741824, 'total': 1073741824}`; rc=0
+- Output `C:\Users\morsh\AppData\Local\Temp\blood-pd-gate-fubn_nt9\pause\downloads\BloodIDM\Other\gate.bin` size=1073741824 (ok=True); SHA-256 match=True
+- Fixture stats: requests=26, bytes_sent=1075011585 (file 1073741824; extra=1269761), max_concurrent=17
 
 ## Scenario 4: per-job speed cap via job.set_limits
 
 - jobId `1`; `download.add start=false`, `job.set_limits speedCapBps=33554432 maxConnections=16`, `queue.start Main`
-- Elapsed 37.185 s; expected min (total−64KiB)/cap = 31.998 s; avg rate=28875887 B/s; bound cap+64KiB=33619968; max speedBps=34013184
-- Output `C:\Users\morsh\AppData\Local\Temp\blood-pd-gate-hs750rm0\speed\downloads\BloodIDM\Other\gate.bin` size=1073741824 (ok=True); SHA-256 match=True; marker=`{'jobId': '1', 'state': 'complete', 'downloaded': 1073741824, 'total': 1073741824}`
-- Fixture stats: requests=22, bytes_sent=1079057144, max_concurrent=18
+- Elapsed 36.762 s; expected min (total−64KiB)/cap = 31.998 s; avg rate=29207977 B/s; bound cap+64KiB=33619968; max speedBps=33955866
+- Output `C:\Users\morsh\AppData\Local\Temp\blood-pd-gate-fubn_nt9\speed\downloads\BloodIDM\Other\gate.bin` size=1073741824 (ok=True); SHA-256 match=True; marker=`{'jobId': '1', 'state': 'complete', 'downloaded': 1073741824, 'total': 1073741824}`
+- Fixture stats: requests=22, bytes_sent=1079162443, max_concurrent=17
 
 ## Summary
 
 - `https`: GAP — {"name": "https", "ok": false, "expected_gap": true, "detail": "state=connecting bytesDone=0 fixture_requests=0"}
-- `full`: PASS — {"name": "full", "ok": true, "elapsed": 23.19900890000281, "max_segments": 24, "min_len": 1318912, "all_ge_mib": true}
-- `resume`: PASS — {"name": "resume", "ok": true, "killed_downloaded": 277127168, "elapsed": 17.483714699999837, "boot_state": "paused"}
-- `pause_resume`: PASS — {"name": "pause_resume", "ok": true, "pause_ms": 32.439499998872634, "pre_pause_done": 144539648, "paused_done": 145391616, "elapsed_after_resume": 19.386232900000323}
-- `speed`: PASS — {"name": "speed", "ok": true, "elapsed": 37.18472240000119, "rate": 28875886.5119285, "cap": 33554432, "expected_min": 31.998046875, "max_speed_seen": 34013184, "max_segments": 22}
+- `full`: PASS — {"name": "full", "ok": true, "elapsed": 22.401458299995284, "max_segments": 24, "min_len": 1327104, "all_ge_mib": true}
+- `resume`: PASS — {"name": "resume", "ok": true, "killed_downloaded": 276217856, "elapsed": 17.242931699998735, "boot_state": "paused"}
+- `pause_resume`: PASS — {"name": "pause_resume", "ok": true, "pause_ms": 21.63700000528479, "pre_pause_done": 144211968, "paused_done": 144998400, "elapsed_after_resume": 19.525346599999466}
+- `speed`: PASS — {"name": "speed", "ok": true, "elapsed": 36.76193760000024, "rate": 29207976.89401423, "cap": 33554432, "expected_min": 31.998046875, "max_speed_seen": 33955866, "max_segments": 22}
 
 **Overall HTTP gate: PASS** (HTTPS gate: documented gap; see above)
 
-- Total wall time: 119.6 s
+- Total wall time: 118.6 s
