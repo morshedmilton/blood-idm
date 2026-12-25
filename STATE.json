@@ -1,14 +1,15 @@
 {
   "project": "blood-idm",
-  "phase": "PD",
-  "currentTask": "PD gate green",
+  "phase": "PE",
+  "currentTask": "nmh done",
   "gates": {
     "P0": "blocked",
     "PA": "done",
     "PB": "done",
     "PC": "done",
-    "PD": "done"
+    "PD": "done",
+    "PE": "done"
   },
-  "lastGreenCommit": "5c203d244351250a616ac5519ddbbb0dda114c5d",
+  "lastGreenCommit": "30ddf29282c636d58cb037707df09ca4fe24478b",
   "updated": ""
 }
