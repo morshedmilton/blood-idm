@@ -1,0 +1,550 @@
+// Table-driven unit tests for §1.5, §1.6, §1.7 and §1.8 (bloodidm.job).
+namespace bloodidm.job
+
+priv fn sample_url() -> bloodidm.url.Url {
+    bloodidm.url.Url {
+        scheme: bloodidm.url.Scheme.Http,
+        host: "example.com",
+        port: 80,
+        path: "/files/a.bin",
+        query: .None,
+    }
+}
+
+priv fn url_of(text: str) -> bloodidm.url.Url {
+    bloodidm.url.parse(text) ?? sample_url()
+}
+
+priv fn make_header(name: str, value: str) -> Header {
+    Header { name: name.clone(), value: value.clone() }
+}
+
+priv fn job_in_state(s: JobState) -> Job {
+    let spec: DownloadSpec = DownloadSpec {
+        url: sample_url(),
+        filename: .None,
+        headers: [],
+        cookies: [],
+        referer: .None,
+        category: .None,
+        queue: .None,
+        start: true,
+    }
+    let j: Job = begin_job(JobId { raw: 1 }, spec, "Other", "dl", QueueId { raw: 1 }, 8, .None, 100)
+    j.state = s
+    if s is .Error {
+        j.fail = .Some(JobFail { code: FailCode.Network, message: "x" })
+    }
+    j
+}
+
+/// The §1.5 legal transition table, written out as a test oracle.
+priv fn allowed_edge(from: JobState, to: JobState) -> bool {
+    match from {
+        .Queued => to is .Connecting | .Paused | .Cancelled,
+        .Connecting => to is .Downloading | .Assembling | .Paused | .Complete | .Error | .Cancelled,
+        .Downloading => to is .Assembling | .Paused | .Complete | .Error | .Cancelled,
+        .Assembling => to is .Downloading | .Complete | .Error,
+        .Paused => to is .Queued | .Cancelled,
+        .Error => to is .Queued,
+        .Complete => false,
+        .Cancelled => false,
+    }
+}
+
+test "JobId wire encoding uses decimal digits in 1..=2^53-1" {
+    assert JobId.to_wire(JobId { raw: 1 }) == "1"
+    assert JobId.to_wire(JobId { raw: 42 }) == "42"
+    assert JobId.to_wire(JobId { raw: 9_007_199_254_740_991 }) == "9007199254740991"
+    let ids: [u64] = [1, 2, 42, 999, 9_007_199_254_740_991]
+    for n in ids {
+        let id: JobId = JobId { raw: n }
+        let s: str = JobId.to_wire(id)
+        let back: Option<JobId> = JobId.from_wire(s)
+        assert back == .Some(id)
+    }
+    let good: [str] = ["1", "42", "9007199254740991", "01", "00000000000000000001"]
+    for s in good {
+        let got: Option<JobId> = JobId.from_wire(s)
+        assert got.is_some()
+    }
+    let bad: [str] = [
+        "", "0", "00", "-1", "+1", "1a", "a1", " 1", "1 ", "1.0", "1_000",
+        "9007199254740992", "18446744073709551616", "99999999999999999999",
+        "100000000000000000001",
+    ]
+    for s in bad {
+        let got: Option<JobId> = JobId.from_wire(s)
+        assert got.is_none()
+    }
+}
+
+test "JobState.wire and is_terminal follow §1.5" {
+    let cases: [(JobState, str, bool)] = [
+        (.Queued, "queued", false),
+        (.Connecting, "connecting", false),
+        (.Downloading, "downloading", false),
+        (.Paused, "paused", false),
+        (.Assembling, "assembling", false),
+        (.Complete, "complete", true),
+        (.Error, "error", true),
+        (.Cancelled, "cancelled", true),
+    ]
+    for c in cases {
+        let st: JobState = c.0
+        assert JobState.wire(st) == c.1
+        assert JobState.is_terminal(st) == c.2
+    }
+}
+
+test "can_transition matches the §1.5 table for all 64 pairs" {
+    let states: [JobState; 8] = [
+        .Queued, .Connecting, .Downloading, .Paused, .Assembling, .Complete, .Error, .Cancelled,
+    ]
+    for from in states {
+        for to in states {
+            assert can_transition(from, to) == allowed_edge(from, to)
+        }
+    }
+    assert can_transition(.Queued, .Connecting)
+    assert can_transition(.Assembling, .Downloading)
+    assert !can_transition(.Assembling, .Paused)
+    assert !can_transition(.Error, .Cancelled)
+    assert !can_transition(.Complete, .Queued)
+    assert !can_transition(.Cancelled, .Queued)
+    assert !can_transition(.Queued, .Queued)
+}
+
+test "Job.transition accepts legal edges and rejects illegal edges with JobError" {
+    let states: [JobState; 8] = [
+        .Queued, .Connecting, .Downloading, .Paused, .Assembling, .Complete, .Error, .Cancelled,
+    ]
+    for from in states {
+        for to in states {
+            let j: Job = job_in_state(from)
+            if allowed_edge(from, to) {
+                j.transition(to, 500)?
+                assert j.state == to
+                assert j.updated_at_s == 500
+            } else {
+                let refused: bool = try {
+                    j.transition(to, 500)?
+                    false
+                } catch {
+                    JobError.IllegalTransition { from: f, to: t } => f == from && t == to,
+                }
+                assert refused
+                assert j.state == from
+                assert j.updated_at_s == 100
+            }
+        }
+    }
+}
+
+test "Job.transition applies the field rules for Complete, Error, Queued and Paused" {
+    let j: Job = job_in_state(.Downloading)
+    j.total_size = .Some(250)
+    j.downloaded = 100
+    j.retry_at_s = 77
+    j.fail = .Some(JobFail { code: FailCode.Network, message: "old" })
+    j.transition(.Complete, 900)?
+    assert j.state == .Complete
+    assert j.updated_at_s == 900
+    assert j.downloaded == 250
+    assert j.retry_at_s == 0
+    assert j.fail.is_none()
+
+    let j2: Job = job_in_state(.Downloading)
+    j2.downloaded = 40
+    j2.transition(.Complete, 901)?
+    assert j2.downloaded == 40
+
+    let j3: Job = job_in_state(.Connecting)
+    assert j3.fail.is_none()
+    j3.fail = .Some(JobFail { code: FailCode.Http, message: "404" })
+    j3.transition(.Error, 902)?
+    assert j3.state == .Error
+    assert j3.fail.is_some()
+    if j3.fail is .Some(f) {
+        assert f.code == .Http
+        assert f.message == "404"
+    } else {
+        assert false
+    }
+    j3.transition(.Queued, 903)?
+    assert j3.state == .Queued
+    assert j3.fail.is_none()
+
+    let j4: Job = job_in_state(.Queued)
+    j4.transition(.Paused, 904)?
+    assert j4.pause_origin.is_none()
+    j4.pause_origin = .Some(PauseOrigin.User)
+    j4.transition(.Queued, 905)?
+    assert j4.pause_origin.is_none()
+
+    let j5: Job = job_in_state(.Connecting)
+    j5.fail = .Some(JobFail { code: FailCode.Storage, message: "x" })
+    j5.transition(.Downloading, 906)?
+    assert j5.fail.is_none()
+}
+
+test "begin_job fills every initial field and assembles headers per §1.6" {
+    let u: bloodidm.url.Url = url_of("http://example.com/files/a.bin?x=1")
+    let ref: bloodidm.url.Url = url_of("https://ref.example/page")
+    let hs: Vec<Header> = []
+    hs.push(make_header("X-One", "1"))
+    hs.push(make_header("Host", "evil"))
+    hs.push(make_header("X-Two", "2"))
+    hs.push(make_header("Cookie", "drop=1"))
+    let cs: Vec<Cookie> = []
+    cs.push(Cookie { name: "a", value: "1" })
+    cs.push(Cookie { name: "b", value: "two" })
+    let spec: DownloadSpec = DownloadSpec {
+        url: u.clone(),
+        filename: .Some("suggested.bin"),
+        headers: hs,
+        cookies: cs,
+        referer: .Some(ref.clone()),
+        category: .Some("Video"),
+        queue: .Some("Main"),
+        start: true,
+    }
+    let j: Job = begin_job(JobId { raw: 7 }, spec, "Video", "C:\\downloads", QueueId { raw: 1 }, 8, .Some(5000), 1_700_000_000)
+    let want_id: JobId = JobId { raw: 7 }
+    let want_q: QueueId = QueueId { raw: 1 }
+    assert j.id == want_id
+    assert j.url == u
+    assert j.origin_url == u
+    assert j.category == "Video"
+    assert j.dest_dir == "C:\\downloads"
+    assert j.suggested_filename == .Some("suggested.bin")
+    assert j.filename.is_none()
+    assert j.state == .Queued
+    assert j.total_size.is_none()
+    assert j.downloaded == 0
+    assert !j.ranges_supported
+    assert j.validator.etag.is_none()
+    assert j.validator.last_modified.is_none()
+    assert j.connections == 0
+    assert j.speed_bps == 0
+    assert j.max_connections == 8
+    assert j.speed_cap_bps == .Some(5000)
+    assert j.queue_id == want_q
+    assert j.attempts == 0
+    assert j.retry_at_s == 0
+    assert j.stop_requested.is_none()
+    assert j.pause_origin.is_none()
+    assert j.fail.is_none()
+    assert j.created_at_s == 1_700_000_000
+    assert j.updated_at_s == 1_700_000_000
+    assert j.next_segment_id == 0
+    assert j.headers.len() == 4
+    assert j.headers[0].name == "X-One" && j.headers[0].value == "1"
+    assert j.headers[1].name == "X-Two" && j.headers[1].value == "2"
+    assert j.headers[2].name == "Cookie" && j.headers[2].value == "a=1; b=two"
+    assert j.headers[3].name == "Referer" && j.headers[3].value == "https://ref.example/page"
+    assert sanitize_headers(j.headers).len() == 2
+    let cookie_count: u64 = 0
+    let referer_count: u64 = 0
+    for h in j.headers {
+        if h.name == "Cookie" { cookie_count += 1 }
+        if h.name == "Referer" { referer_count += 1 }
+    }
+    assert cookie_count == 1
+    assert referer_count == 1
+}
+
+test "begin_job omits Cookie and Referer when absent and keeps header input order" {
+    let u: bloodidm.url.Url = url_of("http://example.com/f")
+    let hs: Vec<Header> = []
+    hs.push(make_header("X-A", "1"))
+    hs.push(make_header("X-B", "2"))
+    let spec: DownloadSpec = DownloadSpec {
+        url: u.clone(),
+        filename: .None,
+        headers: hs,
+        cookies: [],
+        referer: .None,
+        category: .None,
+        queue: .None,
+        start: false,
+    }
+    let j: Job = begin_job(JobId { raw: 1 }, spec, "Other", "dl", QueueId { raw: 1 }, 1, .None, 10)
+    assert j.headers.len() == 2
+    assert j.headers[0].name == "X-A"
+    assert j.headers[1].name == "X-B"
+    assert j.suggested_filename.is_none()
+    assert j.speed_cap_bps.is_none()
+    assert j.max_connections == 1
+    let cs: Vec<Cookie> = []
+    cs.push(Cookie { name: "only", value: "" })
+    let spec2: DownloadSpec = DownloadSpec {
+        url: u.clone(),
+        filename: .None,
+        headers: [],
+        cookies: cs,
+        referer: .None,
+        category: .None,
+        queue: .None,
+        start: true,
+    }
+    let j2: Job = begin_job(JobId { raw: 2 }, spec2, "Other", "dl", QueueId { raw: 1 }, 16, .None, 11)
+    assert j2.headers.len() == 1
+    assert j2.headers[0].name == "Cookie"
+    assert j2.headers[0].value == "only="
+    assert j2.max_connections == 16
+}
+
+test "Job.dest_path joins dest_dir with the resolved filename only" {
+    let j: Job = job_in_state(.Queued)
+    j.dest_dir = "C:\\downloads"
+    assert j.dest_path().is_none()
+    j.filename = .Some("file.bin")
+    let p: Option<str> = j.dest_path()
+    assert p == .Some(std.path.join("C:\\downloads", "file.bin"))
+    let p2: Option<str> = j.dest_path()
+    if p2 is .Some(path) {
+        assert path.ends_with("file.bin")
+    } else {
+        assert false
+    }
+}
+
+test "sanitize_filename replaces forbidden bytes, trims, handles devices and empty" {
+    let nine: str = std.text.repeat("_", 9)
+    let del_str: str = std.text.concat(std.text.concat("a", std.text.from_scalar(127)), "b")
+    let nul_str: str = std.text.concat(std.text.concat("a", std.text.from_scalar(0)), "b")
+    let ctl_str: str = std.text.concat(std.text.concat("a", std.text.from_scalar(1)), "b")
+    let cases: [(str, str)] = [
+        ("hello.txt", "hello.txt"),
+        ("a b.txt", "a b.txt"),
+        ("<>:\"/\\|?*", nine),
+        ("a/b\\c:d*e?f\"g<h>i|j", "a_b_c_d_e_f_g_h_i_j"),
+        ("a\nb\tc", "a_b_c"),
+        (del_str, "a_b"),
+        (nul_str, "a_b"),
+        (ctl_str, "a_b"),
+        ("a.txt...", "a.txt"),
+        ("name   ", "name"),
+        ("name. . . ", "name"),
+        (" . ", "download"),
+        ("", "download"),
+        (".", "download"),
+        ("..", "download"),
+        ("../../etc/passwd", ".._.._etc_passwd"),
+        ("CON", "_CON"),
+        ("con.txt", "_con.txt"),
+        ("CON.txt", "_CON.txt"),
+        ("PRN", "_PRN"),
+        ("AUX.tar.gz", "_AUX.tar.gz"),
+        ("nul", "_nul"),
+        ("COM1", "_COM1"),
+        ("com9.log", "_com9.log"),
+        ("LPT1", "_LPT1"),
+        ("lpt9", "_lpt9"),
+        ("COM0", "COM0"),
+        ("COM10", "COM10"),
+        ("LPT0", "LPT0"),
+        ("CONsole", "CONsole"),
+        ("CON .txt", "CON .txt"),
+        ("résumé.txt", "résumé.txt"),
+    ]
+    for c in cases {
+        assert sanitize_filename(c.0) == c.1
+    }
+}
+
+test "sanitize_filename truncates to 255 bytes at char boundaries, keeping a ≤ 16-byte extension" {
+    let a300: str = std.text.repeat("a", 300)
+    let plain: str = sanitize_filename(a300)
+    assert plain.len() == 255
+    assert plain == std.text.repeat("a", 255)
+    let exact: str = sanitize_filename(std.text.repeat("a", 255))
+    assert exact.len() == 255
+    let over: str = sanitize_filename(std.text.repeat("a", 256))
+    assert over.len() == 255
+    let with_txt: str = sanitize_filename(std.text.concat(a300, ".txt"))
+    assert with_txt.len() == 255
+    assert with_txt == std.text.concat(std.text.repeat("a", 251), ".txt")
+    let ext16: str = std.text.concat(".", std.text.repeat("b", 15))
+    let keep16: str = sanitize_filename(std.text.concat(a300, ext16))
+    assert keep16.len() == 255
+    assert keep16 == std.text.concat(std.text.repeat("a", 239), ext16)
+    assert keep16.ends_with(ext16)
+    let ext17: str = std.text.concat(".", std.text.repeat("b", 16))
+    let drop17: str = sanitize_filename(std.text.concat(a300, ext17))
+    assert drop17.len() == 255
+    assert drop17 == std.text.repeat("a", 255)
+    let eacute: str = sanitize_filename(std.text.repeat("é", 200))
+    assert eacute.len() == 254
+    assert eacute == std.text.repeat("é", 127)
+    let euro: str = sanitize_filename(std.text.repeat("€", 100))
+    assert euro.len() == 255
+    assert euro == std.text.repeat("€", 85)
+    let emoji: str = sanitize_filename(std.text.repeat("😀", 100))
+    assert emoji.len() == 252
+    assert emoji == std.text.repeat("😀", 63)
+    let multibyte_ext: str = sanitize_filename(std.text.concat(a300, ".é"))
+    assert multibyte_ext.len() == 255
+    assert multibyte_ext == std.text.concat(std.text.repeat("a", 252), ".é")
+}
+
+test "filename_from_url takes, percent-decodes (UTF-8 lossy) and sanitizes the last path segment" {
+    let cases: [(str, str)] = [
+        ("http://h/dir/file.bin", "file.bin"),
+        ("http://h/dir/", "download"),
+        ("http://h/", "download"),
+        ("http://h", "download"),
+        ("http://h/a%20b.txt", "a b.txt"),
+        ("http://h/%E2%82%AC.txt", "€.txt"),
+        ("http://h/..%2F..%2Fetc%2Fpasswd", ".._.._etc_passwd"),
+        ("http://h/CON.txt", "_CON.txt"),
+        ("http://h/file.txt?x=y.bin", "file.txt"),
+        ("http://h/%2F", "_"),
+        ("http://h/a%2Fb", "a_b"),
+        ("http://h/%3F%3A%2A", "___"),
+        ("http://h/.", "download"),
+    ]
+    for c in cases {
+        let u: bloodidm.url.Url = bloodidm.url.parse(c.0)?
+        assert filename_from_url(u) == c.1
+    }
+    let replacement: str = std.text.concat(std.text.concat("bad", std.text.from_scalar(65533)), ".txt")
+    let bad_utf8: bloodidm.url.Url = bloodidm.url.parse("http://h/bad%FF.txt")?
+    assert filename_from_url(bad_utf8) == replacement
+    let raw_bad_pct: bloodidm.url.Url = bloodidm.url.Url {
+        scheme: bloodidm.url.Scheme.Http,
+        host: "h",
+        port: 80,
+        path: "/a%zz",
+        query: .None,
+    }
+    assert filename_from_url(raw_bad_pct) == "a%zz"
+}
+
+test "response_filename precedence is disposition then suggested then URL, sanitized" {
+    let u: bloodidm.url.Url = bloodidm.url.parse("http://h/dir/from-url.txt")?
+    assert response_filename(.Some("disp.bin"), .Some("s.bin"), u) == "disp.bin"
+    assert response_filename(.Some("bad/name.txt"), .Some("s.bin"), u) == "bad_name.txt"
+    assert response_filename(.Some("CON.txt"), .None, u) == "_CON.txt"
+    assert response_filename(.Some(".."), .Some("s.bin"), u) == "download"
+    assert response_filename(.None, .Some("s.bin"), u) == "s.bin"
+    assert response_filename(.None, .Some("bad:name?.bin"), u) == "bad_name_.bin"
+    assert response_filename(.None, .Some("CON"), u) == "_CON"
+    assert response_filename(.None, .None, u) == "from-url.txt"
+    assert response_filename(.Some("a.txt"), .None, u) == "a.txt"
+}
+
+test "sanitize_headers drops bad names, bad values and engine-managed headers" {
+    let nul_val: str = std.text.concat(std.text.concat("a", std.text.from_scalar(0)), "b")
+    let hs: Vec<Header> = []
+    hs.push(make_header("X-One", "1"))
+    hs.push(make_header("Bad Name", "x"))
+    hs.push(make_header("", "x"))
+    hs.push(make_header("Bad:Name", "x"))
+    hs.push(make_header("Bad(Name", "x"))
+    hs.push(make_header("X-CR", "a\rb"))
+    hs.push(make_header("X-LF", "a\nb"))
+    hs.push(make_header("X-NUL", nul_val))
+    hs.push(make_header("X-Tab", "a\tb"))
+    hs.push(make_header("X-Last", "2"))
+    let managed: [str] = [
+        "Host", "Content-Length", "Range", "If-Range", "Connection", "Keep-Alive",
+        "Proxy-Connection", "TE", "Trailer", "Transfer-Encoding", "Upgrade", "Cookie",
+        "Referer", "Accept-Encoding",
+    ]
+    for m in managed {
+        hs.push(make_header(m, "x"))
+    }
+    let near: [str] = ["X-Cookie", "Referer2", "TE2", "host2", "Authorization"]
+    for n in near {
+        hs.push(make_header(n, "keep"))
+    }
+    let out: Vec<Header> = sanitize_headers(hs)
+    assert out.len() == 8
+    assert out[0].name == "X-One" && out[0].value == "1"
+    assert out[1].name == "X-Tab" && out[1].value == "a\tb"
+    assert out[2].name == "X-Last" && out[2].value == "2"
+    assert out[3].name == "X-Cookie" && out[3].value == "keep"
+    assert out[4].name == "Referer2"
+    assert out[5].name == "TE2"
+    assert out[6].name == "host2"
+    assert out[7].name == "Authorization"
+}
+
+test "sanitize_headers keeps the first MAX_REQUEST_HEADERS survivors and accepts tchars" {
+    let hs: Vec<Header> = []
+    for _ in 0..5 {
+        hs.push(make_header("Bad Name", "x"))
+    }
+    for i in 0..70 {
+        hs.push(make_header("X-H-$i", "v"))
+    }
+    let out: Vec<Header> = sanitize_headers(hs)
+    assert out.len() == 64
+    for i in 0..64 {
+        assert out[i].name == "X-H-$i"
+    }
+    let t: Vec<Header> = []
+    t.push(make_header("!#$%&'*+-.^_`|~", "token"))
+    t.push(make_header("X-Ok", ""))
+    let out2: Vec<Header> = sanitize_headers(t)
+    assert out2.len() == 2
+    assert out2[0].name == "!#$%&'*+-.^_`|~"
+    assert out2[1].value == ""
+}
+
+test "default_user_agent is the engine's own string" {
+    assert default_user_agent() == "BloodIDM/1.0"
+}
+
+test "Job invariants: origin_url stable, fail/pause_origin consistent, filename guarded" {
+    let u: bloodidm.url.Url = url_of("http://example.com/files/a.bin")
+    let spec: DownloadSpec = DownloadSpec {
+        url: u.clone(),
+        filename: .None,
+        headers: [],
+        cookies: [],
+        referer: .None,
+        category: .None,
+        queue: .None,
+        start: true,
+    }
+    let j: Job = begin_job(JobId { raw: 3 }, spec, "Other", "C:\\dl", QueueId { raw: 1 }, 8, .None, 100)
+    let redirected: bloodidm.url.Url = bloodidm.url.resolve(j.url, "https://cdn.example/other.bin")?
+    j.url = redirected
+    assert j.origin_url == u
+    assert j.origin_url != j.url
+
+    j.transition(.Connecting, 101)?
+    assert j.fail.is_none()
+    j.fail = .Some(JobFail { code: FailCode.Http, message: "500" })
+    j.transition(.Error, 102)?
+    assert j.state == .Error
+    assert j.fail.is_some()
+    j.transition(.Queued, 103)?
+    assert j.state == .Queued
+    assert j.fail.is_none()
+
+    j.filename = .Some(response_filename(.None, .Some("bad/../evil?.txt"), j.url))
+    let name_opt: Option<str> = j.filename.clone()
+    if name_opt is .Some(name) {
+        assert name.len() > 0 && name.len() <= 255
+        assert !name.contains("/")
+        assert !name.contains("\\")
+        assert sanitize_filename(name) == name
+    } else {
+        assert false
+    }
+    let dp: Option<str> = j.dest_path()
+    assert dp == .Some(std.path.join("C:\\dl", "bad_.._evil_.txt"))
+    assert sanitize_headers(j.headers).len() == j.headers.len()
+
+    let p: Job = job_in_state(.Connecting)
+    p.transition(.Paused, 300)?
+    p.pause_origin = .Some(PauseOrigin.QueueStop)
+    assert p.state == .Paused
+    assert p.pause_origin.is_some()
+    p.transition(.Cancelled, 301)?
+    assert p.pause_origin.is_none()
+}

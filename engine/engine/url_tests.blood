@@ -1,0 +1,413 @@
+// Table-driven unit tests for §1.3, §1.7 and §1.8 (bloodidm.url).
+namespace bloodidm.url
+
+priv fn parse_err_kind(input: str) -> str {
+    try {
+        let _ = parse(input)?
+        "ok"
+    } catch {
+        UrlError.Empty => "Empty",
+        UrlError.TooLong { .. } => "TooLong",
+        UrlError.UnsupportedScheme { .. } => "UnsupportedScheme",
+        UrlError.MissingAuthority => "MissingAuthority",
+        UrlError.UserInfoNotAllowed => "UserInfoNotAllowed",
+        UrlError.InvalidHost { .. } => "InvalidHost",
+        UrlError.InvalidPort => "InvalidPort",
+        UrlError.BadPath => "BadPath",
+        UrlError.BadPercentEncoding => "BadPercentEncoding",
+    }
+}
+
+priv fn parse_err_scheme(input: str) -> str {
+    try {
+        let _ = parse(input)?
+        "ok"
+    } catch {
+        UrlError.UnsupportedScheme { scheme } => scheme,
+        UrlError.Empty => "other",
+        UrlError.TooLong { .. } => "other",
+        UrlError.MissingAuthority => "other",
+        UrlError.UserInfoNotAllowed => "other",
+        UrlError.InvalidHost { .. } => "other",
+        UrlError.InvalidPort => "other",
+        UrlError.BadPath => "other",
+        UrlError.BadPercentEncoding => "other",
+    }
+}
+
+priv fn parse_err_max(input: str) -> u64 {
+    try {
+        let _ = parse(input)?
+        0
+    } catch {
+        UrlError.TooLong { max } => max,
+        UrlError.Empty => 0,
+        UrlError.UnsupportedScheme { .. } => 0,
+        UrlError.MissingAuthority => 0,
+        UrlError.UserInfoNotAllowed => 0,
+        UrlError.InvalidHost { .. } => 0,
+        UrlError.InvalidPort => 0,
+        UrlError.BadPath => 0,
+        UrlError.BadPercentEncoding => 0,
+    }
+}
+
+priv fn resolve_err_kind(base: Url, reference: str) -> str {
+    try {
+        let _ = resolve(base, reference)?
+        "ok"
+    } catch {
+        UrlError.Empty => "Empty",
+        UrlError.TooLong { .. } => "TooLong",
+        UrlError.UnsupportedScheme { .. } => "UnsupportedScheme",
+        UrlError.MissingAuthority => "MissingAuthority",
+        UrlError.UserInfoNotAllowed => "UserInfoNotAllowed",
+        UrlError.InvalidHost { .. } => "InvalidHost",
+        UrlError.InvalidPort => "InvalidPort",
+        UrlError.BadPath => "BadPath",
+        UrlError.BadPercentEncoding => "BadPercentEncoding",
+    }
+}
+
+priv fn resolve_err_scheme(base: Url, reference: str) -> str {
+    try {
+        let _ = resolve(base, reference)?
+        "ok"
+    } catch {
+        UrlError.UnsupportedScheme { scheme } => scheme,
+        UrlError.Empty => "other",
+        UrlError.TooLong { .. } => "other",
+        UrlError.MissingAuthority => "other",
+        UrlError.UserInfoNotAllowed => "other",
+        UrlError.InvalidHost { .. } => "other",
+        UrlError.InvalidPort => "other",
+        UrlError.BadPath => "other",
+        UrlError.BadPercentEncoding => "other",
+    }
+}
+
+test "parse canonicalizes scheme, host, default port and fragment" {
+    let a: Url = parse("HTTP://Example.COM:80/a#x")?
+    assert a.scheme == .Http
+    assert a.host == "example.com"
+    assert a.port == 80u16
+    assert a.path == "/a"
+    assert a.query == .None
+    assert to_text(a) == "http://example.com/a"
+    let b: Url = parse("https://example.com:443")?
+    assert b.scheme == .Https
+    assert b.host == "example.com"
+    assert b.port == 443u16
+    assert b.path == "/"
+    assert b.query == .None
+    assert to_text(b) == "https://example.com/"
+    let c: Url = parse("https://example.com")?
+    assert to_text(c) == to_text(b)
+    let d: Url = parse("http://example.com/?q=1#f")?
+    assert d.path == "/"
+    assert d.query == .Some("q=1")
+    assert to_text(d) == "http://example.com/?q=1"
+    let trimmed: Url = parse("  http://example.com/a  \r\n\t")?
+    assert to_text(trimmed) == "http://example.com/a"
+    let p8080: Url = parse("http://Example.COM:8080/x")?
+    assert p8080.host == "example.com"
+    assert p8080.port == 8080u16
+    assert to_text(p8080) == "http://example.com:8080/x"
+    let https80: Url = parse("https://example.com:80/x")?
+    assert to_text(https80) == "https://example.com:80/x"
+    let http443: Url = parse("http://example.com:443/x")?
+    assert to_text(http443) == "http://example.com:443/x"
+}
+
+test "parse gives URLs differing only in case, default port or fragment the same to_text" {
+    let pairs: [(str, str)] = [
+        ("HTTP://Example.COM:80/a#x", "http://example.com/a"),
+        ("https://example.com:443", "https://example.com"),
+        ("http://example.com/?q=1#f", "http://example.com/?q=1"),
+        ("http://example.com/a", "http://example.com:80/a"),
+    ]
+    for p in pairs {
+        let a: Url = parse(p.0)?
+        let b: Url = parse(p.1)?
+        assert to_text(a) == to_text(b)
+        assert a == b
+    }
+}
+
+test "parse keeps extra path slashes, query, IPv6, IPv4 and percent-encoded path" {
+    let a: Url = parse("http://h//a/b")?
+    assert a.path == "//a/b"
+    assert a.query == .None
+    let b: Url = parse("http://h?q=1")?
+    assert b.path == "/"
+    assert b.query == .Some("q=1")
+    let c: Url = parse("http://h/")?
+    assert c.path == "/"
+    let d: Url = parse("http://h?")?
+    assert d.path == "/"
+    assert d.query == .Some("")
+    assert to_text(d) == "http://h/?"
+    let e: Url = parse("http://h/a?x=a b%zz")?
+    assert e.path == "/a"
+    assert e.query == .Some("x=a b%zz")
+    let v4: Url = parse("http://127.0.0.1:8080/f")?
+    assert v4.host == "127.0.0.1"
+    assert v4.port == 8080u16
+    let v6: Url = parse("http://[::1]:9000/x")?
+    assert v6.host == "[::1]"
+    assert v6.port == 9000u16
+    assert to_text(v6) == "http://[::1]:9000/x"
+    let v6u: Url = parse("http://[2001:DB8::1]/")?
+    assert v6u.host == "[2001:db8::1]"
+    assert v6u.port == 80u16
+    let v6mapped: Url = parse("http://[::ffff:192.0.2.1]/")?
+    assert v6mapped.host == "[::ffff:192.0.2.1]"
+    let pct: Url = parse("http://h/%2F%e2%82%ac")?
+    assert pct.path == "/%2F%e2%82%ac"
+    let under: Url = parse("http://under_score.example/x")?
+    assert under.host == "under_score.example"
+    let pcthost: Url = parse("http://ex%41mple.com/")?
+    assert pcthost.host == "ex%41mple.com"
+}
+
+test "parse rejects empty, too long and unsupported schemes" {
+    let cases: [(str, str)] = [
+        ("", "Empty"),
+        (" \t\r\n", "Empty"),
+        ("#frag", "Empty"),
+        ("ftp://example.com/a", "UnsupportedScheme"),
+        ("ftp://", "UnsupportedScheme"),
+        ("mailto:x", "UnsupportedScheme"),
+        ("example.com/a", "UnsupportedScheme"),
+        ("FTP://EXAMPLE.COM/", "UnsupportedScheme"),
+        ("http:example.com/a", "MissingAuthority"),
+        ("http:/example.com/a", "MissingAuthority"),
+        ("http:", "MissingAuthority"),
+        ("https:example.com", "MissingAuthority"),
+    ]
+    for c in cases {
+        assert parse_err_kind(c.0) == c.1
+    }
+    assert parse_err_scheme("FTP://EXAMPLE.COM/") == "ftp"
+    assert parse_err_scheme("example.com") == ""
+    assert parse_err_scheme("mailto:x") == "mailto"
+    let prefix: str = "http://h/"
+    let body: str = std.text.repeat("a", 8192 - 9)
+    let exact: str = std.text.concat(prefix, body)
+    assert exact.len() == 8192
+    let ok: Url = parse(exact)?
+    assert to_text(ok).len() == 8192
+    let too_long: str = std.text.concat(exact, "a")
+    assert parse_err_kind(too_long) == "TooLong"
+    assert parse_err_max(too_long) == 8192
+    let padded: str = std.text.concat("   ", exact)
+    let padded_ok: Url = parse(padded)?
+    assert to_text(padded_ok).len() == 8192
+}
+
+test "parse rejects userinfo, invalid hosts and invalid ports" {
+    let cases: [(str, str)] = [
+        ("http://user@example.com/", "UserInfoNotAllowed"),
+        ("http://user:pw@example.com/a", "UserInfoNotAllowed"),
+        ("http://@example.com/", "UserInfoNotAllowed"),
+        ("http://", "InvalidHost"),
+        ("http:///path", "InvalidHost"),
+        ("http://:80/", "InvalidHost"),
+        ("http://exa mple.com/", "InvalidHost"),
+        ("http://exa<mple.com/", "InvalidHost"),
+        ("http://exämple.com/", "InvalidHost"),
+        ("http://ex%zzample.com/", "InvalidHost"),
+        ("http://ex%2zample.com/", "InvalidHost"),
+        ("http://[::1/", "InvalidHost"),
+        ("http://[]/", "InvalidHost"),
+        ("http://[gg::1]/", "InvalidHost"),
+        ("http://[abc]/", "InvalidHost"),
+        ("http://[::1]x/", "InvalidHost"),
+        ("http://h:0/", "InvalidPort"),
+        ("http://h:65536/", "InvalidPort"),
+        ("http://h:99999999999999999999999/", "InvalidPort"),
+        ("http://h:abc/", "InvalidPort"),
+        ("http://h:/", "InvalidPort"),
+        ("http://h:-1/", "InvalidPort"),
+        ("http://h:+80/", "InvalidPort"),
+        ("http://h:80:80/", "InvalidPort"),
+    ]
+    for c in cases {
+        assert parse_err_kind(c.0) == c.1
+    }
+    let p1: Url = parse("http://h:1/")?
+    assert p1.port == 1u16
+    let p2: Url = parse("http://h:65535/")?
+    assert p2.port == 65535u16
+    let p3: Url = parse("http://h:080/")?
+    assert p3.port == 80u16
+    assert to_text(p3) == "http://h/"
+}
+
+test "parse rejects bad paths and bad percent encoding" {
+    let cases: [(str, str)] = [
+        ("http://h/a b", "BadPath"),
+        ("http://h/a\tb", "BadPath"),
+        ("http://h/a\nb", "BadPath"),
+        ("http://h/a\\b", "BadPath"),
+        ("http://h/%", "BadPercentEncoding"),
+        ("http://h/%2", "BadPercentEncoding"),
+        ("http://h/%zz", "BadPercentEncoding"),
+        ("http://h/%2G", "BadPercentEncoding"),
+        ("http://h/a%2", "BadPercentEncoding"),
+    ]
+    for c in cases {
+        assert parse_err_kind(c.0) == c.1
+    }
+    let del_url: str = std.text.concat("http://h/a", std.text.from_scalar(127))
+    assert parse_err_kind(del_url) == "BadPath"
+    let ctl_url: str = std.text.concat("http://h/a", std.text.from_scalar(1))
+    assert parse_err_kind(ctl_url) == "BadPath"
+    let pct: Url = parse("http://h/%20%2F%2a")?
+    assert pct.path == "/%20%2F%2a"
+    let dots: Url = parse("http://h/..%2F..")?
+    assert dots.path == "/..%2F.."
+}
+
+test "to_text round-trips through parse (idempotent)" {
+    let inputs: [str] = [
+        "http://example.com/",
+        "HTTP://Example.COM:80/a#x",
+        "https://example.com:443",
+        "https://example.com",
+        "https://example.com:8443/p?q=1",
+        "http://[2001:DB8::1]:8080/x",
+        "http://h/?",
+        "http://h/%2F%e2%82%ac",
+        "http://h/a?x=a b%zz",
+        "   http://h/z   ",
+    ]
+    for t in inputs {
+        let u: Url = parse(t)?
+        let text: str = to_text(u)
+        let back: Url = parse(text)?
+        assert back == u
+        assert to_text(back) == text
+    }
+}
+
+test "request_target, site_key, is_https and to_text follow §1.3" {
+    assert request_target(parse("http://h/a/b?x=1&y=2")?) == "/a/b?x=1&y=2"
+    assert request_target(parse("http://h/a/b")?) == "/a/b"
+    assert request_target(parse("http://h?")?) == "/?"
+    assert request_target(parse("http://h/?q")?) == "/?q"
+    assert site_key(parse("https://Example.COM:8443/x")?) == "example.com"
+    assert site_key(parse("http://[2001:DB8::1]/")?) == "[2001:db8::1]"
+    assert !is_https(parse("http://example.com/")?)
+    assert is_https(parse("https://example.com/")?)
+    assert to_text(parse("http://h:81/x")?) == "http://h:81/x"
+    assert to_text(parse("https://h:80/x")?) == "https://h:80/x"
+    assert to_text(parse("https://h/x")?) == "https://h/x"
+}
+
+test "resolve handles the RFC 3986 reference forms against an http base" {
+    let base: Url = parse("http://a/b/c/d;p?q")?
+    let base_text: str = to_text(base)
+    let cases: [(str, str)] = [
+        ("g", "http://a/b/c/g"),
+        ("./g", "http://a/b/c/g"),
+        ("g/", "http://a/b/c/g/"),
+        ("/g", "http://a/g"),
+        ("//g", "http://g/"),
+        ("//g:8080/p?q#f", "http://g:8080/p?q"),
+        ("?y", "http://a/b/c/d;p?y"),
+        ("g?y", "http://a/b/c/g?y"),
+        ("#s", "http://a/b/c/d;p?q"),
+        ("g?y#s", "http://a/b/c/g?y"),
+        ("g#s", "http://a/b/c/g"),
+        (";x", "http://a/b/c/;x"),
+        ("g;x", "http://a/b/c/g;x"),
+        ("g;x?y#s", "http://a/b/c/g;x?y"),
+        ("", "http://a/b/c/d;p?q"),
+        ("  ", "http://a/b/c/d;p?q"),
+        (".", "http://a/b/c/"),
+        ("./", "http://a/b/c/"),
+        ("..", "http://a/b/"),
+        ("../", "http://a/b/"),
+        ("../g", "http://a/b/g"),
+        ("../..", "http://a/"),
+        ("../../", "http://a/"),
+        ("../../g", "http://a/g"),
+        ("../../../g", "http://a/g"),
+        ("../../../../g", "http://a/g"),
+        ("/./g", "http://a/g"),
+        ("/../g", "http://a/g"),
+        ("g.", "http://a/b/c/g."),
+        (".g", "http://a/b/c/.g"),
+        ("g..", "http://a/b/c/g.."),
+        ("..g", "http://a/b/c/..g"),
+        ("./../g", "http://a/b/g"),
+        ("./g/.", "http://a/b/c/g/"),
+        ("g/./h", "http://a/b/c/g/h"),
+        ("g/../h", "http://a/b/c/h"),
+        ("g;x=1/./y", "http://a/b/c/g;x=1/y"),
+        ("g;x=1/../y", "http://a/b/c/y"),
+        ("g?y/./x", "http://a/b/c/g?y/./x"),
+        ("g?y/../x", "http://a/b/c/g?y/../x"),
+        ("g#s/./x", "http://a/b/c/g"),
+        ("g#s/../x", "http://a/b/c/g"),
+        ("http://example.com/x", "http://example.com/x"),
+        ("HTTPS://Example.COM:443/y#f", "https://example.com/y"),
+        ("http://plain/x", "http://plain/x"),
+    ]
+    for c in cases {
+        let r: Url = resolve(base, c.0)?
+        assert to_text(r) == c.1
+    }
+    assert to_text(base) == base_text
+}
+
+test "resolve inherits the base scheme and keeps query rules" {
+    let https_base: Url = parse("https://a/b?z")?
+    let cases: [(str, str)] = [
+        ("//g/p", "https://g/p"),
+        ("?y", "https://a/b?y"),
+        ("?", "https://a/b?"),
+        ("", "https://a/b?z"),
+        ("#frag", "https://a/b?z"),
+        ("p", "https://a/p"),
+        ("../p", "https://a/p"),
+        ("/p?x#f", "https://a/p?x"),
+        ("http://plain/x", "http://plain/x"),
+    ]
+    for c in cases {
+        let r: Url = resolve(https_base, c.0)?
+        assert to_text(r) == c.1
+    }
+}
+
+test "resolve rejects bad references with typed errors and never returns userinfo" {
+    let base: Url = parse("http://a/b/c")?
+    let cases: [(str, str)] = [
+        ("ftp://x/y", "UnsupportedScheme"),
+        ("FTP://x/y", "UnsupportedScheme"),
+        ("javascript:alert(1)", "UnsupportedScheme"),
+        ("http:foo", "MissingAuthority"),
+        ("https:foo", "MissingAuthority"),
+        ("//u:p@h/x", "UserInfoNotAllowed"),
+        ("//", "InvalidHost"),
+        ("//h:0/", "InvalidPort"),
+        ("a b", "BadPath"),
+        ("a\\b", "BadPath"),
+        ("a%zz", "BadPercentEncoding"),
+        ("//h/a b", "BadPath"),
+        ("//[::1/", "InvalidHost"),
+    ]
+    for c in cases {
+        assert resolve_err_kind(base, c.0) == c.1
+    }
+    assert resolve_err_scheme(base, "FTP://x/y") == "ftp"
+    assert resolve_err_scheme(base, "javascript:alert(1)") == "javascript"
+    let long_ref: str = std.text.repeat("a", 8193)
+    assert resolve_err_kind(base, long_ref) == "TooLong"
+    let ok: Url = resolve(base, "//h/x")?
+    assert !ok.host.contains("@")
+    let mixed: Url = resolve(parse("https://a/b")?, "http://plain/x")?
+    assert mixed.scheme == .Http
+    assert to_text(mixed) == "http://plain/x"
+}

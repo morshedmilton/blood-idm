@@ -1,0 +1,384 @@
+// URL parsing, RFC 3986 reference resolution and canonical text (§1.2, §1.3).
+namespace bloodidm.url
+
+pub const MAX_URL_BYTES: u64 = 8192
+
+@derive(Copy, Eq, Show)
+pub enum Scheme {
+    Http
+    Https
+}
+
+/// Canonical http(s) URL. `host` is lowercase ASCII (IPv6 keeps its brackets), `port` is the
+/// effective port (80/443 filled in), `path` always begins with '/', `query` excludes '?'.
+@derive(Eq, Show)
+pub struct Url {
+    pub scheme: Scheme
+    pub host: str
+    pub port: u16
+    pub path: str
+    pub query: Option<str>
+}
+
+@derive(Eq, Show)
+pub enum UrlError {
+    Empty
+    TooLong { max: u64 }
+    UnsupportedScheme { scheme: str }
+    MissingAuthority
+    UserInfoNotAllowed
+    InvalidHost { reason: str }
+    InvalidPort
+    BadPath
+    BadPercentEncoding
+}
+
+priv fn trim_url_input(raw: str) -> str {
+    std.text.trim_bytes(raw, { b => b == ' ' || b == '\t' || b == '\r' || b == '\n' })
+}
+
+priv fn is_hex_byte(b: u8) -> bool {
+    (b >= '0' && b <= '9') || (b >= 'a' && b <= 'f') || (b >= 'A' && b <= 'F')
+}
+
+priv fn strip_fragment(s: str) -> str {
+    match std.text.find_sub_in(s, 0, s.len(), "#") {
+        .Some(i) => s[0..i].clone(),
+        .None => s.clone(),
+    }
+}
+
+/// A reg-name character: unreserved or sub-delims from RFC 3986 §3.2.2.
+priv fn is_host_char(b: u8) -> bool {
+    if (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') {
+        return true
+    }
+    b == '-' || b == '.' || b == '_' || b == '~' || b == '!' || b == '$' || b == '&' || b == '\''
+        || b == '(' || b == ')' || b == '*' || b == '+' || b == ',' || b == ';' || b == '='
+}
+
+priv fn validate_host(host: str) -> () fails { UrlError } {
+    if host.len() == 0 { fail UrlError.InvalidHost { reason: "empty host" } }
+    let i: u64 = 0
+    while i < host.len() {
+        let b: u8 = host.byte(i)
+        if b == '%' {
+            if i + 2 >= host.len() || !is_hex_byte(host.byte(i + 1)) || !is_hex_byte(host.byte(i + 2)) {
+                fail UrlError.InvalidHost { reason: "bad percent encoding in host" }
+            }
+            i += 3
+        } else if is_host_char(b) {
+            i += 1
+        } else {
+            fail UrlError.InvalidHost { reason: "invalid character in host" }
+        }
+    }
+}
+
+priv fn validate_ipv6_literal(inner: str) -> () fails { UrlError } {
+    if inner.len() == 0 { fail UrlError.InvalidHost { reason: "empty IPv6 literal" } }
+    let colons: u64 = 0
+    for i in 0..inner.len() {
+        let b: u8 = inner.byte(i)
+        if b == ':' {
+            colons += 1
+        } else if !is_hex_byte(b) && b != '.' {
+            fail UrlError.InvalidHost { reason: "invalid IPv6 literal" }
+        }
+    }
+    if colons == 0 { fail UrlError.InvalidHost { reason: "invalid IPv6 literal" } }
+}
+
+priv fn parse_port(s: str) -> u16 fails { UrlError } {
+    if s.len() == 0 { fail UrlError.InvalidPort }
+    for i in 0..s.len() {
+        let b: u8 = s.byte(i)
+        if b < '0' || b > '9' { fail UrlError.InvalidPort }
+    }
+    let n: u64 = try {
+        std.num.parse_u64(s)?
+    } catch {
+        std.Malformed { .. } => fail UrlError.InvalidPort,
+        std.Overflow { .. } => fail UrlError.InvalidPort,
+    }
+    if n == 0 || n > 65_535 { fail UrlError.InvalidPort }
+    n.to_u16()
+}
+
+priv fn validate_path(path: str) -> () fails { UrlError } {
+    let i: u64 = 0
+    while i < path.len() {
+        let b: u8 = path.byte(i)
+        if b <= ' ' || b == 0x7F || b == '\\' { fail UrlError.BadPath }
+        if b == '%' {
+            if i + 2 >= path.len() || !is_hex_byte(path.byte(i + 1)) || !is_hex_byte(path.byte(i + 2)) {
+                fail UrlError.BadPercentEncoding
+            }
+            i += 3
+        } else {
+            i += 1
+        }
+    }
+}
+
+/// Parses an absolute http/https URL into a canonical `Url` (RFC 3986).
+pub fn parse(input: str) -> Url fails { UrlError } {
+    let trimmed: str = trim_url_input(input)
+    if trimmed.len() == 0 { fail UrlError.Empty }
+    if trimmed.len() > MAX_URL_BYTES { fail UrlError.TooLong { max: MAX_URL_BYTES } }
+    let s: str = strip_fragment(trimmed)
+    if s.len() == 0 { fail UrlError.Empty }
+    let sep: u64 = match std.text.find_sub_in(s, 0, s.len(), ":") {
+        .Some(i) => i,
+        .None => fail UrlError.UnsupportedScheme { scheme: "" },
+    }
+    let scheme_text: str = std.text.ascii_lower_str(s[0..sep].clone())
+    let scheme: Scheme = if scheme_text == "http" {
+        Scheme.Http
+    } else if scheme_text == "https" {
+        Scheme.Https
+    } else {
+        fail UrlError.UnsupportedScheme { scheme: scheme_text }
+    }
+    if sep + 2 >= s.len() || s.byte(sep + 1) != '/' || s.byte(sep + 2) != '/' {
+        fail UrlError.MissingAuthority
+    }
+    let auth_from: u64 = sep + 3
+    let auth_end: u64 = loop (i: u64 = auth_from) {
+        if i >= s.len() { break s.len() }
+        let b: u8 = s.byte(i)
+        if b == '/' || b == '?' { break i }
+        continue(i + 1)
+    }
+    let auth: str = s[auth_from..auth_end].clone()
+    if std.text.find_sub_in(auth, 0, auth.len(), "@") is .Some(_) {
+        fail UrlError.UserInfoNotAllowed
+    }
+    let default_port: u16 = match scheme {
+        .Http => 80u16,
+        .Https => 443u16,
+    }
+    let host: str = ""
+    let port: u16 = default_port
+    if auth.len() > 0 && auth.byte(0) == '[' {
+        let close: u64 = match std.text.find_sub_in(auth, 1, auth.len(), "]") {
+            .Some(i) => i,
+            .None => fail UrlError.InvalidHost { reason: "unterminated IPv6 literal" },
+        }
+        validate_ipv6_literal(auth[1..close].clone())?
+        host = std.text.ascii_lower_str(auth[0..close + 1].clone())
+        if close + 1 < auth.len() {
+            if auth.byte(close + 1) != ':' {
+                fail UrlError.InvalidHost { reason: "unexpected character after IPv6 literal" }
+            }
+            port = parse_port(auth[close + 2..].clone())?
+        }
+    } else {
+        let host_raw: str = ""
+        match std.text.find_sub_in(auth, 0, auth.len(), ":") {
+            .Some(c) => {
+                host_raw = auth[0..c].clone()
+                port = parse_port(auth[c + 1..].clone())?
+            }
+            .None => host_raw = auth.clone(),
+        }
+        validate_host(host_raw)?
+        host = std.text.ascii_lower_str(host_raw)
+    }
+    let rest: str = if auth_end < s.len() { s[auth_end..].clone() } else { "" }
+    let path_raw: str = ""
+    let query: Option<str> = .None
+    if rest.len() == 0 {
+        path_raw = "/"
+    } else if rest.byte(0) == '?' {
+        path_raw = "/"
+        query = .Some(rest[1..].clone())
+    } else {
+        match std.text.find_sub_in(rest, 0, rest.len(), "?") {
+            .Some(q) => {
+                path_raw = rest[0..q].clone()
+                query = .Some(rest[q + 1..].clone())
+            }
+            .None => path_raw = rest.clone(),
+        }
+    }
+    validate_path(path_raw)?
+    Url { scheme, host, port, path: path_raw, query }
+}
+
+priv fn last_slash(s: str) -> Option<u64> {
+    let i: u64 = s.len()
+    while i > 0 {
+        i -= 1
+        if s.byte(i) == '/' { return .Some(i) }
+    }
+    .None
+}
+
+priv fn find_slash_from(s: str, from: u64) -> u64 {
+    for i in from..s.len() {
+        if s.byte(i) == '/' { return i }
+    }
+    s.len()
+}
+
+priv fn drop_last_segment(out: str) -> str {
+    let i: u64 = out.len()
+    while i > 0 {
+        i -= 1
+        if out.byte(i) == '/' { return out[0..i].clone() }
+    }
+    ""
+}
+
+/// RFC 3986 §5.2.4 remove_dot_segments, preserving empty segments.
+priv fn remove_dot_segments(path: str) -> str {
+    let out: str = ""
+    let n: u64 = path.len()
+    let i: u64 = 0
+    while i < n {
+        if std.text.matches_at(path, i, "../") {
+            i += 3
+        } else if std.text.matches_at(path, i, "./") {
+            i += 2
+        } else if std.text.matches_at(path, i, "/./") {
+            i += 2
+        } else if i + 2 == n && std.text.matches_at(path, i, "/.") {
+            out.push("/")
+            i = n
+        } else if std.text.matches_at(path, i, "/../") {
+            i += 3
+            out = drop_last_segment(out)
+        } else if i + 3 == n && std.text.matches_at(path, i, "/..") {
+            out = drop_last_segment(out)
+            out.push("/")
+            i = n
+        } else if (i + 1 == n && std.text.matches_at(path, i, "."))
+            || (i + 2 == n && std.text.matches_at(path, i, "..")) {
+            i = n
+        } else {
+            let start: u64 = if path.byte(i) == '/' { i + 1 } else { i }
+            let j: u64 = find_slash_from(path, start)
+            out.push(path[i..j].clone())
+            i = j
+        }
+    }
+    out
+}
+
+priv fn merge_path(base_path: str, ref_path: str) -> str {
+    let last: u64 = match last_slash(base_path) {
+        .Some(i) => i,
+        .None => 0,
+    }
+    let out: str = base_path[0..last + 1].clone()
+    out.push(ref_path)
+    out
+}
+
+priv fn first_scheme_colon(s: str) -> Option<u64> {
+    for i in 0..s.len() {
+        let b: u8 = s.byte(i)
+        if b == ':' { return .Some(i) }
+        if b == '/' || b == '?' || b == '#' { return .None }
+    }
+    .None
+}
+
+/// RFC 3986 §5.2 reference resolution against `base`. The result is always http(s) and
+/// carries no userinfo.
+pub fn resolve(base: Url, reference: str) -> Url fails { UrlError } {
+    let trimmed: str = trim_url_input(reference)
+    if trimmed.len() > MAX_URL_BYTES { fail UrlError.TooLong { max: MAX_URL_BYTES } }
+    let ref: str = strip_fragment(trimmed)
+    if ref.len() == 0 { return base.clone() }
+    if first_scheme_colon(ref) is .Some(c) {
+        let raw_scheme: str = std.text.ascii_lower_str(ref[0..c].clone())
+        if raw_scheme != "http" && raw_scheme != "https" {
+            fail UrlError.UnsupportedScheme { scheme: raw_scheme }
+        }
+        return parse(ref)?
+    }
+    if ref.len() >= 2 && ref.byte(0) == '/' && ref.byte(1) == '/' {
+        let prefix: str = match base.scheme {
+            .Http => "http:",
+            .Https => "https:",
+        }
+        let joined: str = std.text.concat(prefix, ref)
+        return parse(joined)?
+    }
+    let ref_path: str = ""
+    let ref_query: Option<str> = .None
+    match std.text.find_sub_in(ref, 0, ref.len(), "?") {
+        .Some(q) => {
+            ref_path = ref[0..q].clone()
+            ref_query = .Some(ref[q + 1..].clone())
+        }
+        .None => ref_path = ref.clone(),
+    }
+    let path: str = ""
+    let query: Option<str> = .None
+    if ref_path.len() == 0 {
+        path = base.path.clone()
+        query = match ref_query {
+            .Some(q) => .Some(q.clone()),
+            .None => base.query.clone(),
+        }
+    } else {
+        let merged: str = if ref_path.byte(0) == '/' {
+            ref_path.clone()
+        } else {
+            merge_path(base.path, ref_path)
+        }
+        path = remove_dot_segments(merged)
+        validate_path(path)?
+        query = ref_query
+    }
+    let result: Url = Url { scheme: base.scheme, host: base.host.clone(), port: base.port, path, query }
+    if to_text(result).len() > MAX_URL_BYTES { fail UrlError.TooLong { max: MAX_URL_BYTES } }
+    result
+}
+
+/// HTTP request-target: `path` plus `?query` when present (RFC 9112 §3.2).
+pub fn request_target(u: Url) -> str {
+    let out: str = u.path.clone()
+    if u.query is .Some(q) {
+        out.push("?")
+        out.push(q)
+    }
+    out
+}
+
+/// Lowercase host (IPv6 brackets kept): the per-site connection/credential key.
+pub fn site_key(u: Url) -> str {
+    u.host.clone()
+}
+
+/// Canonical URL text: scheme, host, non-default port, path and query.
+pub fn to_text(u: Url) -> str {
+    let out: str = std.text.with_capacity(64)
+    out.push(match u.scheme {
+        .Http => "http",
+        .Https => "https",
+    })
+    out.push("://")
+    out.push(u.host)
+    let default_port: u16 = match u.scheme {
+        .Http => 80u16,
+        .Https => 443u16,
+    }
+    if u.port != default_port {
+        out.push(":")
+        std.text.push_u64(mut out, u.port.to_u64())
+    }
+    out.push(u.path)
+    if u.query is .Some(q) {
+        out.push("?")
+        out.push(q)
+    }
+    out
+}
+
+pub fn is_https(u: Url) -> bool {
+    u.scheme is .Https
+}

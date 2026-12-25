@@ -1,0 +1,435 @@
+// Normalized Job model, state transitions, filename and header sanitising (§1.4-§1.6).
+namespace bloodidm.job
+
+pub const MAX_FILENAME_BYTES: u64 = 255
+
+pub const MAX_REQUEST_HEADERS: u64 = 64
+
+/// Largest JobId accepted on the wire: 2^53 - 1 (JSON integer limit).
+pub const MAX_WIRE_ID: u64 = 9_007_199_254_740_991
+
+@derive(Copy, Eq, Hash, Show)
+pub struct JobId { pub raw: u64 }
+
+@derive(Copy, Eq, Hash, Show)
+pub struct QueueId { pub raw: u32 }
+
+pub struct Header { pub name: str, pub value: str }
+pub struct Cookie { pub name: str, pub value: str }
+
+@derive(Copy, Eq, Show)
+pub enum JobState {
+    Queued
+    Connecting
+    Downloading
+    Paused
+    Assembling
+    Complete
+    Error
+    Cancelled
+}
+
+@derive(Copy, Eq, Show)
+pub enum FailCode {
+    Http
+    Auth
+    Network
+    NoSpace
+    Storage
+    Unsupported
+    Protocol
+    Internal
+}
+
+pub struct JobFail { pub code: FailCode, pub message: str }
+
+@derive(Copy, Eq, Show)
+pub enum StopReason {
+    Pause
+    Cancel
+    StopQueue
+    Quota
+}
+
+/// Why a job is `Paused`; meaningful only in `Paused` (cleared on any transition out).
+@derive(Copy, Eq, Show)
+pub enum PauseOrigin {
+    User
+    QueueStop
+    Quota
+}
+
+pub struct Validator { pub etag: Option<str>, pub last_modified: Option<str> }
+
+/// Normalized job. Not Copy: owns strings and vectors.
+pub struct Job {
+    pub id: JobId
+    pub url: bloodidm.url.Url
+    pub origin_url: bloodidm.url.Url
+    pub category: str
+    pub dest_dir: str
+    pub suggested_filename: Option<str>
+    pub filename: Option<str>
+    pub state: JobState
+    pub total_size: Option<u64>
+    pub downloaded: u64
+    pub ranges_supported: bool
+    pub validator: Validator
+    pub connections: u32
+    pub speed_bps: u64
+    pub max_connections: u32
+    pub speed_cap_bps: Option<u64>
+    pub queue_id: QueueId
+    pub headers: Vec<Header>
+    pub attempts: u32
+    pub retry_at_s: u64
+    pub stop_requested: Option<StopReason>
+    pub pause_origin: Option<PauseOrigin>
+    pub fail: Option<JobFail>
+    pub created_at_s: u64
+    pub updated_at_s: u64
+    pub next_segment_id: u32
+}
+
+/// Everything the API layer validated from a DownloadRequest (nmh-protocol.md §6.1).
+pub struct DownloadSpec {
+    pub url: bloodidm.url.Url
+    pub filename: Option<str>
+    pub headers: Vec<Header>
+    pub cookies: Vec<Cookie>
+    pub referer: Option<bloodidm.url.Url>
+    pub category: Option<str>
+    pub queue: Option<str>
+    pub start: bool
+}
+
+@derive(Copy, Eq, Show)
+pub enum JobError {
+    IllegalTransition { from: JobState, to: JobState }
+}
+
+pub fn JobId.to_wire(id: JobId) -> str {
+    let s: str = ""
+    std.text.push_u64(mut s, id.raw)
+    s
+}
+
+/// Accepts 1..=20 ASCII digits with value in 1..=2^53 - 1.
+pub fn JobId.from_wire(s: str) -> Option<JobId> {
+    if s.len() == 0 || s.len() > 20 { return .None }
+    for i in 0..s.len() {
+        let b: u8 = s.byte(i)
+        if b < '0' || b > '9' { return .None }
+    }
+    let n: u64 = try {
+        std.num.parse_u64(s)?
+    } catch {
+        std.Malformed { .. } => return .None,
+        std.Overflow { .. } => return .None,
+    }
+    if n < 1 || n > MAX_WIRE_ID { return .None }
+    .Some(JobId { raw: n })
+}
+
+pub fn JobState.wire(s: JobState) -> str {
+    match s {
+        .Queued => "queued",
+        .Connecting => "connecting",
+        .Downloading => "downloading",
+        .Paused => "paused",
+        .Assembling => "assembling",
+        .Complete => "complete",
+        .Error => "error",
+        .Cancelled => "cancelled",
+    }
+}
+
+/// Terminal for the queue: Complete, Cancelled and Error (Error is skipped by the pump
+/// except through auto-retry; it can still be resumed).
+pub fn JobState.is_terminal(s: JobState) -> bool {
+    match s {
+        .Complete => true,
+        .Cancelled => true,
+        .Error => true,
+        .Queued | .Connecting | .Downloading | .Paused | .Assembling => false,
+    }
+}
+
+/// Exactly the legal transition table in §1.5.
+pub fn can_transition(from: JobState, to: JobState) -> bool {
+    match from {
+        .Queued => to is .Connecting | .Paused | .Cancelled,
+        .Connecting => to is .Downloading | .Assembling | .Paused | .Complete | .Error | .Cancelled,
+        .Downloading => to is .Assembling | .Paused | .Complete | .Error | .Cancelled,
+        .Assembling => to is .Downloading | .Complete | .Error,
+        .Paused => to is .Queued | .Cancelled,
+        .Error => to is .Queued,
+        .Complete => false,
+        .Cancelled => false,
+    }
+}
+
+pub fn Job.transition(mut j: Job, to: JobState, now_s: u64) -> () fails { JobError } {
+    let from: JobState = j.state
+    if !can_transition(from, to) {
+        fail JobError.IllegalTransition { from, to }
+    }
+    j.state = to
+    j.updated_at_s = now_s
+    if to is .Complete {
+        if j.total_size is .Some(total) { j.downloaded = total }
+        j.retry_at_s = 0
+    }
+    if to is .Error {
+        // The caller sets `fail` before entering Error; transition keeps it.
+    } else {
+        j.fail = .None
+    }
+    if from is .Paused {
+        j.pause_origin = .None
+    }
+}
+
+pub fn begin_job(id: JobId, spec: DownloadSpec, category: str, dest_dir: str, queue_id: QueueId, max_connections: u32, speed_cap_bps: Option<u64>, now_s: u64) -> Job {
+    let headers: Vec<Header> = sanitize_headers(spec.headers)
+    if spec.cookies.len() > 0 {
+        let cv: str = ""
+        let first: bool = true
+        for c in spec.cookies {
+            if !first { cv.push("; ") }
+            cv.push(c.name)
+            cv.push("=")
+            cv.push(c.value)
+            first = false
+        }
+        headers.push(Header { name: "Cookie", value: cv })
+    }
+    if spec.referer is .Some(r) {
+        headers.push(Header { name: "Referer", value: bloodidm.url.to_text(r) })
+    }
+    Job {
+        id,
+        url: spec.url.clone(),
+        origin_url: spec.url.clone(),
+        category: category.clone(),
+        dest_dir: dest_dir.clone(),
+        suggested_filename: spec.filename.clone(),
+        filename: .None,
+        state: .Queued,
+        total_size: .None,
+        downloaded: 0,
+        ranges_supported: false,
+        validator: Validator { etag: .None, last_modified: .None },
+        connections: 0,
+        speed_bps: 0,
+        max_connections,
+        speed_cap_bps,
+        queue_id,
+        headers,
+        attempts: 0,
+        retry_at_s: 0,
+        stop_requested: .None,
+        pause_origin: .None,
+        fail: .None,
+        created_at_s: now_s,
+        updated_at_s: now_s,
+        next_segment_id: 0,
+    }
+}
+
+pub fn Job.dest_path(j: Job) -> Option<str> {
+    match j.filename {
+        .Some(name) => .Some(std.path.join(j.dest_dir, name)),
+        .None => .None,
+    }
+}
+
+priv fn is_bad_filename_byte(b: u8) -> bool {
+    if b < ' ' || b == 0x7F { return true }
+    b == '<' || b == '>' || b == ':' || b == '"' || b == '/' || b == '\\' || b == '|'
+        || b == '?' || b == '*'
+}
+
+priv fn hex_byte_value(b: u8) -> u8 {
+    if b >= '0' && b <= '9' { b - '0' }
+    else if b >= 'a' && b <= 'f' { b - 'a' + 10 }
+    else { b - 'A' + 10 }
+}
+
+priv fn is_hex_byte(b: u8) -> bool {
+    (b >= '0' && b <= '9') || (b >= 'a' && b <= 'f') || (b >= 'A' && b <= 'F')
+}
+
+priv fn stem_is_device(s: str) -> bool {
+    let dot: u64 = match std.text.find_sub_in(s, 0, s.len(), ".") {
+        .Some(i) => i,
+        .None => s.len(),
+    }
+    if dot == 0 { return false }
+    let stem: str = s[0..dot].clone()
+    if std.text.eq_ignore_ascii_case(stem, "CON") || std.text.eq_ignore_ascii_case(stem, "PRN")
+        || std.text.eq_ignore_ascii_case(stem, "AUX") || std.text.eq_ignore_ascii_case(stem, "NUL") {
+        return true
+    }
+    if stem.len() == 4 {
+        let prefix: str = std.text.ascii_lower_str(stem[0..3].clone())
+        let d: u8 = stem.byte(3)
+        if (prefix == "com" || prefix == "lpt") && d >= '1' && d <= '9' { return true }
+    }
+    false
+}
+
+priv fn truncate_filename(s: str) -> str {
+    let last_dot: Option<u64> = .None
+    let i: u64 = s.len()
+    while i > 0 {
+        i -= 1
+        if s.byte(i) == '.' {
+            last_dot = .Some(i)
+            break
+        }
+    }
+    if last_dot is .Some(d) {
+        if d > 0 {
+            let ext_len: u64 = s.len() - d
+            if ext_len <= 16 {
+                let budget: u64 = MAX_FILENAME_BYTES - ext_len
+                let cut: u64 = s.floor_char_boundary(budget)
+                let out: str = s[0..cut].clone()
+                out.push(s[d..].clone())
+                return out
+            }
+        }
+    }
+    let cut: u64 = s.floor_char_boundary(MAX_FILENAME_BYTES)
+    s[0..cut].clone()
+}
+
+/// Sanitises a file name per §1.5: forbidden/control bytes → `_`, trailing spaces/dots
+/// trimmed, empty → `download`, device-name stem prefixed `_`, ≤ 255 bytes with a ≤ 16-byte
+/// extension kept when one exists.
+pub fn sanitize_filename(raw: str) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    for i in 0..raw.len() {
+        let c: u8 = raw.byte(i)
+        if is_bad_filename_byte(c) { b.push_byte('_') } else { b.push_byte(c) }
+    }
+    let s: str = b.to_str() ?? "download"
+    let end: u64 = s.len()
+    while end > 0 {
+        let c: u8 = s.byte(end - 1)
+        if c == ' ' || c == '.' { end -= 1 } else { break }
+    }
+    let clean: str = s[0..end].clone()
+    if clean.len() == 0 || clean == "." || clean == ".." {
+        return "download"
+    }
+    let named: str = if stem_is_device(clean) {
+        std.text.concat("_", clean)
+    } else {
+        clean
+    }
+    if named.len() > MAX_FILENAME_BYTES {
+        return truncate_filename(named)
+    }
+    named
+}
+
+priv fn percent_decode(s: str) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    let i: u64 = 0
+    while i < s.len() {
+        let b: u8 = s.byte(i)
+        if b == '%' && i + 2 < s.len() && is_hex_byte(s.byte(i + 1)) && is_hex_byte(s.byte(i + 2)) {
+            let hi: u8 = hex_byte_value(s.byte(i + 1))
+            let lo: u8 = hex_byte_value(s.byte(i + 2))
+            out.push_byte(hi * 16 + lo)
+            i += 3
+        } else {
+            out.push_byte(b)
+            i += 1
+        }
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+/// Last path segment, percent-decoded (UTF-8, replacement on bad bytes) and sanitised.
+pub fn filename_from_url(u: bloodidm.url.Url) -> str {
+    let path: str = u.path.clone()
+    let seg_start: u64 = match last_slash(path) {
+        .Some(i) => i + 1,
+        .None => 0,
+    }
+    sanitize_filename(percent_decode(path[seg_start..].clone()))
+}
+
+priv fn last_slash(s: str) -> Option<u64> {
+    let i: u64 = s.len()
+    while i > 0 {
+        i -= 1
+        if s.byte(i) == '/' { return .Some(i) }
+    }
+    .None
+}
+
+/// Precedence: parsed Content-Disposition filename → suggested → URL last segment.
+pub fn response_filename(disposition: Option<str>, suggested: Option<str>, url: bloodidm.url.Url) -> str {
+    match disposition {
+        .Some(d) => sanitize_filename(d),
+        .None => match suggested {
+            .Some(s) => sanitize_filename(s),
+            .None => filename_from_url(url),
+        },
+    }
+}
+
+priv fn is_tchar(b: u8) -> bool {
+    if (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') { return true }
+    b == '!' || b == '#' || b == '$' || b == '%' || b == '&' || b == '\'' || b == '*' || b == '+'
+        || b == '-' || b == '.' || b == '^' || b == '_' || b == '`' || b == '|' || b == '~'
+}
+
+priv fn is_http_token(s: str) -> bool {
+    if s.len() == 0 { return false }
+    for i in 0..s.len() {
+        if !is_tchar(s.byte(i)) { return false }
+    }
+    true
+}
+
+priv fn value_has_forbidden_byte(v: str) -> bool {
+    for i in 0..v.len() {
+        let c: u8 = v.byte(i)
+        if c == '\r' || c == '\n' || c == '\0' { return true }
+    }
+    false
+}
+
+priv fn is_engine_managed(lower: str) -> bool {
+    lower == "host" || lower == "content-length" || lower == "range" || lower == "if-range"
+        || lower == "connection" || lower == "keep-alive" || lower == "proxy-connection"
+        || lower == "te" || lower == "trailer" || lower == "transfer-encoding"
+        || lower == "upgrade" || lower == "cookie" || lower == "referer"
+        || lower == "accept-encoding"
+}
+
+/// Drops non-token names, values with CR/LF/NUL and engine-managed names; keeps the first
+/// `MAX_REQUEST_HEADERS` survivors in input order. Total, never fails.
+pub fn sanitize_headers(hs: Vec<Header>) -> Vec<Header> {
+    let out: Vec<Header> = Vec.with_capacity(MAX_REQUEST_HEADERS)
+    for h in hs {
+        if out.len() < MAX_REQUEST_HEADERS {
+            if is_http_token(h.name) && !value_has_forbidden_byte(h.value) {
+                let lower: str = std.text.ascii_lower_str(h.name)
+                if !is_engine_managed(lower) {
+                    out.push(Header { name: h.name.clone(), value: h.value.clone() })
+                }
+            }
+        }
+    }
+    out
+}
+
+pub fn default_user_agent() -> str {
+    "BloodIDM/1.0"
+}
