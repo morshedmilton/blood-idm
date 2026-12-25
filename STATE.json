@@ -1,7 +1,7 @@
 {
   "project": "blood-idm",
-  "phase": "PH",
-  "currentTask": "test matrix + hardening done",
+  "phase": "PI",
+  "currentTask": "production main + docs done",
   "gates": {
     "P0": "blocked",
     "PA": "done",
@@ -11,8 +11,9 @@
     "PE": "done",
     "PF": "done",
     "PG": "done",
-    "PH": "done"
+    "PH": "done",
+    "PI": "in_progress"
   },
-  "lastGreenCommit": "af9ef898b1f22f5787e8fc124dafc1dc5d70076a",
+  "lastGreenCommit": "c80a0a6332895022875fae159e4ff720783952c6",
   "updated": "2026-12-26"
 }
