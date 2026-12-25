@@ -4,8 +4,8 @@
   "currentTask": "setup",
   "gates": {
     "P0": "blocked",
-    "PA": "blocked",
-    "PB": "blocked",
+    "PA": "done",
+    "PB": "done",
     "PC": "done"
   },
   "lastGreenCommit": "08c1036e03c2ce1918ceef0deb2871e98d0c67a2",
