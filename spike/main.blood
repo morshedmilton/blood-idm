@@ -1,0 +1,266 @@
+// CLI entry point for the spike: `spike <url> <output> [--connections N] [--sha256 HEX]`.
+namespace spike
+
+priv fn usage_error(e: CliError) -> str {
+    match e {
+        .MissingArg => "missing <url> or <output-file>",
+        .TooManyArgs => "too many positional arguments",
+        .UnknownFlag => "unknown flag",
+        .MissingValue => "flag needs a value",
+        .BadConnections => "connections must be 1..=64",
+        .BadSha256 => "sha256 must be 64 hex characters",
+    }
+}
+
+priv fn error_text(e: SpikeError) -> str {
+    match e {
+        .BadUrl { err } => "bad url: ${err}",
+        .HttpsUnsupported => "https is not supported by this spike (raw TCP is http only)",
+        .BadHost { detail } => "bad host: $detail",
+        .Dns { detail } => "dns: $detail",
+        .Io { detail } => "i/o: $detail",
+        .Http { detail } => "http: $detail",
+        .RangeResponse { detail } => "range response: $detail",
+        .State { detail } => "state: $detail",
+        .HashMismatch { expected, actual } => "sha256 mismatch: expected $expected, got $actual",
+        .PartMissing { index } => "part $index is missing",
+    }
+}
+
+pub fn part_path(output: str, index: u64) -> str {
+    let p: str = output.clone()
+    p.push(".part")
+    std.text.push_u64(mut p, index)
+    p
+}
+
+pub fn state_path(output: str) -> str {
+    let p: str = output.clone()
+    p.push(".bloodpart")
+    p
+}
+
+priv fn part_size(path: str) -> u64 needs { std.sys.Fs } fails { SpikeError } {
+    let exists: bool = try {
+        std.sys.Fs.exists(path)?
+    } catch {
+        std.sys.IoError { .. } => fail SpikeError.Io { detail: "stat $path" },
+    }
+    if !exists { return 0u64 }
+    let fd: std.os.Fd = try {
+        std.sys.Fs.open(path, std.sys.OpenHow.Read)?
+    } catch {
+        std.sys.IoError { .. } => fail SpikeError.Io { detail: "open $path" },
+    }
+    defer close_fs_quiet(move fd)
+    try {
+        std.sys.Fs.size(fd)?
+    } catch {
+        std.sys.IoError { .. } => fail SpikeError.Io { detail: "size $path" },
+    }
+}
+
+priv fn truncate_part(path: str) -> () needs { std.sys.Fs } fails { SpikeError } {
+    let fd: std.os.Fd = try {
+        std.sys.Fs.open(path, std.sys.OpenHow.Truncate)?
+    } catch {
+        std.sys.IoError { .. } => fail SpikeError.Io { detail: "truncate $path" },
+    }
+    close_fs_quiet(move fd)
+}
+
+priv fn write_state_file(path: str, state: DownloadState) -> () needs { std.sys.Fs } fails { SpikeError } {
+    try {
+        std.sys.write_text(path, encode_state(state))?
+    } catch {
+        std.sys.IoError { .. } => fail SpikeError.Io { detail: "write state $path" },
+    }
+}
+
+priv fn load_state_file(path: str) -> Option<DownloadState> needs { std.sys.Fs } fails { SpikeError } {
+    let exists: bool = try {
+        std.sys.Fs.exists(path)?
+    } catch {
+        std.sys.IoError { .. } => fail SpikeError.Io { detail: "check state $path" },
+    }
+    if !exists { return .None }
+    let text: str = try {
+        std.sys.Fs.read_text(path)?
+    } catch {
+        std.sys.IoError { .. } => return .None,
+        std.Malformed { .. } => return .None,
+    }
+    let decoded: Option<DownloadState> = try {
+        .Some(decode_state(text)?)
+    } catch {
+        std.json.Bad { .. } => .None,
+    }
+    match decoded {
+        .Some(st) => if state_is_valid(st) { .Some(st) } else { .None },
+        .None => .None,
+    }
+}
+
+/// Full download: HEAD total, split/resume ranges, fetch parts in parallel,
+/// assemble, hash and verify. Returns the one-line success message.
+pub fn run_download(cli: CliArgs) -> str needs { std.sys.Fs, std.sys.Net, std.sys.Dns, std.sys.Stdio, std.tasks.Tasks } fails { SpikeError } {
+    let u: Url = try {
+        parse_url(cli.url)?
+    } catch {
+        err => fail SpikeError.BadUrl { err },
+    }
+    if u.is_https() { fail SpikeError.HttpsUnsupported }
+    let total: u64 = probe_size(u)?
+    let spath: str = state_path(cli.output)
+
+    // Resume only when the state file is valid and was made for this size.
+    let prev: Option<DownloadState> = load_state_file(spath)?
+    let use_prev: bool = match prev {
+        .Some(st) => st.total == total && st.parts.len() > 0,
+        .None => false,
+    }
+    let state: DownloadState = if use_prev {
+        prev ?? fail SpikeError.State { detail: "unreachable resume state" }
+    } else {
+        let ranges: Vec<ByteRange> = try {
+            split_ranges(total, cli.connections)?
+        } catch {
+            RangeError.BadConnections => fail SpikeError.State { detail: "bad connections" },
+        }
+        let fresh: DownloadState = build_state(total, ranges)
+        // Drop stale part bytes so ranges start clean.
+        for i in 0..fresh.parts.len() {
+            truncate_part(part_path(cli.output, i))?
+        }
+        fresh
+    }
+
+    // Count bytes actually present in each part file; disk wins over state.
+    for i in 0..state.parts.len() {
+        let pp: str = part_path(cli.output, i)
+        let p: PartState = state.parts[i]
+        let range_len: u64 = p.end - p.start + 1
+        let have_now: u64 = part_size(pp)?
+        if have_now > range_len {
+            truncate_part(pp)?
+            state.parts[i] = PartState { start: p.start, end: p.end, have: 0 }
+        } else {
+            state.parts[i] = PartState { start: p.start, end: p.end, have: have_now }
+        }
+    }
+    let had_bytes: u64 = state_have_total(state)
+    write_state_file(spath, state)?
+    if had_bytes > 0 {
+        std.sys.Stdio.eprintln("resume: $had_bytes of $total bytes already on disk")
+    }
+
+    let jobs: Vec<PartJob> = Vec.with_capacity(state.parts.len())
+    for i in 0..state.parts.len() {
+        let p: PartState = state.parts[i]
+        let range_len: u64 = p.end - p.start + 1
+        if p.have < range_len {
+            jobs.push(PartJob {
+                index: i,
+                url: u.clone(),
+                range_start: p.start + p.have,
+                range_end: p.end,
+                write_offset: p.have,
+                part_path: part_path(cli.output, i),
+            })
+        }
+    }
+    std.sys.Stdio.eprintln("fetching ${jobs.len()} range(s) of $total bytes")
+
+    let results: Vec<Result<u64, SpikeError>> = if jobs.len() == 0 {
+        []
+    } else {
+        provide { std.tasks.PoolTasks } {
+            std.tasks.par_map(jobs, { job => download_part(job) })
+        }
+    }
+
+    let first_err: Option<SpikeError> = .None
+    for r in move results {
+        match move r {
+            .Ok(_) => (),
+            .Err(e) => if first_err is .None { first_err = .Some(e) },
+        }
+    }
+
+    // Record what landed (a failed or killed run resumes from part sizes).
+    for i in 0..state.parts.len() {
+        let p: PartState = state.parts[i]
+        let range_len: u64 = p.end - p.start + 1
+        let actual: u64 = part_size(part_path(cli.output, i))?
+        let capped: u64 = if actual > range_len { range_len } else { actual }
+        state.parts[i] = PartState { start: p.start, end: p.end, have: capped }
+    }
+    write_state_file(spath, state)?
+    if first_err is .Some(e) { fail e }
+
+    // Assemble in range order and hash.
+    let parts: Vec<Vec<u8>> = Vec.with_capacity(state.parts.len())
+    for i in 0..state.parts.len() {
+        let p: PartState = state.parts[i]
+        let range_len: u64 = p.end - p.start + 1
+        let pp: str = part_path(cli.output, i)
+        let part: Vec<u8> = try {
+            std.sys.Fs.read(pp)?
+        } catch {
+            std.sys.IoError { .. } => fail SpikeError.Io { detail: "read $pp" },
+        }
+        if part.len() != range_len {
+            let detail: str = "part $i has ${part.len()} bytes, expected $range_len"
+            fail SpikeError.State { detail }
+        }
+        parts.push(move part)
+    }
+    let out: Vec<u8> = join_parts(move parts)
+    let digest: str = sha256_hex(out)
+    if cli.sha256 is .Some(want) {
+        if digest != want {
+            fail SpikeError.HashMismatch { expected: want.clone(), actual: digest.clone() }
+        }
+    }
+    try {
+        std.sys.Fs.write(cli.output, out)?
+    } catch {
+        std.sys.IoError { .. } => fail SpikeError.Io { detail: "write ${cli.output}" },
+    }
+    "ok bytes=$total parts=${state.parts.len()} sha256=$digest output=${cli.output}\n"
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Net, std.sys.Dns } {
+    let args: Vec<str> = std.os.args()
+    let parsed: Result<CliArgs, CliError> = try {
+        Result<CliArgs, CliError>.Ok { value: parse_cli(args.view_of())? }
+    } catch {
+        e => Result<CliArgs, CliError>.Err { error: e },
+    }
+    let cli: CliArgs = match parsed {
+        .Ok(v) => move v,
+        .Err(e) => {
+            let msg: str = "error: ${usage_error(e)}\n$USAGE\n"
+            std.sys.Stdio.eprintln(msg)
+            return 2u8
+        },
+    }
+    let outcome: Result<str, SpikeError> = provide { std.tasks.PoolTasks } {
+        try {
+            Result<str, SpikeError>.Ok { value: run_download(cli)? }
+        } catch {
+            e => Result<str, SpikeError>.Err { error: e },
+        }
+    }
+    match outcome {
+        .Ok(line) => {
+            std.sys.Stdio.write_out(line) ?? ()
+            0u8
+        },
+        .Err(e) => {
+            let msg: str = "error: ${error_text(e)}"
+            std.sys.Stdio.eprintln(msg)
+            1u8
+        },
+    }
+}

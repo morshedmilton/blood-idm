@@ -1,0 +1,7 @@
+// pkg/http at v0.0.19 fails to load against this compiler's std
+// (unbound_name: std.url.UrlView), so the spike uses raw TCP via std.sys.Net.
+Package {
+    name: "spike"
+    version: "0.1.0"
+    entry: "spike.main"
+}

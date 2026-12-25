@@ -1,0 +1,269 @@
+// Raw TCP HTTP/1.1 transport for the spike: HEAD probe and one ranged GET
+// that streams into a part file. Uses std.sys.Net directly because pkg/http
+// at v0.0.19 does not load on this compiler's std (see logs/pc-spike.md).
+namespace spike
+
+@derive(std.Eq, std.Show)
+pub enum SpikeError {
+    BadUrl { err: UrlError },
+    HttpsUnsupported,
+    BadHost { detail: str },
+    Dns { detail: str },
+    Io { detail: str },
+    Http { detail: str },
+    RangeResponse { detail: str },
+    State { detail: str },
+    HashMismatch { expected: str, actual: str },
+    PartMissing { index: u64 },
+}
+
+priv fn io_fail(what: str) -> SpikeError { SpikeError.Io { detail: what.clone() } }
+
+/// A single ranged request to run on a worker thread.
+@derive(std.Eq, std.Show)
+pub struct PartJob {
+    pub index: u64,
+    pub url: Url,
+    pub range_start: u64,
+    pub range_end: u64,
+    pub write_offset: u64,
+    pub part_path: str,
+}
+
+priv fn strip_brackets(host: str) -> str {
+    if host.len() >= 2 && host.byte(0) == '[' && host.byte(host.len() - 1) == ']' {
+        host[1..host.len() - 1].clone()
+    } else {
+        host.clone()
+    }
+}
+
+priv fn addr_of(ip: std.sys.IpAddr, port: u16) -> std.sys.SocketAddr {
+    match ip {
+        .V4(v4) => std.sys.SocketAddr.V4 { ip: v4, port },
+        .V6(v6) => std.sys.SocketAddr.V6 { ip: v6, port },
+    }
+}
+
+/// Resolves the URL host (IP literal or DNS name) and prefers IPv4.
+pub fn resolve_addr(u: Url) -> std.sys.SocketAddr needs { std.sys.Dns } fails { SpikeError } {
+    let h: str = strip_brackets(u.host)
+    let lit: Result<std.sys.IpAddr, std.Malformed> = try {
+        Result<std.sys.IpAddr, std.Malformed>.Ok { value: std.sys.IpAddr.parse(h)? }
+    } catch {
+        err => Result<std.sys.IpAddr, std.Malformed>.Err { error: err },
+    }
+    if lit is .Ok(ip) { return addr_of(ip, u.port) }
+    let names: Vec<str> = try {
+        std.sys.Dns.resolve(h)?
+    } catch {
+        _ => fail SpikeError.Dns { detail: "cannot resolve host ${u.host}" },
+    }
+    let v6: Option<std.sys.SocketAddr> = .None
+    for name in names {
+        let parsed: Option<std.sys.IpAddr> = try {
+            .Some(std.sys.IpAddr.parse(name)?)
+        } catch {
+            std.Malformed { .. } => .None,
+        }
+        if parsed is .Some(ip) {
+            if ip is .V4(_) { return addr_of(ip, u.port) }
+            if v6 is .None { v6 = .Some(addr_of(ip, u.port)) }
+        }
+    }
+    if v6 is .Some(a) { return a }
+    fail SpikeError.Dns { detail: "no usable address for ${u.host}" }
+}
+
+priv fn connect_url(u: Url) -> std.os.Fd needs { std.sys.Net, std.sys.Dns } fails { SpikeError } {
+    let addr: std.sys.SocketAddr = resolve_addr(u)?
+    try {
+        std.sys.Net.connect(addr, Option.None)?
+    } catch {
+        std.sys.IoError { .. } => fail io_fail("connect ${u.host}:${u.port}"),
+    }
+}
+
+priv fn send_all(fd: std.os.Fd, bytes: [u8]) -> () needs { std.sys.Net } fails { SpikeError } {
+    try {
+        std.sys.Net.send(fd, bytes)?
+    } catch {
+        std.sys.IoError { .. } => fail io_fail("send request"),
+    }
+}
+
+priv fn recv_into(fd: std.os.Fd, mut buf: std.bytes.Bytes, max: u64) -> u64 needs { std.sys.Net } fails { SpikeError } {
+    try {
+        std.sys.Net.recv_upto(fd, mut buf, max)?
+    } catch {
+        std.sys.IoError { .. } => fail io_fail("recv response"),
+    }
+}
+
+pub fn close_net_quiet(move fd: std.os.Fd) needs { std.sys.Net } {
+    std.sys.Net.close(move fd) ?? ()
+}
+
+pub fn close_fs_quiet(move fd: std.os.Fd) needs { std.sys.Fs } {
+    std.sys.Fs.close(move fd) ?? ()
+}
+
+/// Finds the index just past the first CRLFCRLF in `b` at or after `from`.
+priv fn find_head_end(b: [u8], from: u64) -> Option<u64> {
+    if b.len() < 4 { return .None }
+    let limit: u64 = b.len() - 4
+    if from > limit { return .None }
+    loop (i: u64 = from) {
+        if b[i] == '\r' && b[i + 1] == '\n' && b[i + 2] == '\r' && b[i + 3] == '\n' {
+            break .Some(i + 4)
+        }
+        if i >= limit { break .None }
+        continue(i + 1)
+    }
+}
+
+priv fn parse_head_bytes(b: [u8]) -> ResponseHead fails { SpikeError } {
+    let text: str = try {
+        std.text.from_utf8_slice(b)?
+    } catch {
+        std.Malformed { .. } => fail SpikeError.Http { detail: "response head is not UTF-8" },
+    }
+    try {
+        parse_response_head(text)?
+    } catch {
+        HeadError.Malformed => fail SpikeError.Http { detail: "malformed response head" },
+        HeadError.BadStatus => fail SpikeError.Http { detail: "bad response status line" },
+        HeadError.BadHeader => fail SpikeError.Http { detail: "bad response header" },
+    }
+}
+
+/// Reads from `fd` into `buf` until the response head (CRLFCRLF) is present.
+/// Returns the index just past the head; body bytes may follow inside `buf`.
+priv fn read_head(fd: std.os.Fd, mut buf: std.bytes.Bytes) -> u64 needs { std.sys.Net } fails { SpikeError } {
+    let scanned: u64 = 0
+    loop {
+        let n: u64 = recv_into(fd, mut buf, 16_384)?
+        if n == 0 { fail SpikeError.Http { detail: "connection closed before response head" } }
+        let from: u64 = if scanned >= 3 { scanned - 3 } else { 0 }
+        match find_head_end(buf.view_of(), from) {
+            .Some(end) => break end,
+            .None => scanned = buf.len(),
+        }
+    }
+}
+
+priv fn head_request(u: Url) -> str {
+    "HEAD ${u.path} HTTP/1.1\r\nHost: ${u.host_header()}\r\nConnection: close\r\nAccept-Encoding: identity\r\n\r\n"
+}
+
+/// Performs a HEAD request and returns the resource's total size.
+pub fn probe_size(u: Url) -> u64 needs { std.sys.Net, std.sys.Dns } fails { SpikeError } {
+    let fd: std.os.Fd = connect_url(u)?
+    defer close_net_quiet(move fd)
+    let req: str = head_request(u)
+    send_all(fd, req)?
+    let buf: std.bytes.Bytes = std.bytes.Bytes.new()
+    let head_end: u64 = read_head(fd, mut buf)?
+    let head: ResponseHead = parse_head_bytes(buf.view_of()[0..head_end])?
+    if head.status < 200 || head.status >= 300 {
+        fail SpikeError.Http { detail: "HEAD returned status ${head.status}" }
+    }
+    match head_total(head) {
+        .Some(total) => total,
+        .None => fail SpikeError.Http { detail: "HEAD response has no Content-Length" },
+    }
+}
+
+priv fn range_request(j: PartJob, host_header: str) -> str {
+    "GET ${j.url.path} HTTP/1.1\r\nHost: $host_header\r\nRange: bytes=${j.range_start}-${j.range_end}\r\nConnection: close\r\nAccept-Encoding: identity\r\n\r\n"
+}
+
+/// Downloads bytes `[range_start, range_end]` into `part_path` starting at
+/// `write_offset` (the bytes already on disk). Returns the number of bytes
+/// written by this call. Safe to run on a worker thread: only shareable
+/// services (Net, Dns, Fs) are used.
+pub fn download_part(job: PartJob) -> Result<u64, SpikeError> needs { std.sys.Net, std.sys.Dns, std.sys.Fs } {
+    let expected: u64 = ByteRange.len(ByteRange { start: job.range_start, end: job.range_end })
+    let file_fd: std.os.Fd = try {
+        std.sys.Fs.open(job.part_path, std.sys.OpenHow.ReadWriteCreate)?
+    } catch {
+        std.sys.IoError { .. } => return .Err(io_fail("open part ${job.part_path}")),
+    }
+    defer close_fs_quiet(move file_fd)
+    let net_fd: std.os.Fd = try {
+        connect_url(job.url)?
+    } catch {
+        e => return .Err(e),
+    }
+    defer close_net_quiet(move net_fd)
+    let req: str = range_request(job, job.url.host_header())
+    try {
+        send_all(net_fd, req)?
+    } catch {
+        err => return .Err(err),
+    }
+    let buf: std.bytes.Bytes = std.bytes.Bytes.new()
+    let head_end: u64 = try {
+        read_head(net_fd, mut buf)?
+    } catch {
+        e => return .Err(e),
+    }
+    let head: ResponseHead = try {
+        parse_head_bytes(buf.view_of()[0..head_end])?
+    } catch {
+        e => return .Err(e),
+    }
+    if head.status != 206u16 {
+        let detail: str = "range GET returned status ${head.status}"
+        return .Err(SpikeError.RangeResponse { detail })
+    }
+    if head.content_length is .Some(cl) {
+        if cl != expected {
+            let detail: str = "Content-Length $cl does not match expected $expected"
+            return .Err(SpikeError.RangeResponse { detail })
+        }
+    }
+    let written: u64 = 0
+    // Bytes that arrived together with the head.
+    let leftover: u64 = buf.len() - head_end
+    if leftover > 0 {
+        if leftover > expected {
+            return .Err(SpikeError.RangeResponse { detail: "server sent more bytes than the range holds" })
+        }
+        let chunk: [u8] = buf.view_of()[head_end..]
+        let n: u64 = try {
+            std.sys.Fs.write_at(file_fd, job.write_offset, chunk)?
+        } catch {
+            std.sys.IoError { .. } => return .Err(io_fail("write part ${job.part_path}")),
+        }
+        if n != chunk.len() {
+            return .Err(io_fail("short write to part ${job.part_path}"))
+        }
+        written = n
+    }
+    while written < expected {
+        let want: u64 = expected - written
+        let ask: u64 = if want < 32_768 { want } else { 32_768 }
+        let chunk: std.bytes.Bytes = std.bytes.Bytes.new()
+        let n: u64 = try {
+            recv_into(net_fd, mut chunk, ask)?
+        } catch {
+            e => return .Err(e),
+        }
+        if n == 0 {
+            let detail: str = "short body: got $written of $expected bytes"
+            return .Err(SpikeError.RangeResponse { detail })
+        }
+        let bytes: [u8] = chunk.view_of()
+        let w: u64 = try {
+            std.sys.Fs.write_at(file_fd, job.write_offset + written, bytes)?
+        } catch {
+            std.sys.IoError { .. } => return .Err(io_fail("write part ${job.part_path}")),
+        }
+        if w != n {
+            return .Err(io_fail("short write to part ${job.part_path}"))
+        }
+        written += w
+    }
+    Result<u64, SpikeError>.Ok { value: written }
+}

@@ -1,0 +1,296 @@
+namespace spike
+
+test "parse_url reads http host port path and query" {
+    let u: Url = parse_url("http://127.0.0.1:18081/file.bin?x=1#frag")?
+    assert u.scheme == "http"
+    assert u.host == "127.0.0.1"
+    assert u.port == 18081u16
+    assert u.path == "/file.bin?x=1"
+    assert u.host_header() == "127.0.0.1:18081"
+    assert !u.is_https()
+}
+
+test "parse_url defaults https port and root path" {
+    let u: Url = parse_url("HTTPS://Example.COM")?
+    assert u.scheme == "https"
+    assert u.host == "Example.COM"
+    assert u.port == 443u16
+    assert u.path == "/"
+    assert u.host_header() == "Example.COM"
+    assert u.is_https()
+}
+
+test "parse_url strips userinfo and handles ipv6 and query-only path" {
+    let a: Url = parse_url("http://user:pw@example.com:8080")?
+    assert a.host == "example.com"
+    assert a.port == 8080u16
+    assert a.path == "/"
+    let b: Url = parse_url("http://[::1]:9000/x")?
+    assert b.host == "[::1]"
+    assert b.port == 9000u16
+    let c: Url = parse_url("http://h?q=1")?
+    assert c.host == "h"
+    assert c.path == "/?q=1"
+}
+
+test "parse_url rejects bad input" {
+    let e1: bool = try {
+        let _ = parse_url("")?
+        false
+    } catch {
+        UrlError.Empty => true,
+        _ => false,
+    }
+    assert e1
+    let e2: bool = try {
+        let _ = parse_url("ftp://h/f")?
+        false
+    } catch {
+        UrlError.BadScheme => true,
+        _ => false,
+    }
+    assert e2
+    let e3: bool = try {
+        let _ = parse_url("http://:80/f")?
+        false
+    } catch {
+        UrlError.MissingHost => true,
+        _ => false,
+    }
+    assert e3
+    let e4: bool = try {
+        let _ = parse_url("http://h:0/f")?
+        false
+    } catch {
+        UrlError.BadPort => true,
+        _ => false,
+    }
+    assert e4
+    let e5: bool = try {
+        let _ = parse_url("http://h:99999/f")?
+        false
+    } catch {
+        UrlError.BadPort => true,
+        _ => false,
+    }
+    assert e5
+}
+
+test "split_ranges divides 8 MiB evenly for 4 and 8 connections" {
+    let total: u64 = 8_388_608
+    let r4: Vec<ByteRange> = split_ranges(total, 4)?
+    assert r4.len() == 4
+    for i in 0..r4.len() {
+        assert r4[i].len() == 2_097_152
+        assert r4[i].start == i * 2_097_152
+        assert r4[i].end == (i + 1) * 2_097_152 - 1
+    }
+    let r8: Vec<ByteRange> = split_ranges(total, 8)?
+    assert r8.len() == 8
+    let sum: u64 = 0
+    for r in r8 {
+        assert r.len() == 1_048_576
+        sum += r.len()
+    }
+    assert sum == total
+    assert r8[0].start == 0
+    assert r8[7].end == total - 1
+}
+
+test "split_ranges handles uneven sizes, small totals and bad input" {
+    let r: Vec<ByteRange> = split_ranges(10, 3)?
+    assert r.len() == 3
+    assert r[0].start == 0 && r[0].end == 3
+    assert r[1].start == 4 && r[1].end == 6
+    assert r[2].start == 7 && r[2].end == 9
+    let small: Vec<ByteRange> = split_ranges(3, 8)?
+    assert small.len() == 3
+    assert small[0].len() == 1 && small[2].end == 2
+    let empty: Vec<ByteRange> = split_ranges(0, 4)?
+    assert empty.len() == 0
+    let bad: bool = try {
+        let _ = split_ranges(100, 0)?
+        false
+    } catch {
+        RangeError.BadConnections => true,
+    }
+    assert bad
+    let too_many: bool = try {
+        let _ = split_ranges(100, MAX_CONNECTIONS + 1)?
+        false
+    } catch {
+        RangeError.BadConnections => true,
+    }
+    assert too_many
+}
+
+test "state encode/decode round-trips with per-part progress" {
+    let ranges: Vec<ByteRange> = split_ranges(1000, 4)?
+    let st0: DownloadState = build_state(1000, ranges)
+    let st: DownloadState = DownloadState {
+        parts: [
+            PartState { start: 0, end: 249, have: 100 },
+            PartState { start: 250, end: 499, have: 250 },
+            PartState { start: 500, end: 749, have: 0 },
+            PartState { start: 750, end: 999, have: 7 },
+        ],
+        ..st0
+    }
+    let text: str = encode_state(st)
+    let back: DownloadState = decode_state(text)?
+    assert back.version == STATE_VERSION
+    assert back.total == 1000
+    assert back.parts.len() == 4
+    assert back.parts[0].have == 100
+    assert back.parts[1].have == 250
+    assert back.parts[3].end == 999
+    assert state_is_valid(back)
+    assert state_have_total(back) == 357
+}
+
+test "state_is_valid rejects gaps, bad version and oversized progress" {
+    let ok: DownloadState = DownloadState {
+        version: STATE_VERSION,
+        total: 100,
+        parts: [
+            PartState { start: 0, end: 49, have: 10 },
+            PartState { start: 50, end: 99, have: 50 },
+        ],
+    }
+    assert state_is_valid(ok)
+    let gap: DownloadState = DownloadState {
+        version: STATE_VERSION,
+        total: 100,
+        parts: [
+            PartState { start: 0, end: 49, have: 0 },
+            PartState { start: 51, end: 99, have: 0 },
+        ],
+    }
+    assert !state_is_valid(gap)
+    let old: DownloadState = DownloadState { version: 0, ..ok.clone() }
+    assert !state_is_valid(old)
+    let over: DownloadState = DownloadState {
+        version: STATE_VERSION,
+        total: 100,
+        parts: [
+            PartState { start: 0, end: 49, have: 51 },
+            PartState { start: 50, end: 99, have: 0 },
+        ],
+    }
+    assert !state_is_valid(over)
+    let bad_json: bool = try {
+        let _ = decode_state("{not json")?
+        false
+    } catch {
+        std.json.Bad { .. } => true,
+    }
+    assert bad_json
+}
+
+test "parse_response_head reads status, length, range total and accept-ranges" {
+    let h: ResponseHead = parse_response_head("HTTP/1.1 206 Partial Content\r\nContent-Length: 1024\r\nContent-Range: bytes 0-1023/8388608\r\nAccept-Ranges: Bytes\r\n\r\n")?
+    assert h.status == 206
+    assert h.content_length == .Some(1024)
+    assert h.content_range_total == .Some(8_388_608)
+    assert h.accept_ranges
+    let head: ResponseHead = parse_response_head("HTTP/1.1 200 OK\r\nContent-Length: 8388608\r\nAccept-Ranges: bytes\r\n\r\n")?
+    assert head.status == 200
+    assert head_total(head) == .Some(8_388_608)
+    let star: ResponseHead = parse_response_head("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */50\r\nContent-Length: 0\r\n\r\n")?
+    assert star.status == 416
+    assert star.content_range_total == .Some(50)
+    let bad: bool = try {
+        let _ = parse_response_head("garbage\r\n\r\n")?
+        false
+    } catch {
+        HeadError.BadStatus => true,
+        _ => false,
+    }
+    assert bad
+    let badh: bool = try {
+        let _ = parse_response_head("HTTP/1.1 200 OK\r\nbroken header\r\n\r\n")?
+        false
+    } catch {
+        HeadError.BadHeader => true,
+        _ => false,
+    }
+    assert badh
+}
+
+test "sha256_hex matches known vectors" {
+    assert sha256_hex(b"") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    assert sha256_hex(b"abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+}
+
+test "assemble parts and hash equals hash of the whole" {
+    let full: Vec<u8> = []
+    for i in 0..1000u64 { full.push_byte((i % 251).to_u8()) }
+    let want: str = sha256_hex(full)
+    let parts: Vec<Vec<u8>> = []
+    let p0: Vec<u8> = []
+    let p1: Vec<u8> = []
+    let p2: Vec<u8> = []
+    for i in 0..1000 {
+        if i < 300 { p0.push_byte((i % 251).to_u8()) }
+        else if i < 700 { p1.push_byte((i % 251).to_u8()) }
+        else { p2.push_byte((i % 251).to_u8()) }
+    }
+    parts.push(move p0)
+    parts.push(move p1)
+    parts.push(move p2)
+    let joined: Vec<u8> = join_parts(move parts)
+    assert joined.len() == 1000
+    assert sha256_hex(joined) == want
+}
+
+test "parse_cli handles defaults, flags and errors" {
+    let a: CliArgs = parse_cli(["http://h/f", "out.bin"])?
+    assert a.url == "http://h/f"
+    assert a.output == "out.bin"
+    assert a.connections == 4
+    assert a.sha256 == .None
+    let hex: str = "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD"
+    let b: CliArgs = parse_cli(["http://h/f", "out.bin", "--connections", "8", "--sha256", hex])?
+    assert b.connections == 8
+    assert b.sha256 == .Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+    let e1: bool = try {
+        let _ = parse_cli(["http://h/f"])?
+        false
+    } catch {
+        CliError.MissingArg => true,
+        _ => false,
+    }
+    assert e1
+    let e2: bool = try {
+        let _ = parse_cli(["http://h/f", "o", "--connections", "0"])?
+        false
+    } catch {
+        CliError.BadConnections => true,
+        _ => false,
+    }
+    assert e2
+    let e3: bool = try {
+        let _ = parse_cli(["http://h/f", "o", "--sha256", "abc"])?
+        false
+    } catch {
+        CliError.BadSha256 => true,
+        _ => false,
+    }
+    assert e3
+    let e4: bool = try {
+        let _ = parse_cli(["http://h/f", "o", "--bogus"])?
+        false
+    } catch {
+        CliError.UnknownFlag => true,
+        _ => false,
+    }
+    assert e4
+    let e5: bool = try {
+        let _ = parse_cli(["http://h/f", "o", "--connections"])?
+        false
+    } catch {
+        CliError.MissingValue => true,
+        _ => false,
+    }
+    assert e5
+}
