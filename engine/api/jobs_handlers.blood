@@ -43,7 +43,7 @@ pub fn dispatch_jobs(method: str, params: std.json.Cursor, h: bloodidm.queue.Eng
             "Main".clone()
         })
         let resume: Option<bloodidm.store.ResumeRecord> = try {
-            h.store.load_resume(id)?
+            h.store.peek_resume(id)?
         } catch {
             std.sys.IoError { .. } => .None,
         }

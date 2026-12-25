@@ -1508,9 +1508,6 @@ priv fn download_loop(
                                     }
                                 })
                                 let now: u64 = std.sys.Clock.now()
-                                let rec: bloodidm.store.ResumeRecord = build_record(shared, job, .Downloading, now_s())
-                                try_save_resume(store, rec)?
-                                last_save = now
                                 if now >= last_progress + PROGRESS_INTERVAL_NS {
                                     last_progress = emit_progress(progress, shared, job.id, .Downloading, active)
                                 }
@@ -1530,6 +1527,9 @@ priv fn download_loop(
                                         since_last_growth = now
                                     }
                                 }
+                                let rec2: bloodidm.store.ResumeRecord = build_record(shared, job, .Downloading, now_s())
+                                try_save_resume(store, rec2)?
+                                last_save = now
                             }
                             .Aborted { id } => {
                                 if active > 0 { active -= 1 }
@@ -1683,6 +1683,9 @@ priv fn download_loop(
                     if grew is .Some(nid) {
                         next_id = nid + 1
                         since_last_growth = now
+                        let rec2: bloodidm.store.ResumeRecord = build_record(shared, job, .Downloading, now_s())
+                        try_save_resume(store, rec2)?
+                        last_save = now
                     }
                 }
                 if now >= last_progress + PROGRESS_INTERVAL_NS {

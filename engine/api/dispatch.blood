@@ -1,6 +1,33 @@
 // handle: routing, guards, auth and JSON-RPC envelope (§6.1, §6.4, §6.5).
 namespace bloodidm.api
 
+priv fn api_ctx(h: bloodidm.queue.EngineHandle) -> Option<(u16, str)> needs { std.sys.Fs } {
+    let p: str = std.path.join(h.store.data_dir.clone(), "api.json".clone())
+    let ex: bool = try {
+        std.sys.Fs.exists(p.clone())?
+    } catch {
+        _ => false,
+    }
+    if !ex {
+        if h.port != 0 && h.token.len() == 64 { return .Some((h.port, h.token.clone())) }
+        return .None
+    }
+    let tr: Result<str, std.sys.IoError> = try {
+        Result<str, std.sys.IoError>.Ok { value: std.sys.Fs.read_text(p.clone())? }
+    } catch {
+        std.Malformed { .. } => Result<str, std.sys.IoError>.Ok { value: "".clone() },
+        e => Result<str, std.sys.IoError>.Err { error: e },
+    }
+    let text: str = match move tr { .Ok(v) => v, .Err(_) => return .None }
+    let c: std.json.Cursor = std.json.Cursor.new(text)
+    let pc: std.json.Cursor = match jfield(c, "port".clone()) { .Ok(.Some(v)) => v, _ => return .None }
+    let pn: u64 = match ju64(pc) { .Ok(v) => v, .Err(_) => return .None }
+    let tc: std.json.Cursor = match jfield(c, "token".clone()) { .Ok(.Some(v)) => v, _ => return .None }
+    let tk: str = match jstr(tc) { .Ok(v) => v, .Err(_) => return .None }
+    if tk.len() != 64 || pn == 0 || pn > 65535 { return .None }
+    .Some((pn.to_u16(), tk))
+}
+
 priv fn origin_ok(origin: str, port: u16) -> bool {
     let want: str = "http://127.0.0.1:"
     std.text.push_u64(mut want, port.to_u64())
@@ -138,7 +165,12 @@ priv fn handle_rpc(body: str, h: bloodidm.queue.EngineHandle) -> HttpReply needs
     }
 }
 pub fn handle(req: HttpReq, h: bloodidm.queue.EngineHandle, ui_root: str) -> HttpReply needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
-    let port: u16 = h.port
+    let ctx: (u16, str) = match api_ctx(h) {
+        .Some(v) => v,
+        .None => (h.port, h.token.clone()),
+    }
+    let port: u16 = ctx.0
+    let token_expected: str = ctx.1
     let want_host: str = "127.0.0.1:"
     std.text.push_u64(mut want_host, port.to_u64())
     if req.host != want_host {
@@ -183,7 +215,7 @@ pub fn handle(req: HttpReq, h: bloodidm.queue.EngineHandle, ui_root: str) -> Htt
             .None => false,
             .Some(a) => {
                 if std.text.starts_with(a.clone(), "Bearer ") {
-                    token_matches(a[7..].clone(), h.token.clone())
+                    token_matches(a[7..].clone(), token_expected.clone())
                 } else {
                     false
                 }

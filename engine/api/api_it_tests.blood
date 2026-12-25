@@ -415,7 +415,7 @@ test "serve loopback: auth/guard/route matrix and all method smokes, api.json de
                 it_controller(data_dir.clone(), ui_root.clone(), stop_tok)
             }
             let _serve_ok: bool = try {
-                serve(mut h, ui_root.clone(), bloodidm.transfer.Control { stop: stop_tok })?
+                serve(h, ui_root.clone(), bloodidm.transfer.Control { stop: stop_tok })?
                 true
             } catch {
                 _ => false,

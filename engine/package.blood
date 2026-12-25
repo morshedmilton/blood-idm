@@ -1,5 +1,6 @@
 Package {
     name: "engine"
+    entry: "engine.gate.main"
     ffi: Ffi {
         symbols: [
             "GetCurrentProcessId",

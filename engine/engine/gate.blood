@@ -1,0 +1,147 @@
+// PD gate driver: boot + API serve + run_engine against a local fixture server.
+namespace engine.gate
+
+priv enum GateErr {
+    AlreadyRunning
+    Store
+    Io
+    Usage
+}
+
+priv fn state_name(s: bloodidm.job.JobState) -> str {
+    bloodidm.job.JobState.wire(s)
+}
+
+priv fn run_gate(data_dir: str, downloads_dir: str, ui_root: str, marker_path: str) -> bool
+    needs { std.sys.Fs, std.sys.Net, std.sys.Clock, std.sys.Dns, std.sys.Random, bloodidm.os, std.tasks.Tasks, bloodidm.queue.JobExec }
+    fails { bloodidm.queue.AlreadyRunning, bloodidm.store.StoreError, std.sys.IoError } {
+    let cfg: bloodidm.queue.BootConfig = bloodidm.queue.BootConfig {
+        data_dir: data_dir.clone(),
+        downloads_dir: downloads_dir.clone(),
+        temp_dir: .Some(std.path.join(data_dir.clone(), "tmp".clone())),
+    }
+    let h: bloodidm.queue.EngineHandle = bloodidm.queue.boot(cfg)?
+    let ctl_cs: std.tasks.CancelSource = std.tasks.CancelSource.new()
+    let stop: std.tasks.CancelToken = ctl_cs.token()
+    let ok: bool = scope(max_concurrency = 16) {
+        let runner = fork {
+            let r_ok: bool = try {
+                bloodidm.queue.run_engine(h, bloodidm.transfer.Control { stop: stop })?;
+                true
+            } catch {
+                _ => false,
+            }
+            stop.cancel()
+            bloodidm.queue.EngineHandle.wake(h)
+            r_ok
+        }
+        let watcher = fork {
+            let rs: std.sync.Shared<std.sync.Mutex<bloodidm.queue.RegistryCore>> = h.reg.share()
+            defer std.sync.Shared.release_mutex<bloodidm.queue.RegistryCore>(move rs)
+            loop {
+                if stop.is_cancelled() { break }
+                let info: Option<(bloodidm.job.JobId, bloodidm.job.JobState, u64, Option<u64>, Option<bloodidm.job.JobFail>)> = std.sync.Shared.with_mutex<bloodidm.queue.RegistryCore, Option<(bloodidm.job.JobId, bloodidm.job.JobState, u64, Option<u64>, Option<bloodidm.job.JobFail>)>>(rs, |mut core: bloodidm.queue.RegistryCore| -> Option<(bloodidm.job.JobId, bloodidm.job.JobState, u64, Option<u64>, Option<bloodidm.job.JobFail>)> {
+                    for j in core.jobs {
+                        if j.state == .Complete || j.state == .Error || j.state == .Cancelled {
+                            return .Some((j.id, j.state, j.downloaded, j.total_size, j.fail.clone()))
+                        }
+                    }
+                    .None
+                })
+                match info {
+                    .Some(t) => {
+                        let txt: str = "{\"jobId\":"
+                        txt.push(bloodidm.queue.json_quote(bloodidm.job.JobId.to_wire(t.0)))
+                        txt.push(",\"state\":")
+                        txt.push(bloodidm.queue.json_quote(state_name(t.1)))
+                        txt.push(",\"downloaded\":")
+                        std.text.push_u64(mut txt, t.2)
+                        txt.push(",\"total\":")
+                        match t.3 {
+                            .Some(n) => std.text.push_u64(mut txt, n),
+                            .None => txt.push("null"),
+                        }
+                        match t.4 {
+                            .Some(f) => {
+                                txt.push(",\"failCode\":")
+                                txt.push(bloodidm.queue.json_quote(bloodidm.queue.fail_wire(f.code)))
+                                txt.push(",\"failMessage\":")
+                                txt.push(bloodidm.queue.json_quote(f.message.clone()))
+                            }
+                            .None => (),
+                        }
+                        txt.push("}")
+                        let wr: Result<(), std.sys.IoError> = try {
+                            Result<(), std.sys.IoError>.Ok { value: std.sys.write_text(marker_path.clone(), txt.clone())? }
+                        } catch {
+                            e => Result<(), std.sys.IoError>.Err { error: e },
+                        }
+                        match move wr { .Ok(_) => (), .Err(_) => () }
+                        stop.cancel()
+                        bloodidm.queue.EngineHandle.wake(h)
+                        break
+                    }
+                    .None => (),
+                }
+                let sl: Result<(), std.tasks.Cancelled> = try {
+                    std.tasks.sleep(std.time.millis(25))?;
+                    Result<(), std.tasks.Cancelled>.Ok { value: () }
+                } catch {
+                    e => Result<(), std.tasks.Cancelled>.Err { error: e },
+                }
+                match move sl { .Ok(_) => (), .Err(_) => () }
+            }
+        }
+        let srv_ok: bool = try {
+            bloodidm.api.serve(h, ui_root.clone(), bloodidm.transfer.Control { stop: stop })?;
+            true
+        } catch {
+            _ => false,
+        }
+        let run_ok: bool = std.tasks.Task.join_ok(move runner)
+        std.tasks.Task.join_ok(move watcher)
+        srv_ok && run_ok
+    }
+    std.tasks.CancelSource.close(move ctl_cs)
+    bloodidm.queue.EngineHandle.close(h)
+    ok
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Net, std.sys.Clock, std.sys.Dns, std.sys.Random } {
+    let args: Vec<str> = std.os.args()
+    if args.len() != 4 {
+        std.sys.Stdio.eprintln("usage: pd_gate <data_dir> <downloads_dir> <ui_root> <marker_path>".clone())
+        return 2u8
+    }
+    let data_dir: str = args[0].clone()
+    let downloads_dir: str = args[1].clone()
+    let ui_root: str = args[2].clone()
+    let marker_path: str = args[3].clone()
+    let r: Result<bool, GateErr> = provide { std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32, bloodidm.queue.LiveExec } {
+        try {
+            Result<bool, GateErr>.Ok { value: run_gate(data_dir.clone(), downloads_dir.clone(), ui_root.clone(), marker_path.clone())? }
+        } catch {
+            bloodidm.queue.AlreadyRunning { .. } => Result<bool, GateErr>.Err { error: GateErr.AlreadyRunning },
+            std.sys.IoError { .. } => Result<bool, GateErr>.Err { error: GateErr.Io },
+            bloodidm.store.StoreError.Corrupt { .. } | bloodidm.store.StoreError.UnsupportedVersion { .. }
+            | bloodidm.store.StoreError.NotComplete { .. } | bloodidm.store.StoreError.SizeMismatch { .. }
+            | bloodidm.store.StoreError.PartMissing { .. } | bloodidm.store.StoreError.BadPath { .. } => Result<bool, GateErr>.Err { error: GateErr.Store },
+        }
+    }
+    match move r {
+        .Ok(ok) => if ok { 0u8 } else { 1u8 },
+        .Err(GateErr.AlreadyRunning) => {
+            std.sys.Stdio.eprintln("engine already running".clone())
+            3u8
+        }
+        .Err(GateErr.Store) => {
+            std.sys.Stdio.eprintln("engine store failure".clone())
+            1u8
+        }
+        .Err(GateErr.Io) => {
+            std.sys.Stdio.eprintln("engine io failure".clone())
+            1u8
+        }
+        .Err(GateErr.Usage) => 2u8,
+    }
+}

@@ -515,15 +515,13 @@ priv fn conn_worker(rx: std.sync.Receiver<std.os.Fd>, h: bloodidm.queue.EngineHa
     }
 }
 
-pub fn serve(mut h: bloodidm.queue.EngineHandle, ui_root: str, ctl: bloodidm.transfer.Control) -> () needs { std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Random, bloodidm.os, std.tasks.Tasks } fails { bloodidm.store.StoreError, std.sys.IoError } {
+pub fn serve(h: bloodidm.queue.EngineHandle, ui_root: str, ctl: bloodidm.transfer.Control) -> () needs { std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Random, bloodidm.os, std.tasks.Tasks } fails { bloodidm.store.StoreError, std.sys.IoError } {
     let listener: std.os.Fd = std.sys.Net.listen(std.sys.SocketAddr.V4 { ip: std.sys.Ipv4Addr.LOCALHOST, port: 0 }, std.sys.ListenOptions { backlog: 64 })?
     defer std.sys.Net.close_quiet(move listener)
     std.sys.Net.set_nonblocking(listener, true)?
     let port: u16 = std.sys.Net.local_port(listener)?
     let token: str = fresh_token()?
     write_api_descriptor(h, port, token.clone())?
-    h.port = port
-    h.token = token
     let fd_ch: std.sync.Channel<std.os.Fd> = std.sync.Channel.new<std.os.Fd>(0)
     let scope_res: Result<(), std.sys.IoError> = std.sync.Channel.with_receiver<std.os.Fd, Result<(), std.sys.IoError>>(fd_ch, |rx: std.sync.Receiver<std.os.Fd>| -> Result<(), std.sys.IoError> {
         scope(max_concurrency = 16) {

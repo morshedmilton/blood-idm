@@ -241,28 +241,15 @@ priv fn validate_segments(segs: Vec<Segment>, total: Option<u64>) -> str {
                 return ""
             }
             if n_seg == 0 { return "segment table does not tile" }
-            let i: u64 = 0
-            while i < n_seg {
+            let order: Vec<u64> = []
+            for i in 0..n_seg {
                 let sg: Segment = segs[i]
                 match sg.end {
                     .None => return "segment table does not tile",
                     .Some(e) => {
-                        if e < sg.start { return "invalid field segments" }
-                        if e == std.u64.MAX { return "segment table does not tile" }
+                        if e < sg.start || e == std.u64.MAX { return "invalid field segments" }
                         let len: u64 = e - sg.start + 1
                         if sg.done > len { return "invalid field segments" }
-                        if i == 0 {
-                            if sg.start != 0 { return "segment table does not tile" }
-                        } else {
-                            let prev: Segment = segs[i - 1]
-                            let pe: u64 = match prev.end {
-                                .Some(v) => v,
-                                .None => return "segment table does not tile",
-                            }
-                            if pe == std.u64.MAX || sg.start != pe + 1 {
-                                return "segment table does not tile"
-                            }
-                        }
                     }
                 }
                 let j: u64 = 0
@@ -270,14 +257,35 @@ priv fn validate_segments(segs: Vec<Segment>, total: Option<u64>) -> str {
                     if segs[j].id == sg.id { return "invalid field segments" }
                     j += 1
                 }
-                i += 1
+                order.push(i)
             }
-            let last: Segment = segs[n_seg - 1]
-            let le: u64 = match last.end {
-                .Some(v) => v,
-                .None => return "segment table does not tile",
+            // insertion sort indices by start
+            let k: u64 = 1
+            while k < order.len() {
+                let cur: u64 = order[k]
+                let cur_start: u64 = segs[cur].start
+                let m: u64 = k
+                while m > 0 {
+                    let prev_i: u64 = order[m - 1]
+                    if segs[prev_i].start <= cur_start { break }
+                    order[m] = prev_i
+                    m -= 1
+                }
+                order[m] = cur
+                k += 1
             }
-            if le != n - 1 { return "segment table does not tile" }
+            let expect: u64 = 0
+            for oi in order {
+                let sg: Segment = segs[oi]
+                if sg.start != expect { return "segment table does not tile" }
+                let e: u64 = match sg.end {
+                    .Some(v) => v,
+                    .None => return "segment table does not tile",
+                }
+                if e == std.u64.MAX { return "segment table does not tile" }
+                expect = e + 1
+            }
+            if expect != n { return "segment table does not tile" }
             ""
         }
         .None => {
@@ -492,6 +500,24 @@ priv fn check_state_core(text: str) -> () fails { CheckErr } {
     } catch {
         std.json.Bad { .. } => fail CheckErr.Malformed,
         e => fail e,
+    }
+}
+
+/// Read-only peek at job.bloodpart for display; never truncates parts or removes files.
+pub fn Store.peek_resume(s: Store, id: bloodidm.job.JobId) -> Option<ResumeRecord> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let rp: str = resume_path(s, id)
+    if !(std.sys.Fs.exists(rp)?) { return .None }
+    let raw: Vec<u8> = std.sys.Fs.read(rp)?
+    let text_opt: Option<str> = try {
+        .Some(std.text.from_utf8_slice(raw.view_of())?)
+    } catch {
+        std.Malformed { .. } => .None,
+    }
+    let text: str = match text_opt { .Some(t) => t, .None => return .None }
+    let decoded: Result<ResumeRecord, str> = decode_or_reason(text, id)
+    match move decoded {
+        .Ok(rec) => .Some(rec),
+        .Err(_) => .None,
     }
 }
 

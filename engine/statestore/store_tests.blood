@@ -497,3 +497,27 @@ test "assemble failures leave the destination untouched, no staging file and the
         assert !(std.sys.Fs.exists(std.path.join(out_dir, ".keep.bin.bloodpart-tmp"))?)
     }
 }
+
+test "resume segment tables tile regardless of array order (growth appends split segments out of order)" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("store-order")?
+        defer { std.r#test.TempDir.close_quiet(move td) }
+        let s: Store = open_tmp(td)?
+        let id: bloodidm.job.JobId = bloodidm.job.JobId { raw: 41 }
+        let rec: ResumeRecord = sample_rec(41)
+        let segs: Vec<Segment> = []
+        segs.push(Segment { id: 0, start: 0, end: .Some(2), done: 0 })
+        segs.push(Segment { id: 1, start: 6, end: .Some(9), done: 0 })
+        segs.push(Segment { id: 2, start: 3, end: .Some(5), done: 0 })
+        rec.segments = segs
+        s.save_resume(rec)?
+        match s.peek_resume(id)? {
+            .Some(r) => assert r.segments.len() == 3,
+            .None => assert false,
+        }
+        match s.load_resume(id)? {
+            .Some(r) => assert r.segments.len() == 3,
+            .None => assert false,
+        }
+    }
+}
