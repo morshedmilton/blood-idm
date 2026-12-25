@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Download all links — Blood IDM</title>
+  <link rel="stylesheet" href="popup.css">
+  <link rel="stylesheet" href="confirm.css">
+</head>
+<body>
+  <main class="popup confirm">
+    <header class="head">
+      <h1>Download all links</h1>
+    </header>
+    <p id="count" class="status" role="status" aria-live="polite"></p>
+    <p id="empty" class="empty" hidden>No links found on this page.</p>
+    <ul id="link-list" class="link-list" aria-label="Links to download"></ul>
+    <div class="confirm-actions">
+      <button id="send" type="button" class="primary" disabled>Download selected</button>
+    </div>
+    <p id="result" class="result" role="status" aria-live="polite" hidden></p>
+    <ul id="result-list" class="result-list"></ul>
+  </main>
+  <script type="module" src="confirm.js"></script>
+</body>
+</html>

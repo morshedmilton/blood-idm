@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Blood IDM</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="popup">
+    <header class="head">
+      <h1>Blood IDM</h1>
+      <p id="status" class="status" role="status" aria-live="polite">Checking engine…</p>
+    </header>
+    <p id="duplicate" class="notice" role="status" hidden></p>
+    <section aria-labelledby="media-title">
+      <h2 id="media-title" class="section-title">Media on this page</h2>
+      <p id="empty" class="empty" hidden>No media found on this page.</p>
+      <ul id="media-list" class="media-list"></ul>
+    </section>
+    <p id="result" class="result" role="status" aria-live="polite" hidden></p>
+  </main>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,34 @@
+/* Confirm page reuses popup.css tokens; these rules extend it for the link list and results. */
+.confirm { min-width: 420px; max-width: 560px; }
+
+.link-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.link-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  padding: 6px 8px;
+}
+
+.link-item input { margin-top: 2px; }
+.link-text { display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.link-name { font-weight: 600; }
+.link-url { color: var(--muted); font-size: 12px; }
+
+.confirm-actions { display: flex; gap: 8px; }
+
+.result-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+.result-list li { border: 1px solid var(--border); border-radius: 5px; padding: 4px 7px; background: var(--panel); overflow-wrap: anywhere; }
+.result-list li[data-ok="false"] { border-color: #6b2b2b; color: #ffb4b4; }

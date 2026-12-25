@@ -1,0 +1,42 @@
+{
+  "manifest_version": 3,
+  "name": "Blood IDM",
+  "version": "1.0.0",
+  "description": "Sends browser downloads and page media to the Blood IDM engine through its native messaging host.",
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Blood IDM"
+  },
+  "permissions": [
+    "downloads",
+    "cookies",
+    "contextMenus",
+    "storage",
+    "nativeMessaging",
+    "tabs",
+    "webRequest"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content/content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  }
+}

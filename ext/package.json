@@ -1,0 +1,12 @@
+{
+  "name": "blood-idm-ext",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Blood IDM browser extension — one shared vanilla-JS source built for Chrome MV3 and Firefox MV3",
+  "scripts": {
+    "test": "node --test tests",
+    "lint": "node scripts/lint.mjs",
+    "build": "node scripts/build.mjs"
+  }
+}

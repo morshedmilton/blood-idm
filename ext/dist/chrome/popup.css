@@ -1,0 +1,77 @@
+:root {
+  color-scheme: light dark;
+  --bg: #101418;
+  --panel: #171d23;
+  --border: #29323b;
+  --text: #e9eef3;
+  --muted: #9fb0be;
+  --accent: #c62828;
+  --accent-text: #ffffff;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-width: 340px;
+  max-width: 420px;
+  font: 13px/1.45 "Segoe UI", system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.popup { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px; }
+
+.head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.head h1 { font-size: 16px; margin: 0; letter-spacing: 0.01em; }
+
+.status { margin: 0; font-size: 12px; color: var(--muted); }
+.status[data-status="ready"] { color: #7bd88f; }
+.status[data-status="unavailable"] { color: #f2a65a; }
+
+.notice {
+  margin: 0;
+  padding: 7px 9px;
+  border-radius: 6px;
+  border: 1px solid #5c3b1a;
+  background: #2b1d0f;
+  color: #f7c98b;
+}
+
+.section-title { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+
+.empty { margin: 0; color: var(--muted); padding: 8px 0; }
+
+.media-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 360px; overflow-y: auto; }
+
+.media-item {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  padding: 8px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.media-title { font-weight: 600; overflow-wrap: anywhere; }
+.media-meta { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.media-actions { display: flex; gap: 6px; }
+
+button {
+  font: inherit;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: #222a32;
+  color: var(--text);
+  padding: 4px 10px;
+  cursor: pointer;
+}
+button:hover { border-color: #3d4b59; }
+button:focus-visible { outline: 2px solid #7aa7ff; outline-offset: 2px; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+button:disabled { opacity: 0.55; cursor: default; }
+
+.result { margin: 0; padding: 7px 9px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel); overflow-wrap: anywhere; }
+.result[data-kind="error"] { border-color: #6b2b2b; color: #ffb4b4; }
+.result[data-kind="ok"] { border-color: #2d5c3b; color: #a8e6b8; }
