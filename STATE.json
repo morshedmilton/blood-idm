@@ -1,7 +1,7 @@
 {
   "project": "blood-idm",
   "phase": "PD",
-  "currentTask": "engine: transfer module done",
+  "currentTask": "engine: queue + runner done",
   "gates": {
     "P0": "blocked",
     "PA": "done",
@@ -9,6 +9,6 @@
     "PC": "done",
     "PD": "in_progress"
   },
-  "lastGreenCommit": "6862231ad5cdb7d07110287ad1c7693f645d3d0d",
+  "lastGreenCommit": "35d2002c420410ef1ad7217c4f736777eb289520",
   "updated": ""
 }
