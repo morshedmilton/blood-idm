@@ -1,7 +1,7 @@
 {
   "project": "blood-idm",
   "phase": "PD",
-  "currentTask": "engine: store + os seam done",
+  "currentTask": "engine: transfer module done",
   "gates": {
     "P0": "blocked",
     "PA": "done",
@@ -9,6 +9,6 @@
     "PC": "done",
     "PD": "in_progress"
   },
-  "lastGreenCommit": "ac2b7ecc0c1e277d82df0082460e86b18b97cc66",
+  "lastGreenCommit": "6862231ad5cdb7d07110287ad1c7693f645d3d0d",
   "updated": ""
 }
