@@ -1,0 +1,386 @@
+// Envelope (§4, §5, §9): request validation, response/event builders and small JSON helpers.
+namespace bloodidm.nmh
+
+pub const PROTOCOL_VERSION: i64 = 1
+pub const MAX_ID_CHARS: u64 = 64
+pub const MAX_SAFE_INT: u64 = 9_007_199_254_740_991
+pub const MAX_JSON_DEPTH: u64 = 8
+
+pub fn json_quote(s: str) -> str {
+    let bs: u8 = 92
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_byte('"')
+    for i in 0..s.len() {
+        let c: u8 = s.byte(i)
+        if c == '"' || c == bs {
+            b.push_byte(bs)
+            b.push_byte(c)
+        } else if c == 10 {
+            b.push_byte(bs)
+            b.push_byte('n')
+        } else if c == 13 {
+            b.push_byte(bs)
+            b.push_byte('r')
+        } else if c == 9 {
+            b.push_byte(bs)
+            b.push_byte('t')
+        } else if c < 32 {
+            b.push_byte('?')
+        } else {
+            b.push_byte(c)
+        }
+    }
+    b.push_byte('"')
+    std.text.from_utf8_lossy(b.view_of())
+}
+
+/// `[1]` — the major versions this host supports (§12).
+pub fn supported_versions_json() -> str {
+    let s: str = "["
+    std.text.push_i64(mut s, PROTOCOL_VERSION)
+    s.push("]")
+    s
+}
+
+pub fn error_data_field(field: str) -> str {
+    let s: str = "{\"field\":"
+    s.push(json_quote(field.clone()))
+    s.push("}")
+    s
+}
+
+pub fn error_data_field_limit(field: str, limit: u64) -> str {
+    let s: str = "{\"field\":"
+    s.push(json_quote(field.clone()))
+    s.push(",\"limit\":")
+    std.text.push_u64(mut s, limit)
+    s.push("}")
+    s
+}
+
+pub fn error_data_method(method: str) -> str {
+    let s: str = "{\"method\":"
+    s.push(json_quote(method.clone()))
+    s.push("}")
+    s
+}
+
+pub fn error_data_supported() -> str {
+    let s: str = "{\"supported\":"
+    s.push(supported_versions_json())
+    s.push("}")
+    s
+}
+
+pub fn ok_response(id_raw: str, result_json: str) -> str {
+    let s: str = "{\"v\":1,\"id\":"
+    s.push(id_raw.clone())
+    s.push(",\"type\":\"response\",\"ok\":true,\"result\":")
+    s.push(result_json)
+    s.push("}")
+    s
+}
+
+pub fn error_response(id_raw: str, code: str, message: str, data_json: Option<str>) -> str {
+    let s: str = "{\"v\":1,\"id\":"
+    s.push(id_raw.clone())
+    s.push(",\"type\":\"response\",\"ok\":false,\"error\":{\"code\":")
+    s.push(json_quote(code.clone()))
+    s.push(",\"message\":")
+    s.push(json_quote(message.clone()))
+    match data_json {
+        .Some(d) => {
+            s.push(",\"data\":")
+            s.push(d)
+        }
+        .None => (),
+    }
+    s.push("}}")
+    s
+}
+
+pub fn event_frame(name: str, data_json: str) -> str {
+    let s: str = "{\"v\":1,\"type\":\"event\",\"event\":"
+    s.push(json_quote(name.clone()))
+    s.push(",\"data\":")
+    s.push(data_json)
+    s.push("}")
+    s
+}
+
+/// §9.1 error codes the host relays from the engine.
+pub fn known_error_code(code: str) -> bool {
+    if code == "E_BAD_MESSAGE" || code == "E_VERSION" || code == "E_HANDSHAKE" || code == "E_UNKNOWN_METHOD" { return true }
+    if code == "E_INVALID_PARAM" || code == "E_TOO_LARGE" || code == "E_NOT_FOUND" || code == "E_DUPLICATE" { return true }
+    if code == "E_STATE" || code == "E_BUSY" || code == "E_ENGINE_UNAVAILABLE" || code == "E_INTERNAL" { return true }
+    false
+}
+
+/// True when container nesting in the raw JSON text never exceeds `limit` (§3.2 => 8).
+pub fn depth_within(raw: [u8], limit: u64) -> bool {
+    let depth: u64 = 0
+    let in_str: bool = false
+    let esc: bool = false
+    for i in 0..raw.len() {
+        let b: u8 = raw[i]
+        if in_str {
+            if esc {
+                esc = false
+            } else if b == 92 {
+                esc = true
+            } else if b == 34 {
+                in_str = false
+            }
+        } else if b == 34 {
+            in_str = true
+        } else if b == 123 || b == 91 {
+            depth += 1
+            if depth > limit { return false }
+        } else if b == 125 || b == 93 {
+            if depth > 0 { depth -= 1 }
+        }
+    }
+    true
+}
+
+pub struct ParsedRequest {
+    pub v: i64
+    pub id_raw: str
+    pub method: str
+    pub params_raw: str
+}
+
+pub enum EnvelopeParse {
+    Ok { req: ParsedRequest }
+    /// No usable id: the host closes the port and exits 0 (§9.3).
+    Exit
+    /// Usable id: reply E_BAD_MESSAGE.
+    BadMessage { id_raw: str }
+    /// v is an integer the host has no version for; reply E_VERSION.
+    Version { id_raw: str, method: str }
+}
+
+pub fn ckind(c: std.json.Cursor) -> Option<std.json.Kind> {
+    let r: Result<std.json.Kind, std.json.Bad> = try {
+        Result<std.json.Kind, std.json.Bad>.Ok { value: c.kind()? }
+    } catch { e => Result<std.json.Kind, std.json.Bad>.Err { error: e } }
+    match move r {
+        .Ok(k) => .Some(k),
+        .Err(_) => .None,
+    }
+}
+
+pub fn cget(c: std.json.Cursor, key: str) -> Option<Option<std.json.Cursor>> {
+    let r: Result<Option<std.json.Cursor>, std.json.Bad> = try {
+        Result<Option<std.json.Cursor>, std.json.Bad>.Ok { value: c.get_field(key)? }
+    } catch { e => Result<Option<std.json.Cursor>, std.json.Bad>.Err { error: e } }
+    match move r {
+        .Ok(v) => .Some(v),
+        .Err(_) => .None,
+    }
+}
+
+pub fn cstr(c: std.json.Cursor) -> Option<str> {
+    let r: Result<str, std.json.Bad> = try {
+        Result<str, std.json.Bad>.Ok { value: c.as_str()? }
+    } catch { e => Result<str, std.json.Bad>.Err { error: e } }
+    match move r {
+        .Ok(v) => .Some(v),
+        .Err(_) => .None,
+    }
+}
+
+pub fn cu64(c: std.json.Cursor) -> Option<u64> {
+    let r: Result<u64, std.json.Bad> = try {
+        Result<u64, std.json.Bad>.Ok { value: c.as_u64()? }
+    } catch { e => Result<u64, std.json.Bad>.Err { error: e } }
+    match move r {
+        .Ok(v) => .Some(v),
+        .Err(_) => .None,
+    }
+}
+
+pub fn ci64(c: std.json.Cursor) -> Option<i64> {
+    let r: Result<i64, std.json.Bad> = try {
+        Result<i64, std.json.Bad>.Ok { value: c.as_i64()? }
+    } catch { e => Result<i64, std.json.Bad>.Err { error: e } }
+    match move r {
+        .Ok(v) => .Some(v),
+        .Err(_) => .None,
+    }
+}
+
+pub fn craw(c: std.json.Cursor) -> Option<str> {
+    let r: Result<[u8], std.json.Bad> = try {
+        Result<[u8], std.json.Bad>.Ok { value: c.raw()? }
+    } catch { e => Result<[u8], std.json.Bad>.Err { error: e } }
+    match move r {
+        .Ok(b) => .Some(std.text.from_utf8_lossy(b)),
+        .Err(_) => .None,
+    }
+}
+
+pub fn cbool(c: std.json.Cursor) -> Option<bool> {
+    let r: Result<bool, std.json.Bad> = try {
+        Result<bool, std.json.Bad>.Ok { value: c.as_bool()? }
+    } catch { e => Result<bool, std.json.Bad>.Err { error: e } }
+    match move r {
+        .Ok(v) => .Some(v),
+        .Err(_) => .None,
+    }
+}
+
+pub fn cnext_field(mut c: std.json.Cursor) -> Option<std.json.Field> {
+    let r: Result<Option<std.json.Field>, std.json.Bad> = try {
+        Result<Option<std.json.Field>, std.json.Bad>.Ok { value: c.next_field()? }
+    } catch { e => Result<Option<std.json.Field>, std.json.Bad>.Err { error: e } }
+    match move r {
+        .Ok(v) => v,
+        .Err(_) => .None,
+    }
+}
+
+pub fn cnext_elem(mut c: std.json.Cursor) -> Option<std.json.Cursor> {
+    let r: Result<Option<std.json.Cursor>, std.json.Bad> = try {
+        Result<Option<std.json.Cursor>, std.json.Bad>.Ok { value: c.next_elem()? }
+    } catch { e => Result<Option<std.json.Cursor>, std.json.Bad>.Err { error: e } }
+    match move r {
+        .Ok(v) => v,
+        .Err(_) => .None,
+    }
+}
+
+pub fn cfield_key(f: std.json.Field) -> Option<str> {
+    let r: Result<str, std.json.Bad> = try {
+        Result<str, std.json.Bad>.Ok { value: f.key_str()? }
+    } catch { e => Result<str, std.json.Bad>.Err { error: e } }
+    match move r {
+        .Ok(v) => .Some(v),
+        .Err(_) => .None,
+    }
+}
+
+priv fn id_ok(c: std.json.Cursor) -> bool {
+    match ckind(c) {
+        .None => false,
+        .Some(.Str) => match cstr(c) {
+            .Some(s) => {
+                let n: u64 = 0
+                for ch in s.chars() {
+                    let _ = ch
+                    n += 1
+                }
+                n >= 1 && n <= MAX_ID_CHARS
+            }
+            .None => false,
+        },
+        .Some(.Number) => match cu64(c) {
+            .Some(n) => n <= MAX_SAFE_INT,
+            .None => false,
+        },
+        .Some(_) => false,
+    }
+}
+
+/// Extracts the usable request id from a JSON object, if any (§9.3).
+pub fn usable_id(text: str) -> Option<str> {
+    let c: std.json.Cursor = std.json.Cursor.new(text)
+    match ckind(c) {
+        .Some(.Object) => (),
+        _ => return .None,
+    }
+    match cget(c, "id") {
+        .None => .None,
+        .Some(.None) => .None,
+        .Some(.Some(ic)) => {
+            if !id_ok(ic) { return .None }
+            craw(ic)
+        }
+    }
+}
+
+/// Parses and validates the envelope and returns the request parts (envelope fields only).
+pub fn parse_envelope(text: str) -> EnvelopeParse {
+    let raw_bytes: [u8] = text
+    let c: std.json.Cursor = std.json.Cursor.new(text)
+    match ckind(c) {
+        .Some(.Object) => (),
+        _ => return EnvelopeParse.Exit,
+    }
+    let id_cur: std.json.Cursor = match cget(c, "id") {
+        .None => return EnvelopeParse.Exit,
+        .Some(.None) => return EnvelopeParse.Exit,
+        .Some(.Some(ic)) => ic,
+    }
+    if !id_ok(id_cur) { return EnvelopeParse.Exit }
+    let id_raw: str = match craw(id_cur) {
+        .Some(s) => s,
+        .None => return EnvelopeParse.Exit,
+    }
+    if !depth_within(raw_bytes, MAX_JSON_DEPTH) {
+        return EnvelopeParse.BadMessage { id_raw: id_raw.clone() }
+    }
+    // v: integer major version (§4, §12)
+    let vc: std.json.Cursor = match cget(c, "v") {
+        .None => return EnvelopeParse.BadMessage { id_raw: id_raw.clone() },
+        .Some(.None) => return EnvelopeParse.BadMessage { id_raw: id_raw.clone() },
+        .Some(.Some(x)) => x,
+    }
+    match ckind(vc) {
+        .Some(.Number) => (),
+        _ => return EnvelopeParse.BadMessage { id_raw: id_raw.clone() },
+    }
+    let v: i64 = match ci64(vc) {
+        .Some(n) => n,
+        .None => {
+            // An integer too large for i64 is still >= 1: supported.
+            match cu64(vc) {
+                .Some(_) => 9_000_000_000_000_000_000,
+                .None => return EnvelopeParse.BadMessage { id_raw: id_raw.clone() },
+            }
+        }
+    }
+    // type: must be "request"
+    let tc: std.json.Cursor = match cget(c, "type") {
+        .None => return EnvelopeParse.BadMessage { id_raw: id_raw.clone() },
+        .Some(.None) => return EnvelopeParse.BadMessage { id_raw: id_raw.clone() },
+        .Some(.Some(x)) => x,
+    }
+    let tval: Option<str> = cstr(tc)
+    match tval {
+        .Some(t) => if t != "request" { return EnvelopeParse.BadMessage { id_raw: id_raw.clone() } },
+        .None => return EnvelopeParse.BadMessage { id_raw: id_raw.clone() },
+    }
+    // method: string
+    let mc: std.json.Cursor = match cget(c, "method") {
+        .None => return EnvelopeParse.BadMessage { id_raw: id_raw.clone() },
+        .Some(.None) => return EnvelopeParse.BadMessage { id_raw: id_raw.clone() },
+        .Some(.Some(x)) => x,
+    }
+    let method: str = match cstr(mc) {
+        .Some(m) => m,
+        .None => return EnvelopeParse.BadMessage { id_raw: id_raw.clone() },
+    }
+    // params: optional object; absent => {}
+    let params_raw: str = match cget(c, "params") {
+        .None => return EnvelopeParse.BadMessage { id_raw: id_raw.clone() },
+        .Some(.None) => "{}".clone(),
+        .Some(.Some(pc)) => {
+            match ckind(pc) {
+                .Some(.Object) => (),
+                _ => return EnvelopeParse.BadMessage { id_raw: id_raw.clone() },
+            }
+            match craw(pc) {
+                .Some(r) => r,
+                .None => return EnvelopeParse.BadMessage { id_raw: id_raw.clone() },
+            }
+        }
+    }
+    // Version negotiation (§12): supported = [1]; no version <= v iff v < 1.
+    if v < 1 {
+        return EnvelopeParse.Version { id_raw: id_raw.clone(), method: method.clone() }
+    }
+    EnvelopeParse.Ok {
+        req: ParsedRequest { v: v, id_raw: id_raw.clone(), method: method.clone(), params_raw: params_raw.clone() },
+    }
+}

@@ -1,0 +1,293 @@
+// Host ↔ engine local JSON-RPC client (§10): descriptor auth, HTTP POST /rpc, error mapping.
+namespace bloodidm.nmh
+
+pub const CONNECT_TIMEOUT_NS: u64 = 1_000_000_000
+pub const HELLO_PING_TIMEOUT_NS: u64 = 2_000_000_000
+pub const PING_TIMEOUT_NS: u64 = 1_000_000_000
+pub const CALL_TIMEOUT_NS: u64 = 30_000_000_000
+priv const MAX_RESPONSE_BYTES: u64 = 2_097_152
+
+pub enum RpcFail {
+    /// Descriptor missing/invalid, connect/auth/timeout after one retry (E_ENGINE_UNAVAILABLE).
+    Unavailable
+    /// Engine JSON-RPC error object; `data_raw` is the raw JSON text of `error.data` when present.
+    Errored { message: str, data_raw: Option<str> }
+    /// HTTP 200 whose body is not a JSON-RPC response object (E_INTERNAL).
+    Protocol
+}
+
+priv enum HttpOutcome {
+    Failed
+    Response { status: u16, body: str }
+}
+
+priv enum RpcParse {
+    Result { raw: str }
+    ErrObj { message: str, data_raw: Option<str> }
+    Bad
+}
+
+pub fn current_descriptor_path() -> Option<str> needs { std.sys.Env } {
+    match std.sys.Env.var("LOCALAPPDATA".clone()) {
+        .Some(v) => .Some(descriptor_path(v)),
+        .None => .None,
+    }
+}
+
+pub fn read_descriptor(desc_path: str) -> Option<Descriptor> needs { std.sys.Fs } {
+    let ex: bool = try {
+        std.sys.Fs.exists(desc_path.clone())?
+    } catch {
+        _ => false,
+    }
+    if !ex { return .None }
+    let tr: Result<str, std.sys.IoError> = try {
+        Result<str, std.sys.IoError>.Ok { value: std.sys.Fs.read_text(desc_path.clone())? }
+    } catch {
+        std.Malformed { .. } => Result<str, std.sys.IoError>.Ok { value: "".clone() },
+        e => Result<str, std.sys.IoError>.Err { error: e },
+    }
+    let text: str = match move tr {
+        .Ok(v) => v,
+        .Err(_) => return .None,
+    }
+    parse_descriptor_text(text)
+}
+
+fn rpc_request_json(method: str, params_raw: str) -> str {
+    let s: str = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":"
+    s.push(json_quote(method.clone()))
+    s.push(",\"params\":")
+    s.push(params_raw.clone())
+    s.push("}")
+    s
+}
+
+fn parse_rpc_body(body: str) -> RpcParse {
+    let c: std.json.Cursor = std.json.Cursor.new(body)
+    let k: Result<std.json.Kind, std.json.Bad> = try {
+        Result<std.json.Kind, std.json.Bad>.Ok { value: c.kind()? }
+    } catch {
+        e => Result<std.json.Kind, std.json.Bad>.Err { error: e },
+    }
+    match move k {
+        .Ok(.Object) => (),
+        _ => return RpcParse.Bad,
+    }
+    let rf: Result<Option<std.json.Cursor>, std.json.Bad> = try {
+        Result<Option<std.json.Cursor>, std.json.Bad>.Ok { value: c.get_field("result".clone())? }
+    } catch {
+        e => Result<Option<std.json.Cursor>, std.json.Bad>.Err { error: e },
+    }
+    match move rf {
+        .Err(_) => return RpcParse.Bad,
+        .Ok(.Some(rc)) => {
+            let rr: Result<[u8], std.json.Bad> = try {
+                Result<[u8], std.json.Bad>.Ok { value: rc.raw()? }
+            } catch {
+                e => Result<[u8], std.json.Bad>.Err { error: e },
+            }
+            match move rr {
+                .Ok(b) => return RpcParse.Result { raw: std.text.from_utf8_lossy(b) },
+                .Err(_) => return RpcParse.Bad,
+            }
+        }
+        .Ok(.None) => (),
+    }
+    let ef: Result<Option<std.json.Cursor>, std.json.Bad> = try {
+        Result<Option<std.json.Cursor>, std.json.Bad>.Ok { value: c.get_field("error".clone())? }
+    } catch {
+        e => Result<Option<std.json.Cursor>, std.json.Bad>.Err { error: e },
+    }
+    let ec: std.json.Cursor = match move ef {
+        .Err(_) => return RpcParse.Bad,
+        .Ok(.Some(v)) => v,
+        .Ok(.None) => return RpcParse.Bad,
+    }
+    let msg: str = try {
+        match ec.get_field("message".clone())? {
+            .Some(mc) => mc.as_str()?,
+            .None => "internal error".clone(),
+        }
+    } catch {
+        _ => "internal error".clone(),
+    }
+    let data_raw: Option<str> = try {
+        match ec.get_field("data".clone())? {
+            .Some(dc) => {
+                let db: [u8] = dc.raw()?
+                .Some(std.text.from_utf8_lossy(db))
+            }
+            .None => .None,
+        }
+    } catch {
+        _ => .None,
+    }
+    RpcParse.ErrObj { message: msg.clone(), data_raw: data_raw.clone() }
+}
+
+fn parse_status_code(line: str) -> Option<u16> {
+    let parts: Vec<str> = std.text.split(line.clone(), " ".clone())
+    if parts.len() < 2 { return .None }
+    let code: str = parts[1].clone()
+    if code.len() != 3 { return .None }
+    for i in 0..3 {
+        let b: u8 = code.byte(i)
+        if b < '0' || b > '9' { return .None }
+    }
+    let n: u64 = try {
+        std.num.parse_u64(code.clone())?
+    } catch {
+        _ => 0u64,
+    }
+    if n == 0 { return .None }
+    .Some(n.to_u16())
+}
+
+priv fn parse_http_response(raw: str) -> Option<(u16, str)> {
+    let split: u64 = match std.text.find_sub_in(raw.clone(), 0, raw.len(), "\r\n\r\n".clone()) {
+        .Some(i) => i,
+        .None => return .None,
+    }
+    let head: str = raw[0..split].clone()
+    let body: str = raw[split + 4..].clone()
+    let line_end: u64 = match std.text.find_sub_in(head.clone(), 0, head.len(), "\r\n".clone()) {
+        .Some(i) => i,
+        .None => head.len(),
+    }
+    let status: u16 = match parse_status_code(head[0..line_end].clone()) {
+        .Some(s) => s,
+        .None => return .None,
+    }
+    .Some((status, body))
+}
+
+priv fn http_post(port: u16, token: str, body: str, timeout_ns: u64) -> HttpOutcome needs { std.sys.Net, std.sys.Clock } {
+    let addr: std.sys.SocketAddr = std.sys.SocketAddr.V4 { ip: std.sys.Ipv4Addr.LOCALHOST, port: port }
+    let conn_to: Option<std.os.Timespec> = std.sys.poll_timespec(.Some(CONNECT_TIMEOUT_NS))
+    let fd_r: Result<std.os.Fd, std.sys.IoError> = try {
+        Result<std.os.Fd, std.sys.IoError>.Ok { value: std.sys.Net.connect(addr, conn_to)? }
+    } catch {
+        e => Result<std.os.Fd, std.sys.IoError>.Err { error: e },
+    }
+    let fd: std.os.Fd = match move fd_r {
+        .Ok(f) => f,
+        .Err(_) => return HttpOutcome.Failed,
+    }
+    let req: str = "POST /rpc HTTP/1.1\r\nHost: 127.0.0.1:"
+    std.text.push_u64(mut req, port.to_u64())
+    req.push("\r\nContent-Type: application/json\r\nAuthorization: Bearer ")
+    req.push(token.clone())
+    req.push("\r\nContent-Length: ")
+    std.text.push_u64(mut req, body.len())
+    req.push("\r\nConnection: close\r\n\r\n")
+    req.push(body.clone())
+    let tx: std.bytes.Bytes = std.bytes.Bytes.new()
+    tx.push_str(req)
+    let se: Result<(), std.sys.IoError> = try {
+        Result<(), std.sys.IoError>.Ok { value: std.sys.Net.send(fd, tx.view_of())? }
+    } catch {
+        e => Result<(), std.sys.IoError>.Err { error: e },
+    }
+    match move se {
+        .Ok(_) => (),
+        .Err(_) => {
+            std.sys.Net.close_quiet(move fd)
+            return HttpOutcome.Failed
+        }
+    }
+    let nb: Result<(), std.sys.IoError> = try {
+        Result<(), std.sys.IoError>.Ok { value: std.sys.Net.set_nonblocking(fd, true)? }
+    } catch {
+        e => Result<(), std.sys.IoError>.Err { error: e },
+    }
+    match move nb {
+        .Ok(_) => (),
+        .Err(_) => {
+            std.sys.Net.close_quiet(move fd)
+            return HttpOutcome.Failed
+        }
+    }
+    let deadline: u64 = std.sys.Clock.now() + timeout_ns
+    let all: std.bytes.Bytes = std.bytes.Bytes.new()
+    let eof: bool = false
+    let failed: bool = false
+    loop {
+        if std.sys.Clock.now() >= deadline { break }
+        let chunk: std.bytes.Bytes = std.bytes.Bytes.new()
+        let rr: Result<u64, std.sys.IoError> = try {
+            Result<u64, std.sys.IoError>.Ok { value: std.sys.Net.recv_upto(fd, mut chunk, 8192)? }
+        } catch {
+            e => Result<u64, std.sys.IoError>.Err { error: e },
+        }
+        match move rr {
+            .Ok(0) => {
+                eof = true
+                break
+            }
+            .Ok(n) => {
+                let _ = n
+                all.push_bytes(chunk.view_of())
+                if all.len() > MAX_RESPONSE_BYTES {
+                    failed = true
+                    break
+                }
+            }
+            .Err(e) => {
+                if e.kind == std.sys.IoKind.WouldBlock {
+                    std.sys.Clock.sleep(std.time.millis(2))
+                } else {
+                    failed = true
+                    break
+                }
+            }
+        }
+    }
+    std.sys.Net.close_quiet(move fd)
+    if !eof || failed { return HttpOutcome.Failed }
+    let raw: str = std.text.from_utf8_lossy(all.view_of())
+    match parse_http_response(raw) {
+        .Some(v) => HttpOutcome.Response { status: v.0, body: v.1.clone() },
+        .None => HttpOutcome.Failed,
+    }
+}
+
+/// One engine JSON-RPC call using the descriptor at `desc_path`. Retries once on connection
+/// loss/timeout/HTTP 401 after re-reading the descriptor (§10.3). Returns the raw JSON text of `result`.
+pub fn call_at(desc_path: str, method: str, params_raw: str, timeout_ns: u64) -> Result<str, RpcFail> needs { std.sys.Fs, std.sys.Net, std.sys.Clock } {
+    let attempt: u64 = 0
+    loop {
+        if attempt >= 2 { return Result<str, RpcFail>.Err { error: RpcFail.Unavailable } }
+        let d: Descriptor = match read_descriptor(desc_path.clone()) {
+            .Some(v) => v,
+            .None => return Result<str, RpcFail>.Err { error: RpcFail.Unavailable },
+        }
+        let body: str = rpc_request_json(method.clone(), params_raw.clone())
+        match http_post(d.port, d.token.clone(), body, timeout_ns) {
+            .Failed => {
+                attempt += 1
+            }
+            .Response { status, body } => {
+                if status == 401 {
+                    attempt += 1
+                } else if status != 200 {
+                    return Result<str, RpcFail>.Err { error: RpcFail.Unavailable }
+                } else {
+                    match parse_rpc_body(body) {
+                        .Result { raw } => return Result<str, RpcFail>.Ok { value: raw },
+                        .ErrObj { message, data_raw } => return Result<str, RpcFail>.Err { error: RpcFail.Errored { message: message.clone(), data_raw: data_raw.clone() } },
+                        .Bad => return Result<str, RpcFail>.Err { error: RpcFail.Protocol },
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Call helper with an optional descriptor path (`None` = engine unavailable).
+pub fn call_with(desc_path: Option<str>, method: str, params_raw: str, timeout_ns: u64) -> Result<str, RpcFail> needs { std.sys.Fs, std.sys.Net, std.sys.Clock } {
+    match desc_path {
+        .Some(p) => call_at(p.clone(), method.clone(), params_raw.clone(), timeout_ns),
+        .None => Result<str, RpcFail>.Err { error: RpcFail.Unavailable },
+    }
+}

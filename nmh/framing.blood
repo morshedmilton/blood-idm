@@ -1,0 +1,50 @@
+// Native-messaging framing (§3): 4-byte little-endian length + UTF-8 JSON payload.
+namespace bloodidm.nmh
+
+pub const MAX_MESSAGE_BYTES: u64 = 1_048_576
+pub const FRAME_HEADER_BYTES: u64 = 4
+
+@derive(Eq, Show)
+pub enum FrameRead {
+    NeedMore
+    BadLength { len: u32, too_large: bool }
+    Frame { payload: Vec<u8>, next: u64 }
+}
+
+/// Little-endian u32 length from 4 bytes at `at` (caller guarantees `at + 4 <= buf.len()`).
+pub fn header_len(buf: [u8], at: u64) -> u32 {
+    buf[at].to_u32()
+        | (buf[at + 1].to_u32() << 8)
+        | (buf[at + 2].to_u32() << 16)
+        | (buf[at + 3].to_u32() << 24)
+}
+
+/// Encodes one frame; fails with the payload length when it would exceed the 1 MiB §3.2 limit.
+pub fn encode_frame(payload: str) -> Result<Vec<u8>, u64> {
+    let n: u64 = payload.len()
+    if n > MAX_MESSAGE_BYTES { return Result<Vec<u8>, u64>.Err { error: n } }
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(n + FRAME_HEADER_BYTES)
+    let v: u32 = n.to_u32()
+    out.push_byte((v & 255).to_u8())
+    out.push_byte(((v >> 8) & 255).to_u8())
+    out.push_byte(((v >> 16) & 255).to_u8())
+    out.push_byte(((v >> 24) & 255).to_u8())
+    out.push_str(payload.clone())
+    Result<Vec<u8>, u64>.Ok { value: std.bytes.Bytes.into_vec(move out) }
+}
+
+/// Reads the frame starting at `at` inside `buf`: `.NeedMore` when the buffer is short,
+/// `.BadLength` for a 0/1-byte or >1 MiB declared length (host exits 0 without reading it),
+/// `.Frame` with the payload and the offset of the next frame.
+pub fn next_frame(buf: [u8], at: u64) -> FrameRead {
+    let avail: u64 = buf.len() - at
+    if avail < FRAME_HEADER_BYTES { return FrameRead.NeedMore }
+    let len: u32 = header_len(buf, at)
+    if len == 0 || len == 1 { return FrameRead.BadLength { len: len, too_large: false } }
+    if len.to_u64() > MAX_MESSAGE_BYTES { return FrameRead.BadLength { len: len, too_large: true } }
+    let total: u64 = FRAME_HEADER_BYTES + len.to_u64()
+    if avail < total { return FrameRead.NeedMore }
+    let payload: Vec<u8> = Vec.with_capacity(len.to_u64())
+    for i in 0..len.to_u64() { payload.push(buf[at + FRAME_HEADER_BYTES + i]) }
+    FrameRead.Frame { payload: payload, next: at + total }
+}

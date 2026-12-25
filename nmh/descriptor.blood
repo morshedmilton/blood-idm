@@ -1,0 +1,58 @@
+// API descriptor (§10.1): %LOCALAPPDATA%\BloodIDM\api.json path and validation.
+namespace bloodidm.nmh
+
+@derive(std.Json)
+priv struct WireDescriptor {
+    version: u64
+    port: u64
+    token: str
+    pid: u64
+}
+
+pub struct Descriptor {
+    pub port: u16
+    pub token: str
+    pub pid: u64
+}
+
+pub fn descriptor_path(local_appdata: str) -> str {
+    std.path.join(std.path.join(local_appdata.clone(), "BloodIDM".clone()), "api.json".clone())
+}
+
+/// Exactly 64 lowercase hex chars (§10.1).
+pub fn token_shape_ok(t: str) -> bool {
+    if t.len() != 64 { return false }
+    for i in 0..64 {
+        let b: u8 = t.byte(i)
+        let ok: bool = (b >= '0' && b <= '9') || (b >= 'a' && b <= 'f')
+        if !ok { return false }
+    }
+    true
+}
+
+pub fn parse_descriptor_text(text: str) -> Option<Descriptor> {
+    let dec: Result<WireDescriptor, std.json.Bad> = try {
+        Result<WireDescriptor, std.json.Bad>.Ok { value: std.json.decode<WireDescriptor>(text)? }
+    } catch {
+        e => Result<WireDescriptor, std.json.Bad>.Err { error: e },
+    }
+    let w: WireDescriptor = match move dec {
+        .Ok(v) => v,
+        .Err(_) => return .None,
+    }
+    if w.version != 1 { return .None }
+    if w.port < 1 || w.port > 65535 { return .None }
+    if !token_shape_ok(w.token.clone()) { return .None }
+    .Some(Descriptor { port: w.port.to_u16(), token: w.token.clone(), pid: w.pid })
+}
+
+pub fn descriptor_json(port: u16, token: str, pid: u64) -> str {
+    let s: str = "{\"version\":1,\"port\":"
+    std.text.push_u64(mut s, port.to_u64())
+    s.push(",\"token\":")
+    s.push(json_quote(token.clone()))
+    s.push(",\"pid\":")
+    std.text.push_u64(mut s, pid)
+    s.push("}")
+    s
+}

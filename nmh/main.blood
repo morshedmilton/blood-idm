@@ -1,0 +1,190 @@
+// blood-nmh: native messaging host — stdio framing (§3), envelope dispatch (§4–§8), loopback relay (§10).
+namespace bloodidm.nmh
+
+priv fn write_out_frame(out: std.sync.Shared<std.sync.Mutex<u8>>, frame_json: str) -> bool needs { std.sys.Stdio } {
+    let enc: Result<Vec<u8>, u64> = encode_frame(frame_json.clone())
+    let bytes: Vec<u8> = match enc {
+        .Ok(v) => v,
+        .Err(_) => return false,
+    }
+    std.sync.Shared.with_mutex<u8, bool>(out, |mut lock: u8| -> bool {
+        let _ = lock
+        let w: Result<(), std.sys.IoError> = try {
+            Result<(), std.sys.IoError>.Ok { value: std.sys.Stdio.write_out(bytes.view_of())? }
+        } catch {
+            e => Result<(), std.sys.IoError>.Err { error: e },
+        }
+        match move w {
+            .Ok(_) => true,
+            .Err(_) => false,
+        }
+    })
+}
+
+priv fn set_watch_enabled(watch: std.sync.Shared<std.sync.Mutex<WatchCore>>) {
+    let _ = std.sync.Shared.with_mutex<WatchCore, ()>(watch, |mut core: WatchCore| {
+        watch_enable(mut core)
+    })
+}
+
+priv fn add_watch_one(watch: std.sync.Shared<std.sync.Mutex<WatchCore>>, id: str) {
+    let _ = std.sync.Shared.with_mutex<WatchCore, ()>(watch, |mut core: WatchCore| {
+        watch_add(mut core, id.clone())
+    })
+}
+
+priv fn reader_loop(
+    desc_path: Option<str>,
+    watch: std.sync.Shared<std.sync.Mutex<WatchCore>>,
+    out: std.sync.Shared<std.sync.Mutex<u8>>,
+    stop: std.tasks.CancelToken,
+) needs { std.sys.Stdio, std.sys.Fs, std.sys.Net, std.sys.Clock, std.tasks.Tasks } {
+    let buffer: std.bytes.Bytes = std.bytes.Bytes.new()
+    let offset: u64 = 0
+    let sess: Session = new_session()
+    let closing: bool = false
+    loop {
+        if closing { break }
+        // Drain all complete frames currently buffered.
+        let progressed: bool = true
+        while progressed {
+            let raw: [u8] = buffer.view_of()
+            match next_frame(raw, offset) {
+                .Frame { payload, next } => {
+                    let p_next: u64 = next
+                    offset = p_next
+                    let text_opt: Option<str> = try {
+                        .Some(std.text.from_utf8_slice(payload.view_of())?)
+                    } catch {
+                        _ => .None,
+                    }
+                    let text: str = match text_opt {
+                        .Some(t) => t,
+                        .None => {
+                            // Invalid UTF-8 is not a JSON envelope (§9.3): close the port and exit 0.
+                            closing = true
+                            break
+                        }
+                    }
+                    let step: Step = handle_envelope(text.clone(), sess, desc_path.clone())
+                    let nsess: Session = step.session
+                    let frame_opt: Option<str> = step.frame
+                    let ids: Vec<str> = step.watch
+                    sess = nsess
+                    if sess.hello_done { set_watch_enabled(watch) }
+                    for id in ids {
+                        add_watch_one(watch, id.clone())
+                    }
+                    match frame_opt {
+                        .Some(f) => {
+                            if !write_out_frame(out, f.clone()) {
+                                closing = true
+                                break
+                            }
+                        }
+                        .None => {
+                            // Bad framing/malformed frame: close the port and exit 0 (§9.3).
+                            closing = true
+                            break
+                        }
+                    }
+                }
+                .NeedMore => {
+                    progressed = false
+                }
+                .BadLength { len, too_large } => {
+                    let _ = len
+                    let _ = too_large
+                    // 0/1-byte or >1 MiB length: exit 0 without reading the payload (§3.1).
+                    closing = true
+                    break
+                }
+            }
+        }
+        if closing { break }
+        if offset > 0 {
+            let rest: std.bytes.Bytes = std.bytes.Bytes.new()
+            rest.push_bytes(buffer.view_of()[offset..buffer.len()])
+            buffer.clear()
+            buffer.push_bytes(rest.view_of())
+            offset = 0
+        }
+        let got: Result<u64, std.sys.IoError> = try {
+            Result<u64, std.sys.IoError>.Ok { value: std.sys.Stdio.read_in(mut buffer)? }
+        } catch {
+            e => Result<u64, std.sys.IoError>.Err { error: e },
+        }
+        match move got {
+            .Ok(0) => break, // stdin EOF -> exit 0
+            .Ok(_) => (),
+            .Err(_) => break, // stdin read failure -> exit 0
+        }
+    }
+    stop.cancel()
+}
+
+priv fn watcher_loop(
+    watch: std.sync.Shared<std.sync.Mutex<WatchCore>>,
+    out: std.sync.Shared<std.sync.Mutex<u8>>,
+    stop: std.tasks.CancelToken,
+) needs { std.sys.Stdio, std.sys.Fs, std.sys.Net, std.sys.Clock, std.tasks.Tasks } {
+    loop {
+        if stop.is_cancelled() { break }
+        std.sys.Clock.sleep(std.time.millis(100))
+        if stop.is_cancelled() { break }
+        let now: u64 = std.sys.Clock.now()
+        let frames: Vec<str> = std.sync.Shared.with_mutex<WatchCore, Vec<str>>(watch, |mut core: WatchCore| -> Vec<str> {
+            watch_poll(mut core, now)
+        })
+        let failed: bool = false
+        for f in frames {
+            if !write_out_frame(out, f.clone()) { failed = true }
+        }
+        if failed {
+            stop.cancel()
+            break
+        }
+    }
+}
+
+priv fn run_host(desc_path: Option<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Net, std.sys.Clock, std.tasks.Tasks } {
+    let cs: std.tasks.CancelSource = std.tasks.CancelSource.new()
+    let stop: std.tasks.CancelToken = cs.token()
+    let watch_sh: std.sync.Shared<std.sync.Mutex<WatchCore>> = std.sync.Shared.new_mutex<WatchCore>(new_watch(desc_path.clone()))
+    let out_sh: std.sync.Shared<std.sync.Mutex<u8>> = std.sync.Shared.new_mutex<u8>(0u8)
+    let rc: u8 = scope(max_concurrency = 4) {
+        let watcher: std.tasks.Task<(), std.tasks.NoError> = fork {
+            let w_watch: std.sync.Shared<std.sync.Mutex<WatchCore>> = watch_sh.share()
+            defer std.sync.Shared.release_mutex<WatchCore>(move w_watch)
+            let w_out: std.sync.Shared<std.sync.Mutex<u8>> = out_sh.share()
+            defer std.sync.Shared.release_mutex<u8>(move w_out)
+            watcher_loop(w_watch, w_out, stop)
+        }
+        let reader: std.tasks.Task<(), std.tasks.NoError> = fork {
+            let r_watch: std.sync.Shared<std.sync.Mutex<WatchCore>> = watch_sh.share()
+            defer std.sync.Shared.release_mutex<WatchCore>(move r_watch)
+            let r_out: std.sync.Shared<std.sync.Mutex<u8>> = out_sh.share()
+            defer std.sync.Shared.release_mutex<u8>(move r_out)
+            reader_loop(desc_path.clone(), r_watch, r_out, stop)
+        }
+        std.tasks.Task.join_ok(move reader)
+        stop.cancel()
+        std.tasks.Task.join_ok(move watcher)
+        0u8
+    }
+    std.sync.Shared.release_mutex<WatchCore>(move watch_sh)
+    std.sync.Shared.release_mutex<u8>(move out_sh)
+    std.tasks.CancelSource.close(move cs)
+    rc
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Net, std.sys.Clock } {
+    let args: Vec<str> = std.os.args()
+    if !caller_ok(args) {
+        return 2u8
+    }
+    let desc_path: Option<str> = current_descriptor_path()
+    provide { std.tasks.PoolTasks } {
+        run_host(desc_path)
+    }
+}

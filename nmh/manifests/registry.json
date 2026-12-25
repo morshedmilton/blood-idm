@@ -1,0 +1,17 @@
+{
+  "host": "com.bloodidm.nmh",
+  "view": "KEY_WOW64_64KEY",
+  "valueName": "",
+  "valueType": "REG_SZ",
+  "value": "<full path to the manifest JSON>",
+  "keys": [
+    {"browser": "chrome", "scope": "per-user", "key": "HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\com.bloodidm.nmh"},
+    {"browser": "chrome", "scope": "all-users", "key": "HKLM\\Software\\Google\\Chrome\\NativeMessagingHosts\\com.bloodidm.nmh"},
+    {"browser": "firefox", "scope": "per-user", "key": "HKCU\\Software\\Mozilla\\NativeMessagingHosts\\com.bloodidm.nmh"},
+    {"browser": "firefox", "scope": "all-users", "key": "HKLM\\Software\\Mozilla\\NativeMessagingHosts\\com.bloodidm.nmh"}
+  ],
+  "files": {
+    "chrome": "com.bloodidm.nmh.chrome.json",
+    "firefox": "com.bloodidm.nmh.firefox.json"
+  }
+}

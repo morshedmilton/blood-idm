@@ -1,0 +1,95 @@
+// Caller allowlist (§11) and host manifest / registry contract generators (§13).
+namespace bloodidm.nmh
+
+pub const HOST_NAME: str = "com.bloodidm.nmh"
+pub const HOST_VERSION: str = "1.0.0"
+/// Placeholder Chrome extension ID (32 chars a-p; fixed by the extension `key` in PF, §17 Q1).
+pub const CHROME_EXTENSION_ID: str = "bloodidmbloodidmbloodidmbloodidm"
+pub const FIREFOX_ADDON_ID: str = "blood-idm@bloodidm.example"
+pub const CHROME_ORIGIN_PREFIX: str = "chrome-extension://"
+pub const HOST_BINARY: str = "blood-nmh.exe"
+pub const CHROME_MANIFEST_FILE: str = "com.bloodidm.nmh.chrome.json"
+pub const FIREFOX_MANIFEST_FILE: str = "com.bloodidm.nmh.firefox.json"
+
+pub fn chrome_origin_ok(arg: str) -> bool {
+    if !std.text.starts_with(arg.clone(), CHROME_ORIGIN_PREFIX.clone()) { return false }
+    let rest: str = arg[CHROME_ORIGIN_PREFIX.len()..].clone()
+    let id: str = if std.text.ends_with(rest.clone(), "/") {
+        rest[0..rest.len() - 1].clone()
+    } else {
+        rest
+    }
+    id == CHROME_EXTENSION_ID
+}
+
+/// Host gate (§11): ignores `--` flags; Chrome = one `chrome-extension://<id>` argument (trailing `/` optional);
+/// Firefox = manifest path ending in `.json` then the add-on id. Everything else is rejected.
+pub fn caller_ok(args: Vec<str>) -> bool {
+    let pos: Vec<str> = []
+    for a in args {
+        if !std.text.starts_with(a.clone(), "--") { pos.push(a.clone()) }
+    }
+    if pos.len() == 1 { return chrome_origin_ok(pos[0].clone()) }
+    if pos.len() == 2 {
+        if pos[0].len() <= 5 || !std.text.ends_with(pos[0].clone(), ".json") { return false }
+        return pos[1] == FIREFOX_ADDON_ID
+    }
+    false
+}
+
+pub fn chrome_manifest_json() -> str {
+    let l: Vec<str> = []
+    l.push("{".clone())
+    l.push("  \"name\": \"com.bloodidm.nmh\",".clone())
+    l.push("  \"description\": \"Blood IDM native messaging host\",".clone())
+    l.push("  \"path\": \"blood-nmh.exe\",".clone())
+    l.push("  \"type\": \"stdio\",".clone())
+    l.push("  \"allowed_origins\": [\"chrome-extension://bloodidmbloodidmbloodidmbloodidm/\"]".clone())
+    l.push("}".clone())
+    std.text.join(l, "\n".clone())
+}
+
+pub fn firefox_manifest_json() -> str {
+    let l: Vec<str> = []
+    l.push("{".clone())
+    l.push("  \"name\": \"com.bloodidm.nmh\",".clone())
+    l.push("  \"description\": \"Blood IDM native messaging host\",".clone())
+    l.push("  \"path\": \"blood-nmh.exe\",".clone())
+    l.push("  \"type\": \"stdio\",".clone())
+    l.push("  \"allowed_extensions\": [\"blood-idm@bloodidm.example\"]".clone())
+    l.push("}".clone())
+    std.text.join(l, "\n".clone())
+}
+
+/// Windows registration contract (§13.4) as a checked-in JSON file: the four keys, REG_SZ
+/// default value = full path of the manifest JSON, written in the 64-bit registry view.
+pub fn registry_contract_json() -> str {
+    let l: Vec<str> = []
+    l.push("{".clone())
+    l.push("  \"host\": \"com.bloodidm.nmh\",".clone())
+    l.push("  \"view\": \"KEY_WOW64_64KEY\",".clone())
+    l.push("  \"valueName\": \"\",".clone())
+    l.push("  \"valueType\": \"REG_SZ\",".clone())
+    l.push("  \"value\": \"<full path to the manifest JSON>\",".clone())
+    l.push("  \"keys\": [".clone())
+    l.push("    {\"browser\": \"chrome\", \"scope\": \"per-user\", \"key\": \"HKCU\\\\Software\\\\Google\\\\Chrome\\\\NativeMessagingHosts\\\\com.bloodidm.nmh\"},".clone())
+    l.push("    {\"browser\": \"chrome\", \"scope\": \"all-users\", \"key\": \"HKLM\\\\Software\\\\Google\\\\Chrome\\\\NativeMessagingHosts\\\\com.bloodidm.nmh\"},".clone())
+    l.push("    {\"browser\": \"firefox\", \"scope\": \"per-user\", \"key\": \"HKCU\\\\Software\\\\Mozilla\\\\NativeMessagingHosts\\\\com.bloodidm.nmh\"},".clone())
+    l.push("    {\"browser\": \"firefox\", \"scope\": \"all-users\", \"key\": \"HKLM\\\\Software\\\\Mozilla\\\\NativeMessagingHosts\\\\com.bloodidm.nmh\"}".clone())
+    l.push("  ],".clone())
+    l.push("  \"files\": {".clone())
+    l.push("    \"chrome\": \"com.bloodidm.nmh.chrome.json\",".clone())
+    l.push("    \"firefox\": \"com.bloodidm.nmh.firefox.json\"".clone())
+    l.push("  }".clone())
+    l.push("}".clone())
+    std.text.join(l, "\n".clone())
+}
+
+/// (relative path, file content) for the checked-in manifest directory.
+pub fn manifest_files() -> Vec<(str, str)> {
+    let f: Vec<(str, str)> = []
+    f.push(("nmh/manifests/com.bloodidm.nmh.chrome.json".clone(), chrome_manifest_json()))
+    f.push(("nmh/manifests/com.bloodidm.nmh.firefox.json".clone(), firefox_manifest_json()))
+    f.push(("nmh/manifests/registry.json".clone(), registry_contract_json()))
+    f
+}

@@ -1,0 +1,5 @@
+Package {
+    name: "nmh"
+    version: "0.1.0"
+    entry: "bloodidm.nmh.main"
+}

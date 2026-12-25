@@ -1,0 +1,451 @@
+// Pure tests for §3 framing, §4 envelope, §9 error codes, §10.1 descriptor, §11 allowlist, §13 manifests.
+namespace bloodidm.nmh
+
+priv fn utf8_of(v: Vec<u8>) -> str {
+    try {
+        std.text.from_utf8_slice(v.view_of())?
+    } catch {
+        _ => "".clone(),
+    }
+}
+
+priv fn is_exit(p: EnvelopeParse) -> bool {
+    match p {
+        .Exit => true,
+        _ => false,
+    }
+}
+
+priv fn enc_ok(payload: str) -> Vec<u8> {
+    match encode_frame(payload) {
+        .Ok(v) => v,
+        .Err(_) => Vec.new<u8>(),
+    }
+}
+
+test "framing: encode_frame writes a 4-byte little-endian length then the UTF-8 payload" {
+    let payload: str = "{\"v\":1,\"id\":\"h1\"}".clone()
+    let enc: Vec<u8> = enc_ok(payload.clone())
+    assert enc.len() == 4 + payload.len()
+    assert enc[0].to_u64() == payload.len()
+    assert enc[1] == 0 && enc[2] == 0 && enc[3] == 0
+    match next_frame(enc.view_of(), 0) {
+        .Frame { payload: got, next } => {
+            assert next == enc.len()
+            assert utf8_of(got) == payload
+        }
+        _ => assert false,
+    }
+}
+
+test "framing: next_frame returns NeedMore for partial header and partial payload" {
+    let enc: Vec<u8> = enc_ok("{\"a\":1}".clone())
+    match next_frame(enc.view_of()[0..0], 0) {
+        .NeedMore => (),
+        _ => assert false,
+    }
+    match next_frame(enc.view_of()[0..3], 0) {
+        .NeedMore => (),
+        _ => assert false,
+    }
+    match next_frame(enc.view_of()[0..4], 0) {
+        .NeedMore => (),
+        _ => assert false,
+    }
+    match next_frame(enc.view_of()[0..enc.len() - 1], 0) {
+        .NeedMore => (),
+        _ => assert false,
+    }
+    match next_frame(enc.view_of(), 0) {
+        .Frame { .. } => (),
+        _ => assert false,
+    }
+}
+
+test "framing: two back-to-back frames decode in order" {
+    let a: Vec<u8> = enc_ok("{\"n\":1}".clone())
+    let b: Vec<u8> = enc_ok("{\"n\":2,\"txt\":\"ok\"}".clone())
+    let both: Vec<u8> = Vec.with_capacity(a.len() + b.len())
+    both.push_bytes(a.view_of())
+    both.push_bytes(b.view_of())
+    match next_frame(both.view_of(), 0) {
+        .Frame { payload: p1, next } => {
+            assert utf8_of(p1) == "{\"n\":1}"
+            match next_frame(both.view_of(), next) {
+                .Frame { payload: p2, next: n2 } => {
+                    assert utf8_of(p2) == "{\"n\":2,\"txt\":\"ok\"}"
+                    assert n2 == both.len()
+                }
+                _ => assert false,
+            }
+        }
+        _ => assert false,
+    }
+}
+
+test "framing: 0-byte and 1-byte lengths are BadLength, > 1 MiB is BadLength too_large" {
+    let z: Vec<u8> = Vec.with_capacity(4)
+    z.push(0)
+    z.push(0)
+    z.push(0)
+    z.push(0)
+    match next_frame(z.view_of(), 0) {
+        .BadLength { len, too_large } => {
+            assert len == 0 && !too_large
+        }
+        _ => assert false,
+    }
+    let one: Vec<u8> = Vec.with_capacity(5)
+    one.push(1)
+    one.push(0)
+    one.push(0)
+    one.push(0)
+    one.push('x')
+    match next_frame(one.view_of(), 0) {
+        .BadLength { len, too_large } => {
+            assert len == 1 && !too_large
+        }
+        _ => assert false,
+    }
+    // 1_048_577 = 0x00100001 -> little-endian 01 00 10 00
+    let big: Vec<u8> = Vec.with_capacity(4)
+    big.push(1)
+    big.push(0)
+    big.push(16)
+    big.push(0)
+    match next_frame(big.view_of(), 0) {
+        .BadLength { len, too_large } => {
+            assert len == 1_048_577 && too_large
+        }
+        _ => assert false,
+    }
+}
+
+test "envelope: valid hello request parses with string id and params raw text" {
+    let msg: str = "{\"v\":1,\"id\":\"h1\",\"type\":\"request\",\"method\":\"hello\",\"params\":{\"client\":{\"name\":\"blood-ext-chrome\",\"version\":\"1.0.0\"}}}".clone()
+    match parse_envelope(msg.clone()) {
+        .Ok { req } => {
+            assert req.v == 1
+            assert req.id_raw == "\"h1\""
+            assert req.method == "hello"
+            assert req.params_raw.contains("\"client\"")
+        }
+        _ => assert false,
+    }
+}
+
+test "envelope: numeric id is echoed verbatim, absent params defaults to {}" {
+    let msg: str = "{\"v\":1,\"id\":3,\"type\":\"request\",\"method\":\"ping\"}".clone()
+    match parse_envelope(msg.clone()) {
+        .Ok { req } => {
+            assert req.id_raw == "3"
+            assert req.method == "ping"
+            assert req.params_raw == "{}"
+        }
+        _ => assert false,
+    }
+}
+
+test "envelope: unknown fields and extra param fields are ignored" {
+    let msg: str = "{\"v\":1,\"id\":\"x\",\"type\":\"request\",\"method\":\"settings.get\",\"params\":{\"keys\":[\"general.max_connections\"]},\"extra\":{\"nested\":[1,2,3]}}".clone()
+    match parse_envelope(msg.clone()) {
+        .Ok { req } => assert req.method == "settings.get" && req.params_raw.contains("keys"),
+        _ => assert false,
+    }
+}
+
+test "envelope: usable id is required; otherwise Exit (§9.3)" {
+    assert is_exit(parse_envelope("not json".clone()))
+    assert is_exit(parse_envelope("[1,2]".clone()))
+    assert is_exit(parse_envelope("\"x\"".clone()))
+    assert is_exit(parse_envelope("{}".clone()))
+    assert is_exit(parse_envelope("{\"v\":1,\"type\":\"request\",\"method\":\"ping\"}".clone()))
+    assert is_exit(parse_envelope("{\"v\":1,\"id\":\"\",\"type\":\"request\",\"method\":\"ping\"}".clone()))
+    assert is_exit(parse_envelope("{\"v\":1,\"id\":true,\"type\":\"request\",\"method\":\"ping\"}".clone()))
+    assert is_exit(parse_envelope("{\"v\":1,\"id\":-1,\"type\":\"request\",\"method\":\"ping\"}".clone()))
+    assert is_exit(parse_envelope("{\"v\":1,\"id\":9007199254740992,\"type\":\"request\",\"method\":\"ping\"}".clone()))
+    // 65-char string id
+    let long_id: str = "{\"v\":1,\"id\":\"".clone()
+    for i in 0..65 {
+        let _ = i
+        long_id.push("a")
+    }
+    long_id.push("\",\"type\":\"request\",\"method\":\"ping\"}".clone())
+    assert is_exit(parse_envelope(long_id.clone()))
+    // max safe integer id is usable
+    let ok_id: str = "{\"v\":1,\"id\":9007199254740991,\"type\":\"request\",\"method\":\"ping\"}".clone()
+    match parse_envelope(ok_id.clone()) {
+        .Ok { req } => assert req.id_raw == "9007199254740991",
+        _ => assert false,
+    }
+}
+
+test "envelope: wrong-typed or missing envelope fields reply E_BAD_MESSAGE with the usable id" {
+    let cases: Vec<str> = []
+    cases.push("{\"id\":\"a\",\"type\":\"request\",\"method\":\"ping\"}".clone())                      // v missing
+    cases.push("{\"v\":\"1\",\"id\":\"a\",\"type\":\"request\",\"method\":\"ping\"}".clone())          // v string
+    cases.push("{\"v\":1.5,\"id\":\"a\",\"type\":\"request\",\"method\":\"ping\"}".clone())            // v fraction
+    cases.push("{\"v\":1,\"id\":\"a\",\"method\":\"ping\"}".clone())                                   // type missing
+    cases.push("{\"v\":1,\"id\":\"a\",\"type\":\"event\",\"method\":\"ping\"}".clone())                // type event
+    cases.push("{\"v\":1,\"id\":\"a\",\"type\":\"request\"}".clone())                                  // method missing
+    cases.push("{\"v\":1,\"id\":\"a\",\"type\":\"request\",\"method\":7}".clone())                     // method number
+    cases.push("{\"v\":1,\"id\":\"a\",\"type\":\"request\",\"method\":\"ping\",\"params\":[]}".clone()) // params array
+    cases.push("{\"v\":1,\"id\":\"a\",\"type\":\"request\",\"method\":\"ping\",\"params\":\"x\"}".clone())
+    for m in cases {
+        match parse_envelope(m.clone()) {
+            .BadMessage { id_raw } => assert id_raw == "\"a\"",
+            _ => assert false,
+        }
+    }
+}
+
+test "envelope: version negotiation — v below 1 is E_VERSION, v >= 1 negotiates v1" {
+    let v0: str = "{\"v\":0,\"id\":\"h\",\"type\":\"request\",\"method\":\"hello\",\"params\":{}}".clone()
+    match parse_envelope(v0.clone()) {
+        .Version { id_raw, method } => assert id_raw == "\"h\"" && method == "hello",
+        _ => assert false,
+    }
+    let vn: str = "{\"v\":-3,\"id\":2,\"type\":\"request\",\"method\":\"ping\"}".clone()
+    match parse_envelope(vn.clone()) {
+        .Version { id_raw, .. } => assert id_raw == "2",
+        _ => assert false,
+    }
+    let v2: str = "{\"v\":2,\"id\":\"h\",\"type\":\"request\",\"method\":\"hello\"}".clone()
+    match parse_envelope(v2.clone()) {
+        .Ok { req } => assert req.v == 2,
+        _ => assert false,
+    }
+}
+
+priv fn nest_objs(n: u64) -> str {
+    let inner: str = "1".clone()
+    let i: u64 = 0
+    while i < n {
+        let w: str = "{\"a\":".clone()
+        w.push(inner.clone())
+        w.push("}".clone())
+        inner = w
+        i += 1
+    }
+    inner
+}
+
+test "envelope: JSON nesting depth is limited to 8" {
+    let base: str = "{\"v\":1,\"id\":\"d\",\"type\":\"request\",\"method\":\"download.add\",\"params\":".clone()
+    // depth 8: root(1) + params value object with 7 nested objects
+    let ok_msg: str = base.clone()
+    ok_msg.push(nest_objs(7))
+    ok_msg.push("}".clone())
+    match parse_envelope(ok_msg.clone()) {
+        .Ok { .. } => (),
+        _ => assert false,
+    }
+    // depth 9: one more level -> E_BAD_MESSAGE
+    let bad_msg: str = base.clone()
+    bad_msg.push(nest_objs(8))
+    bad_msg.push("}".clone())
+    match parse_envelope(bad_msg.clone()) {
+        .BadMessage { id_raw } => assert id_raw == "\"d\"",
+        _ => assert false,
+    }
+    // braces inside strings do not count toward depth
+    let s_msg: str = "{\"v\":1,\"id\":\"s\",\"type\":\"request\",\"method\":\"media.found\",\"params\":{\"url\":\"http://example.com/a\",\"pageUrl\":\"http://example.com/p\",\"kind\":\"video\",\"title\":\"{{{{{{{{{{{{{{{{{{{{{{{\"}}}".clone()
+    match parse_envelope(s_msg.clone()) {
+        .Ok { .. } => (),
+        _ => assert false,
+    }
+}
+
+test "envelope: response and event builders emit the §4 shapes" {
+    let ok: str = ok_response("\"h1\"".clone(), "{\"a\":1}".clone())
+    assert ok == "{\"v\":1,\"id\":\"h1\",\"type\":\"response\",\"ok\":true,\"result\":{\"a\":1}}"
+    let er: str = error_response("3".clone(), "E_INVALID_PARAM".clone(), "invalid parameter".clone(), .Some(error_data_field("url".clone())))
+    assert er == "{\"v\":1,\"id\":3,\"type\":\"response\",\"ok\":false,\"error\":{\"code\":\"E_INVALID_PARAM\",\"message\":\"invalid parameter\",\"data\":{\"field\":\"url\"}}}"
+    let er2: str = error_response("\"x\"".clone(), "E_INTERNAL".clone(), "internal error".clone(), .None)
+    assert er2 == "{\"v\":1,\"id\":\"x\",\"type\":\"response\",\"ok\":false,\"error\":{\"code\":\"E_INTERNAL\",\"message\":\"internal error\"}}"
+    let ev: str = event_frame("job.changed".clone(), "{\"job\":{\"id\":\"1\"}}".clone())
+    assert ev == "{\"v\":1,\"type\":\"event\",\"event\":\"job.changed\",\"data\":{\"job\":{\"id\":\"1\"}}}"
+    assert error_data_supported() == "{\"supported\":[1]}"
+    assert error_data_method("x.y".clone()) == "{\"method\":\"x.y\"}"
+    assert error_data_field_limit("items".clone(), 200) == "{\"field\":\"items\",\"limit\":200}"
+    assert json_quote("a\"b\\c\nd".clone()) == "\"a\\\"b\\\\c\\nd\""
+}
+
+test "error codes: §9.1 table is known and anything else is not" {
+    let known: Vec<str> = []
+    known.push("E_BAD_MESSAGE".clone())
+    known.push("E_VERSION".clone())
+    known.push("E_HANDSHAKE".clone())
+    known.push("E_UNKNOWN_METHOD".clone())
+    known.push("E_INVALID_PARAM".clone())
+    known.push("E_TOO_LARGE".clone())
+    known.push("E_NOT_FOUND".clone())
+    known.push("E_DUPLICATE".clone())
+    known.push("E_STATE".clone())
+    known.push("E_BUSY".clone())
+    known.push("E_ENGINE_UNAVAILABLE".clone())
+    known.push("E_INTERNAL".clone())
+    for c in known {
+        assert known_error_code(c.clone())
+    }
+    assert !known_error_code("E_NOPE".clone())
+    assert !known_error_code("".clone())
+    assert supported_versions_json() == "[1]"
+}
+
+test "caller allowlist: Chrome origin shape accepts exact id with optional trailing slash" {
+    let origin_ok: str = "chrome-extension://bloodidmbloodidmbloodidmbloodidm/"
+    assert chrome_origin_ok(origin_ok.clone())
+    assert chrome_origin_ok("chrome-extension://bloodidmbloodidmbloodidmbloodidm".clone())
+    assert !chrome_origin_ok("chrome-extension://bloodidmbloodidmbloodidmbloodidn/".clone())
+    assert !chrome_origin_ok("chrome-extension://bloodidmbloodidmbloodidmbloodidm//".clone())
+    assert !chrome_origin_ok("chrome-extension://bloodidmbloodidmbloodidmbloodidm/extra".clone())
+    assert !chrome_origin_ok("http://bloodidmbloodidmbloodidmbloodidm/".clone())
+    assert CHROME_EXTENSION_ID.len() == 32
+}
+
+test "caller allowlist: Chrome and Firefox argv shapes pass, everything else exits 2" {
+    let chrome_ok: str = "chrome-extension://bloodidmbloodidmbloodidmbloodidm/"
+    assert caller_ok(["chrome-extension://bloodidmbloodidmbloodidmbloodidm/".clone()])
+    assert caller_ok([
+        "chrome-extension://bloodidmbloodidmbloodidmbloodidm/".clone(),
+        "--parent-window=12345".clone(),
+    ])
+    assert caller_ok([
+        "--parent-window=12345".clone(),
+        "chrome-extension://bloodidmbloodidmbloodidmbloodidm".clone(),
+    ])
+    // Firefox: manifest path ending .json then the add-on id
+    assert caller_ok([
+        "C:\\Users\\u\\AppData\\Local\\BloodIDM\\com.bloodidm.nmh.firefox.json".clone(),
+        "blood-idm@bloodidm.example".clone(),
+    ])
+    assert caller_ok([
+        "C:\\Users\\u\\AppData\\Local\\BloodIDM\\com.bloodidm.nmh.firefox.json".clone(),
+        "blood-idm@bloodidm.example".clone(),
+        "--parent-window=7".clone(),
+    ])
+    // Rejections
+    assert !caller_ok([])
+    assert !caller_ok(["--parent-window=1".clone()])
+    assert !caller_ok(["chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/".clone()])
+    assert !caller_ok(["C:\\m.json".clone(), "other@example.com".clone()])
+    assert !caller_ok(["C:\\m.txt".clone(), "blood-idm@bloodidm.example".clone()])
+    assert !caller_ok([".json".clone(), "blood-idm@bloodidm.example".clone()])
+    assert !caller_ok(["a".clone(), "b".clone(), "c".clone()])
+    assert !caller_ok([
+        "chrome-extension://bloodidmbloodidmbloodidmbloodidm/".clone(),
+        "blood-idm@bloodidm.example".clone(),
+    ])
+    let _ = chrome_ok
+}
+
+test "descriptor: path is LOCALAPPDATA\\BloodIDM\\api.json and token shape is 64 lowercase hex" {
+    let p: str = descriptor_path("C:/Users/x/AppData/Local".clone())
+    assert p == std.path.join(std.path.join("C:/Users/x/AppData/Local".clone(), "BloodIDM".clone()), "api.json".clone())
+    assert p.ends_with("BloodIDM\\api.json".clone()) || p.ends_with("BloodIDM/api.json".clone())
+    assert token_shape_ok("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".clone())
+    assert !token_shape_ok("0123456789ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef".clone())
+    assert !token_shape_ok("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde".clone())
+    assert !token_shape_ok("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0".clone())
+    assert !token_shape_ok("g123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".clone())
+}
+
+test "descriptor: parse validates version 1, port range, token shape and pid" {
+    let tok: str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".clone()
+    let good: str = descriptor_json(52134u16, tok.clone(), 4321)
+    match parse_descriptor_text(good.clone()) {
+        .Some(d) => {
+            assert d.port == 52134u16 && d.pid == 4321 && d.token == tok
+        }
+        .None => assert false,
+    }
+    assert parse_descriptor_text("not json".clone()).is_none()
+    let bad_ver: str = "{\"version\":2,\"port\":52134,\"token\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\"pid\":1}".clone()
+    assert parse_descriptor_text(bad_ver.clone()).is_none()
+    let bad_port0: str = "{\"version\":1,\"port\":0,\"token\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\"pid\":1}".clone()
+    assert parse_descriptor_text(bad_port0.clone()).is_none()
+    let bad_port: str = "{\"version\":1,\"port\":65536,\"token\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\"pid\":1}".clone()
+    assert parse_descriptor_text(bad_port.clone()).is_none()
+    let bad_tok: str = "{\"version\":1,\"port\":52134,\"token\":\"nothex\",\"pid\":1}".clone()
+    assert parse_descriptor_text(bad_tok.clone()).is_none()
+    let bad_missing: str = "{\"version\":1,\"port\":52134,\"token\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}".clone()
+    assert parse_descriptor_text(bad_missing.clone()).is_none()
+}
+
+test "manifests: generators match §13.2/§13.3 shapes and registry contract" {
+    let ch: str = chrome_manifest_json()
+    assert ch.contains("\"name\": \"com.bloodidm.nmh\"")
+    assert ch.contains("\"description\": \"Blood IDM native messaging host\"")
+    assert ch.contains("\"path\": \"blood-nmh.exe\"")
+    assert ch.contains("\"type\": \"stdio\"")
+    assert ch.contains("\"allowed_origins\": [\"chrome-extension://bloodidmbloodidmbloodidmbloodidm/\"]")
+    assert !ch.contains("allowed_extensions")
+    let cc: std.json.Cursor = std.json.Cursor.new(ch.clone())
+    assert cc.kind()? == .Object
+    assert cc.field("name")?.as_str()? == "com.bloodidm.nmh"
+    assert cc.field("path")?.as_str()? == "blood-nmh.exe"
+    assert cc.field("type")?.as_str()? == "stdio"
+    let fo: str = firefox_manifest_json()
+    assert fo.contains("\"allowed_extensions\": [\"blood-idm@bloodidm.example\"]")
+    assert !fo.contains("allowed_origins")
+    let fc: std.json.Cursor = std.json.Cursor.new(fo.clone())
+    assert fc.field("name")?.as_str()? == "com.bloodidm.nmh"
+    let rg: str = registry_contract_json()
+    assert rg.contains("KEY_WOW64_64KEY") && rg.contains("REG_SZ")
+    assert rg.contains("HKCU\\\\Software\\\\Google\\\\Chrome\\\\NativeMessagingHosts\\\\com.bloodidm.nmh")
+    assert rg.contains("HKLM\\\\Software\\\\Google\\\\Chrome\\\\NativeMessagingHosts\\\\com.bloodidm.nmh")
+    assert rg.contains("HKCU\\\\Software\\\\Mozilla\\\\NativeMessagingHosts\\\\com.bloodidm.nmh")
+    assert rg.contains("HKLM\\\\Software\\\\Mozilla\\\\NativeMessagingHosts\\\\com.bloodidm.nmh")
+    assert rg.contains("com.bloodidm.nmh.chrome.json") && rg.contains("com.bloodidm.nmh.firefox.json")
+    let rc: std.json.Cursor = std.json.Cursor.new(rg.clone())
+    assert rc.field("host")?.as_str()? == "com.bloodidm.nmh"
+    let keys: std.json.Cursor = rc.field("keys")?
+    assert keys.kind()? == .Array
+    let k0: std.json.Cursor = keys.index(0)?
+    assert k0.field("key")?.as_str()? == "HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\com.bloodidm.nmh"
+    let files: Vec<(str, str)> = manifest_files()
+    assert files.len() == 3
+}
+
+test "error mapping: engine error data.code is copied with remaining data fields; else E_INTERNAL" {
+    let dup: RpcFail = RpcFail.Errored { message: "an active job with this URL exists".clone(), data_raw: .Some("{\"code\":\"E_DUPLICATE\",\"jobId\":\"7\"}".clone()) }
+    let m1: MappedErr = map_rpc_fail(dup)
+    assert m1.code == "E_DUPLICATE" && m1.message == "an active job with this URL exists"
+    assert m1.data == .Some("{\"jobId\":\"7\"}".clone())
+    let inv: RpcFail = RpcFail.Errored { message: "invalid parameter".clone(), data_raw: .Some("{\"code\":\"E_INVALID_PARAM\",\"field\":\"url\",\"scheme\":\"ftp\"}".clone()) }
+    let m2: MappedErr = map_rpc_fail(inv)
+    assert m2.code == "E_INVALID_PARAM"
+    assert m2.data == .Some("{\"field\":\"url\",\"scheme\":\"ftp\"}".clone())
+    let only: RpcFail = RpcFail.Errored { message: "internal error".clone(), data_raw: .Some("{\"code\":\"E_INTERNAL\"}".clone()) }
+    let m3: MappedErr = map_rpc_fail(only)
+    assert m3.code == "E_INTERNAL" && m3.data.is_none()
+    let nodata: RpcFail = RpcFail.Errored { message: "boom".clone(), data_raw: .None }
+    let m4: MappedErr = map_rpc_fail(nodata)
+    assert m4.code == "E_INTERNAL" && m4.message == "boom" && m4.data.is_none()
+    let unk: RpcFail = RpcFail.Errored { message: "x".clone(), data_raw: .Some("{\"code\":\"E_MYSTERY\",\"jobId\":\"7\"}".clone()) }
+    let m5: MappedErr = map_rpc_fail(unk)
+    assert m5.code == "E_INTERNAL" && m5.data.is_none()
+    let unav: RpcFail = RpcFail.Unavailable
+    let m6: MappedErr = map_rpc_fail(unav)
+    assert m6.code == "E_ENGINE_UNAVAILABLE"
+    let proto: RpcFail = RpcFail.Protocol
+    let m7: MappedErr = map_rpc_fail(proto)
+    assert m7.code == "E_INTERNAL"
+}
+
+test "methods: §6/§10.4 method list is known" {
+    assert method_known("hello".clone())
+    assert method_known("ping".clone())
+    assert method_known("download.add".clone())
+    assert method_known("download.batch".clone())
+    assert method_known("media.found".clone())
+    assert method_known("job.status".clone())
+    assert method_known("job.pause".clone())
+    assert method_known("job.resume".clone())
+    assert method_known("job.cancel".clone())
+    assert method_known("settings.get".clone())
+    assert method_known("settings.set".clone())
+    assert !method_known("job.list".clone())
+    assert !method_known("job.details".clone())
+}

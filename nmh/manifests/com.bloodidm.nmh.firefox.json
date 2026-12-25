@@ -1,0 +1,7 @@
+{
+  "name": "com.bloodidm.nmh",
+  "description": "Blood IDM native messaging host",
+  "path": "blood-nmh.exe",
+  "type": "stdio",
+  "allowed_extensions": ["blood-idm@bloodidm.example"]
+}

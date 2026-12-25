@@ -1,0 +1,464 @@
+// Protocol methods (§6, §10.4), error mapping (§9.1) and job.changed watching (§8).
+namespace bloodidm.nmh
+
+@derive(Copy)
+pub struct Session {
+    pub hello_done: bool
+    pub protocol: i64
+}
+
+pub struct Step {
+    pub session: Session
+    /// Response frame text; `.None` = close the port and exit 0 (§9.3).
+    pub frame: Option<str>
+    /// Job ids created on this port (download.add / download.batch successes) to watch.
+    pub watch: Vec<str>
+}
+
+pub struct MappedErr {
+    pub code: str
+    pub message: str
+    pub data: Option<str>
+}
+
+pub fn new_session() -> Session {
+    Session { hello_done: false, protocol: PROTOCOL_VERSION }
+}
+
+/// Methods in §6 / §10.4 (hello and ping are handled separately in `handle_envelope`).
+pub fn method_known(method: str) -> bool {
+    method == "hello" || method == "ping" || method == "download.add" || method == "download.batch"
+        || method == "media.found" || method == "job.status" || method == "job.pause" || method == "job.resume"
+        || method == "job.cancel" || method == "settings.get" || method == "settings.set"
+}
+
+priv fn engine_method_for(method: str) -> Option<(str, u64)> {
+    if method == "download.add" { return .Some(("download.add".clone(), CALL_TIMEOUT_NS)) }
+    if method == "download.batch" { return .Some(("download.batch".clone(), CALL_TIMEOUT_NS)) }
+    if method == "media.found" { return .Some(("media.found".clone(), CALL_TIMEOUT_NS)) }
+    if method == "job.status" { return .Some(("job.status".clone(), CALL_TIMEOUT_NS)) }
+    if method == "job.pause" { return .Some(("job.pause".clone(), CALL_TIMEOUT_NS)) }
+    if method == "job.resume" { return .Some(("job.resume".clone(), CALL_TIMEOUT_NS)) }
+    if method == "job.cancel" { return .Some(("job.cancel".clone(), CALL_TIMEOUT_NS)) }
+    if method == "settings.get" { return .Some(("settings.get".clone(), CALL_TIMEOUT_NS)) }
+    if method == "settings.set" { return .Some(("settings.set".clone(), CALL_TIMEOUT_NS)) }
+    .None
+}
+
+/// Parses the JSON-RPC error `data` object: returns (code, remaining-fields JSON text).
+fn split_error_data(data_raw: Option<str>) -> Option<(str, Option<str>)> {
+    let raw: str = match data_raw {
+        .Some(v) => v,
+        .None => return .None,
+    }
+    let c: std.json.Cursor = std.json.Cursor.new(raw.clone())
+    match ckind(c) {
+        .Some(.Object) => (),
+        _ => return .None,
+    }
+    let code: str = match cget(c, "code".clone()) {
+        .Some(.Some(cc)) => match cstr(cc) {
+            .Some(s) => s,
+            .None => return .None,
+        },
+        _ => return .None,
+    }
+    if !known_error_code(code.clone()) { return .None }
+    let rest: str = ""
+    let it: std.json.Cursor = c
+    loop {
+        match cnext_field(mut it) {
+            .None => break,
+            .Some(f) => {
+                let key: str = match cfield_key(f) {
+                    .Some(k) => k,
+                    .None => break,
+                }
+                if key != "code" {
+                    let val: str = match craw(f.value) {
+                        .Some(v) => v,
+                        .None => break,
+                    }
+                    if rest.len() > 0 { rest.push(",") }
+                    rest.push(json_quote(key.clone()))
+                    rest.push(":")
+                    rest.push(val)
+                }
+            }
+        }
+    }
+    let rest_opt: Option<str> = if rest.len() == 0 {
+        .None
+    } else {
+        let wrapped: str = "{".clone()
+        wrapped.push(rest.clone())
+        wrapped.push("}".clone())
+        .Some(wrapped)
+    }
+    .Some((code, rest_opt))
+}
+
+/// §10.4 error mapping: engine error with a §9.1 `data.code` is copied with its remaining data fields;
+/// anything else becomes E_INTERNAL; unavailable => E_ENGINE_UNAVAILABLE.
+pub fn map_rpc_fail(err: RpcFail) -> MappedErr {
+    match err {
+        .Unavailable => MappedErr { code: "E_ENGINE_UNAVAILABLE".clone(), message: "engine unavailable".clone(), data: .None },
+        .Protocol => MappedErr { code: "E_INTERNAL".clone(), message: "internal error".clone(), data: .None },
+        .Errored { message, data_raw } => {
+            match split_error_data(data_raw.clone()) {
+                .Some(parts) => {
+                    let msg: str = if message.len() == 0 { "error".clone() } else { message.clone() }
+                    MappedErr { code: parts.0.clone(), message: msg.clone(), data: parts.1.clone() }
+                }
+                .None => {
+                    let msg: str = if message.len() == 0 { "internal error".clone() } else { message.clone() }
+                    MappedErr { code: "E_INTERNAL".clone(), message: msg.clone(), data: .None }
+                }
+            }
+        }
+    }
+}
+
+priv fn data_code(data_raw: Option<str>) -> Option<str> {
+    match split_error_data(data_raw) {
+        .Some(p) => .Some(p.0),
+        .None => .None,
+    }
+}
+
+fn ping_version(raw: str) -> Option<str> {
+    let c: std.json.Cursor = std.json.Cursor.new(raw.clone())
+    match ckind(c) {
+        .Some(.Object) => (),
+        _ => return .None,
+    }
+    match cget(c, "ok".clone()) {
+        .Some(.Some(oc)) => match cbool(oc) {
+            .Some(true) => (),
+            _ => return .None,
+        },
+        _ => return .None,
+    }
+    match cget(c, "engine".clone()) {
+        .Some(.Some(ec)) => cstr(ec),
+        _ => .None,
+    }
+}
+
+fn hello_result(desc_path: Option<str>) -> str needs { std.sys.Fs, std.sys.Net, std.sys.Clock } {
+    let res: Result<str, RpcFail> = call_with(desc_path, "ping".clone(), "{}".clone(), HELLO_PING_TIMEOUT_NS)
+    let ver: Option<str> = match res {
+        .Ok(raw) => ping_version(raw.clone()),
+        .Err(_) => .None,
+    }
+    let s: str = "{\"protocol\":1,\"host\":{\"name\":\"blood-nmh\",\"version\":"
+    s.push(json_quote(HOST_VERSION.clone()))
+    s.push("},\"engine\":{\"status\":")
+    match ver {
+        .Some(v) => {
+            s.push("\"ready\"".clone())
+            s.push(",\"version\":")
+            s.push(json_quote(v.clone()))
+        }
+        .None => {
+            s.push("\"unavailable\"".clone())
+            s.push(",\"version\":null".clone())
+        }
+    }
+    s.push("}}")
+    s
+}
+
+fn ping_ready(desc_path: Option<str>) -> bool needs { std.sys.Fs, std.sys.Net, std.sys.Clock } {
+    let res: Result<str, RpcFail> = call_with(desc_path, "ping".clone(), "{}".clone(), PING_TIMEOUT_NS)
+    match res {
+        .Ok(raw) => ping_version(raw.clone()).is_some(),
+        .Err(_) => false,
+    }
+}
+
+fn extract_job_id(result_raw: str) -> Option<str> {
+    let c: std.json.Cursor = std.json.Cursor.new(result_raw.clone())
+    match ckind(c) {
+        .Some(.Object) => (),
+        _ => return .None,
+    }
+    match cget(c, "jobId".clone()) {
+        .Some(.Some(jc)) => match cstr(jc) {
+            .Some(s) => if s.len() >= 1 && s.len() <= 64 { .Some(s) } else { .None },
+            .None => .None,
+        },
+        _ => .None,
+    }
+}
+
+fn batch_job_ids(result_raw: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let c: std.json.Cursor = std.json.Cursor.new(result_raw.clone())
+    match ckind(c) {
+        .Some(.Object) => (),
+        _ => return out,
+    }
+    let rc: std.json.Cursor = match cget(c, "results".clone()) {
+        .Some(.Some(v)) => v,
+        _ => return out,
+    }
+    let it: std.json.Cursor = rc
+    loop {
+        match cnext_elem(mut it) {
+            .None => break,
+            .Some(el) => {
+                match ckind(el) {
+                    .Some(.Object) => {
+                        let ok: bool = match cget(el, "ok".clone()) {
+                            .Some(.Some(oc)) => cbool(oc) ?? false,
+                            _ => false,
+                        }
+                        if ok {
+                            match cget(el, "jobId".clone()) {
+                                .Some(.Some(jc)) => match cstr(jc) {
+                                    .Some(s) => if s.len() >= 1 && s.len() <= 64 { out.push(s.clone()) },
+                                    .None => (),
+                                },
+                                _ => (),
+                            }
+                        }
+                    }
+                    _ => (),
+                }
+            }
+        }
+    }
+    out
+}
+
+fn collect_watch(method: str, result_raw: str) -> Vec<str> {
+    if method == "download.add" {
+        let w: Vec<str> = []
+        match extract_job_id(result_raw.clone()) {
+            .Some(id) => w.push(id.clone()),
+            .None => (),
+        }
+        return w
+    }
+    if method == "download.batch" { return batch_job_ids(result_raw.clone()) }
+    []
+}
+
+/// Entry point: one incoming payload (already framed) -> response frame + session update + jobs to watch.
+pub fn handle_envelope(text: str, sess: Session, desc_path: Option<str>) -> Step needs { std.sys.Fs, std.sys.Net, std.sys.Clock } {
+    let parsed: EnvelopeParse = parse_envelope(text.clone())
+    match parsed {
+        .Exit => Step { session: sess, frame: .None, watch: [] },
+        .BadMessage { id_raw } => {
+            let f: str = error_response(id_raw.clone(), "E_BAD_MESSAGE".clone(), "bad message".clone(), .None)
+            Step { session: sess, frame: .Some(f.clone()), watch: [] }
+        }
+        .Version { id_raw, method } => {
+            let data: Option<str> = if method == "hello" { .Some(error_data_supported()) } else { .None }
+            let f: str = error_response(id_raw.clone(), "E_VERSION".clone(), "unsupported protocol version".clone(), data)
+            Step { session: sess, frame: .Some(f.clone()), watch: [] }
+        }
+        .Ok { req } => handle_request(req, sess, desc_path),
+    }
+}
+
+priv fn handle_request(req: ParsedRequest, sess: Session, desc_path: Option<str>) -> Step needs { std.sys.Fs, std.sys.Net, std.sys.Clock } {
+    if !sess.hello_done {
+        if req.method != "hello" {
+            let f: str = error_response(req.id_raw.clone(), "E_HANDSHAKE".clone(), "hello required first".clone(), .None)
+            return Step { session: sess, frame: .Some(f.clone()), watch: [] }
+        }
+        // parse_envelope already rejected v < 1 with Version; hello negotiates to protocol 1 here.
+        let result: str = hello_result(desc_path)
+        let f: str = ok_response(req.id_raw.clone(), result)
+        let nsess: Session = Session { hello_done: true, protocol: PROTOCOL_VERSION }
+        return Step { session: nsess, frame: .Some(f.clone()), watch: [] }
+    }
+    if req.method == "hello" {
+        let f: str = error_response(req.id_raw.clone(), "E_HANDSHAKE".clone(), "hello already done".clone(), .None)
+        return Step { session: sess, frame: .Some(f.clone()), watch: [] }
+    }
+    if req.v != sess.protocol {
+        let f: str = error_response(req.id_raw.clone(), "E_VERSION".clone(), "unsupported protocol version".clone(), .None)
+        return Step { session: sess, frame: .Some(f.clone()), watch: [] }
+    }
+    if req.method == "ping" {
+        let e: str = if ping_ready(desc_path.clone()) { "ready".clone() } else { "unavailable".clone() }
+        let result: str = "{\"engine\":".clone()
+        result.push(json_quote(e.clone()))
+        result.push("}".clone())
+        let f: str = ok_response(req.id_raw.clone(), result)
+        return Step { session: sess, frame: .Some(f.clone()), watch: [] }
+    }
+    let em_opt: Option<(str, u64)> = engine_method_for(req.method.clone())
+    match em_opt {
+        .None => {
+            let data: str = error_data_method(req.method.clone())
+            let f: str = error_response(req.id_raw.clone(), "E_UNKNOWN_METHOD".clone(), "unknown method".clone(), .Some(data.clone()))
+            Step { session: sess, frame: .Some(f.clone()), watch: [] }
+        }
+        .Some(em) => {
+            let r: Result<str, RpcFail> = call_with(desc_path.clone(), em.0.clone(), req.params_raw.clone(), em.1)
+            match r {
+                .Ok(result_raw) => {
+                    let watch: Vec<str> = collect_watch(req.method.clone(), result_raw.clone())
+                    let f: str = ok_response(req.id_raw.clone(), result_raw.clone())
+                    Step { session: sess, frame: .Some(f.clone()), watch: watch.clone() }
+                }
+                .Err(err) => {
+                    let m: MappedErr = map_rpc_fail(err)
+                    let f: str = error_response(req.id_raw.clone(), m.code.clone(), m.message.clone(), m.data.clone())
+                    Step { session: sess, frame: .Some(f.clone()), watch: [] }
+                }
+            }
+        }
+    }
+}
+
+// --- job.changed watching (§8) ----------------------------------------------
+
+pub struct WatchedJob {
+    pub job_id: str
+    pub has_last: bool
+    pub last_state: str
+    pub last_json: str
+    pub last_emit_ns: u64
+    pub last_poll_ns: u64
+}
+
+pub struct WatchCore {
+    pub jobs: Vec<WatchedJob>
+    pub enabled: bool
+    pub protocol: i64
+    pub desc_path: Option<str>
+}
+
+pub fn new_watch(desc_path: Option<str>) -> WatchCore {
+    WatchCore { jobs: [], enabled: false, protocol: PROTOCOL_VERSION, desc_path: desc_path.clone() }
+}
+
+pub fn watch_enable(mut core: WatchCore) -> () {
+    core.enabled = true
+}
+
+/// Adds a job created on this port; keeps at most the 50 most recent non-terminal ones (§3.2).
+pub fn watch_add(mut core: WatchCore, job_id: str) -> () {
+    let found: bool = false
+    let i: u64 = 0
+    while i < core.jobs.len() {
+        if core.jobs[i].job_id == job_id { found = true }
+        i += 1
+    }
+    if found { return }
+    if core.jobs.len() >= 50 {
+        let kept: Vec<WatchedJob> = Vec.with_capacity(50)
+        let idx: u64 = 0
+        for j in core.jobs {
+            if idx > 0 { kept.push(j.clone()) }
+            idx += 1
+        }
+        core.jobs = kept
+    }
+    core.jobs.push(WatchedJob {
+        job_id: job_id.clone(),
+        has_last: false,
+        last_state: "".clone(),
+        last_json: "".clone(),
+        last_emit_ns: 0,
+        last_poll_ns: 0,
+    })
+}
+
+fn extract_job(result_raw: str) -> Option<(str, str)> {
+    let c: std.json.Cursor = std.json.Cursor.new(result_raw.clone())
+    match ckind(c) {
+        .Some(.Object) => (),
+        _ => return .None,
+    }
+    let jc: std.json.Cursor = match cget(c, "job".clone()) {
+        .Some(.Some(v)) => v,
+        _ => return .None,
+    }
+    let jraw: str = match craw(jc) {
+        .Some(r) => r,
+        .None => return .None,
+    }
+    let state: str = match cget(jc, "state".clone()) {
+        .Some(.Some(sc)) => match cstr(sc) {
+            .Some(s) => s,
+            .None => return .None,
+        },
+        _ => return .None,
+    }
+    .Some((jraw, state))
+}
+
+fn job_changed_event(job_json: str) -> str {
+    let data: str = "{\"job\":"
+    data.push(job_json)
+    data.push("}")
+    event_frame("job.changed".clone(), data)
+}
+
+/// Polls due watched jobs (one engine job.status per job per 1000 ms, §8) and returns event frames.
+/// State changes are emitted immediately; progress-only changes at most once per job per 1000 ms.
+pub fn watch_poll(mut core: WatchCore, now_ns: u64) -> Vec<str> needs { std.sys.Fs, std.sys.Net, std.sys.Clock } {
+    let events: Vec<str> = []
+    if !core.enabled || core.jobs.len() == 0 { return events }
+    let desc: Option<str> = core.desc_path.clone()
+    let n: u64 = core.jobs.len()
+    let kept: Vec<WatchedJob> = Vec.with_capacity(n)
+    let i: u64 = 0
+    while i < n {
+        let cur: WatchedJob = core.jobs[i].clone()
+        let due: bool = cur.last_poll_ns == 0 || now_ns - cur.last_poll_ns >= 1_000_000_000
+        if !due {
+            kept.push(cur)
+        } else {
+            let params: str = "{\"jobId\":".clone()
+            params.push(json_quote(cur.job_id.clone()))
+            params.push("}".clone())
+            let r: Result<str, RpcFail> = call_with(desc.clone(), "job.status".clone(), params.clone(), CALL_TIMEOUT_NS)
+            cur.last_poll_ns = now_ns
+            match r {
+                .Ok(result_raw) => {
+                    match extract_job(result_raw.clone()) {
+                        .Some(pair) => {
+                            let job_json: str = pair.0
+                            let state: str = pair.1
+                            let differs: bool = !cur.has_last || job_json != cur.last_json
+                            let state_changed: bool = cur.has_last && state != cur.last_state
+                            let emit: bool = differs && (!cur.has_last || state_changed || now_ns - cur.last_emit_ns >= 1_000_000_000)
+                            if emit {
+                                events.push(job_changed_event(job_json.clone()))
+                                cur.last_json = job_json.clone()
+                                cur.last_state = state.clone()
+                                cur.last_emit_ns = now_ns
+                                cur.has_last = true
+                            }
+                            let terminal: bool = state == "complete" || state == "cancelled"
+                            if !terminal { kept.push(cur) }
+                        }
+                        .None => kept.push(cur),
+                    }
+                }
+                .Err(err) => {
+                    match err {
+                        .Errored { data_raw, .. } => {
+                            if data_code(data_raw.clone()) == .Some("E_NOT_FOUND".clone()) {
+                                // job disappeared (engine restarted): stop watching
+                            } else {
+                                kept.push(cur)
+                            }
+                        }
+                        _ => kept.push(cur),
+                    }
+                }
+            }
+        }
+        i += 1
+    }
+    core.jobs = kept
+    events
+}

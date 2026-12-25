@@ -1,0 +1,772 @@
+// Native integration tests: fake api.json + loopback mock engine (§10 handshake/auth/error relay, §8 events).
+namespace bloodidm.nmh
+
+priv struct ItReq {
+    pub method: str
+    pub path: str
+    pub auth: str
+    pub content_type: str
+    pub rpc_method: str
+    pub rpc_params: str
+}
+
+priv fn it_tok() -> str {
+    // Synthetic fixture token (not a credential): 16 chars * 4 = 64 lowercase hex.
+    let t: str = "".clone()
+    let i: u64 = 0
+    while i < 4 {
+        t.push("0123456789abcdef".clone())
+        i += 1
+    }
+    t
+}
+
+priv fn it_fail(fails: str, name: str) -> str {
+    if fails.len() == 0 {
+        name.clone()
+    } else {
+        let out: str = fails.clone()
+        out.push(",".clone())
+        out.push(name.clone())
+        out
+    }
+}
+
+priv fn it_header(head: str, want_lower: str) -> Option<str> {
+    let lines: Vec<str> = std.text.split(head.clone(), "\r\n".clone())
+    let i: u64 = 1
+    while i < lines.len() {
+        let line: str = lines[i].clone()
+        match std.text.find_sub_in(line.clone(), 0, line.len(), ":".clone()) {
+            .Some(pos) => {
+                let name: str = std.text.ascii_lower_str(std.text.trim(line[0..pos].clone()))
+                if name == want_lower {
+                    return .Some(std.text.trim(line[pos + 1..].clone()))
+                }
+            }
+            .None => (),
+        }
+        i += 1
+    }
+    .None
+}
+
+priv fn it_read_http(conn: std.os.Fd) -> Option<ItReq> needs { std.sys.Net, std.sys.Clock } {
+    let raw: std.bytes.Bytes = std.bytes.Bytes.new()
+    let chunk: std.bytes.Bytes = std.bytes.Bytes.new()
+    let head_end: u64 = 0
+    let found: bool = false
+    let guard: u64 = 0
+    while !found && guard < 100 {
+        chunk.clear()
+        let r: Result<u64, std.sys.IoError> = try {
+            Result<u64, std.sys.IoError>.Ok { value: std.sys.Net.recv_upto(conn, mut chunk, 4096)? }
+        } catch {
+            e => Result<u64, std.sys.IoError>.Err { error: e },
+        }
+        match move r {
+            .Ok(0) => break,
+            .Ok(_) => {
+                raw.push_bytes(chunk.view_of())
+                let s: str = std.text.from_utf8_lossy(raw.view_of())
+                match std.text.find_sub_in(s.clone(), 0, s.len(), "\r\n\r\n".clone()) {
+                    .Some(i) => {
+                        head_end = i
+                        found = true
+                    }
+                    .None => (),
+                }
+            }
+            .Err(_) => break,
+        }
+        guard += 1
+    }
+    if !found { return .None }
+    let full: str = std.text.from_utf8_lossy(raw.view_of())
+    let head: str = full[0..head_end].clone()
+    let body: str = full[head_end + 4..].clone()
+    let cl: u64 = match it_header(head.clone(), "content-length".clone()) {
+        .Some(v) => try {
+            std.num.parse_u64(v.clone())?
+        } catch {
+            _ => 0u64,
+        },
+        .None => 0u64,
+    }
+    let more: bool = true
+    let guard2: u64 = 0
+    while body.len() < cl && more && guard2 < 100 {
+        chunk.clear()
+        let r2: Result<u64, std.sys.IoError> = try {
+            Result<u64, std.sys.IoError>.Ok { value: std.sys.Net.recv_upto(conn, mut chunk, 4096)? }
+        } catch {
+            e => Result<u64, std.sys.IoError>.Err { error: e },
+        }
+        match move r2 {
+            .Ok(0) => more = false,
+            .Ok(_) => body.push(std.text.from_utf8_lossy(chunk.view_of())),
+            .Err(_) => more = false,
+        }
+        guard2 += 1
+    }
+    // Request line: "POST /rpc HTTP/1.1"
+    let mut_method: str = "".clone()
+    let mut_path: str = "".clone()
+    let first_end: u64 = match std.text.find_sub_in(head.clone(), 0, head.len(), "\r\n".clone()) {
+        .Some(i) => i,
+        .None => head.len(),
+    }
+    let parts: Vec<str> = std.text.split(head[0..first_end].clone(), " ".clone())
+    if parts.len() >= 2 {
+        mut_method = parts[0].clone()
+        mut_path = parts[1].clone()
+    }
+    let auth: str = match it_header(head.clone(), "authorization".clone()) {
+        .Some(v) => v,
+        .None => "".clone(),
+    }
+    let ct: str = match it_header(head.clone(), "content-type".clone()) {
+        .Some(v) => v,
+        .None => "".clone(),
+    }
+    // JSON-RPC method + params raw text
+    let mut_rm: str = "".clone()
+    let mut_rp: str = "".clone()
+    let c: std.json.Cursor = std.json.Cursor.new(body.clone())
+    match ckind(c) {
+        .Some(.Object) => {
+            match cget(c, "method".clone()) {
+                .Some(.Some(mc)) => match cstr(mc) {
+                    .Some(s) => mut_rm = s.clone(),
+                    .None => (),
+                },
+                _ => (),
+            }
+            match cget(c, "params".clone()) {
+                .Some(.Some(pc)) => match craw(pc) {
+                    .Some(s) => mut_rp = s.clone(),
+                    .None => (),
+                },
+                _ => (),
+            }
+        }
+        _ => (),
+    }
+    .Some(ItReq {
+        method: mut_method.clone(),
+        path: mut_path.clone(),
+        auth: auth.clone(),
+        content_type: ct.clone(),
+        rpc_method: mut_rm.clone(),
+        rpc_params: mut_rp.clone(),
+    })
+}
+
+priv fn it_write_http(conn: std.os.Fd, status: u16, body: str) needs { std.sys.Net } {
+    let resp: str = "HTTP/1.1 ".clone()
+    std.text.push_u64(mut resp, status.to_u64())
+    resp.push(" X\r\nContent-Type: application/json\r\nContent-Length: ".clone())
+    std.text.push_u64(mut resp, body.len())
+    resp.push("\r\nConnection: close\r\n\r\n".clone())
+    resp.push(body.clone())
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_str(resp)
+    let r: Result<(), std.sys.IoError> = try {
+        Result<(), std.sys.IoError>.Ok { value: std.sys.Net.send(conn, b.view_of())? }
+    } catch {
+        e => Result<(), std.sys.IoError>.Err { error: e },
+    }
+    match move r {
+        .Ok(_) => (),
+        .Err(_) => (),
+    }
+}
+
+priv fn it_rpc_ok(result_json: str) -> str {
+    let s: str = "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":".clone()
+    s.push(result_json)
+    s.push("}".clone())
+    s
+}
+
+priv fn it_rpc_err(message: str, data_json: str) -> str {
+    let s: str = "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32000,\"message\":".clone()
+    s.push(json_quote(message.clone()))
+    s.push(",\"data\":".clone())
+    s.push(data_json)
+    s.push("}}".clone())
+    s
+}
+
+priv fn it_job_json(state: str, done: u64, total: Option<u64>, speed: u64) -> str {
+    let s: str = "{\"id\":\"1\",\"state\":".clone()
+    s.push(json_quote(state.clone()))
+    s.push(",\"url\":\"http://example.com/a.bin\",\"filename\":null,\"bytesTotal\":".clone())
+    match total {
+        .Some(n) => std.text.push_u64(mut s, n),
+        .None => s.push("null".clone()),
+    }
+    s.push(",\"bytesDone\":".clone())
+    std.text.push_u64(mut s, done)
+    s.push(",\"speedBps\":".clone())
+    std.text.push_u64(mut s, speed)
+    s.push(",\"error\":null}".clone())
+    s
+}
+
+// Returns (http status, body) for the nth request under `mode`.
+priv fn it_reply(mode: u64, seq: u64, req: ItReq) -> (u16, str) {
+    if mode == 5 { return (200u16, "not json".clone()) }
+    if mode == 6 { return (500u16, "oops".clone()) }
+    if mode == 2 { return (401u16, "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32001,\"message\":\"unauthorized\"}}".clone()) }
+    if mode == 1 {
+        if seq == 0 { return (401u16, "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32001,\"message\":\"unauthorized\"}}".clone()) }
+        return (200u16, it_rpc_ok("{\"ok\":true,\"engine\":\"1.0.0\"}".clone()))
+    }
+    if mode == 4 {
+        return (200u16, it_rpc_err("not found".clone(), "{\"code\":\"E_NOT_FOUND\",\"field\":\"jobId\"}".clone()))
+    }
+    // mode 0: §10.4 method matrix
+    if req.rpc_method == "ping" {
+        return (200u16, it_rpc_ok("{\"ok\":true,\"engine\":\"1.0.0\"}".clone()))
+    }
+    if req.rpc_method == "download.add" {
+        if req.rpc_params.contains("dup".clone()) {
+            return (200u16, it_rpc_err("an active job with this URL exists".clone(), "{\"code\":\"E_DUPLICATE\",\"jobId\":\"7\"}".clone()))
+        }
+        return (200u16, it_rpc_ok("{\"jobId\":\"1\"}".clone()))
+    }
+    if req.rpc_method == "download.batch" {
+        return (200u16, it_rpc_ok("{\"results\":[{\"ok\":true,\"jobId\":\"1\"},{\"ok\":false,\"error\":{\"code\":\"E_INVALID_PARAM\",\"message\":\"invalid parameter\"}}]}".clone()))
+    }
+    if req.rpc_method == "job.status" {
+        let j: str = it_job_json("queued".clone(), 0, .None, 0)
+        let res: str = "{\"job\":".clone()
+        res.push(j)
+        res.push("}".clone())
+        return (200u16, it_rpc_ok(res))
+    }
+    if req.rpc_method == "settings.get" {
+        return (200u16, it_rpc_ok("{\"settings\":{\"general.max_connections\":8}}".clone()))
+    }
+    (200u16, it_rpc_err("method not found".clone(), "{\"code\":\"E_INTERNAL\"}".clone()))
+}
+
+priv fn it_mode3_reply(seq: u64) -> (u16, str) {
+    let j: str = if seq == 0 {
+        it_job_json("queued".clone(), 0, .None, 0)
+    } else if seq == 1 {
+        it_job_json("downloading".clone(), 5, .Some(10), 100)
+    } else {
+        it_job_json("complete".clone(), 10, .Some(10), 0)
+    }
+    let res: str = "{\"job\":".clone()
+    res.push(j)
+    res.push("}".clone())
+    (200u16, it_rpc_ok(res))
+}
+
+priv fn it_record(seq: u64, req: ItReq) -> str {
+    let s: str = "".clone()
+    std.text.push_u64(mut s, seq)
+    s.push("|".clone())
+    s.push(req.rpc_method.clone())
+    s.push("|".clone())
+    s.push(req.method.clone())
+    s.push(" ".clone())
+    s.push(req.path.clone())
+    s.push("|".clone())
+    s.push(req.auth.clone())
+    s.push("|".clone())
+    s.push(req.content_type.clone())
+    s.push("|".clone())
+    s.push(req.rpc_params.clone())
+    s
+}
+
+priv fn mock_serve(
+    listener: std.os.Fd,
+    count: u64,
+    mode: u64,
+    rec: std.sync.Shared<std.sync.Mutex<Vec<str>>>,
+) needs { std.sys.Net, std.sys.Clock } {
+    let i: u64 = 0
+    let stop: bool = false
+    while i < count && !stop {
+        let ar: Result<std.os.Fd, std.sys.IoError> = try {
+            Result<std.os.Fd, std.sys.IoError>.Ok { value: std.sys.Net.accept(listener)? }
+        } catch {
+            e => Result<std.os.Fd, std.sys.IoError>.Err { error: e },
+        }
+        match move ar {
+            .Ok(conn) => {
+                let req_opt: Option<ItReq> = it_read_http(conn)
+                match req_opt {
+                    .Some(req) => {
+                        let line: str = it_record(i, req.clone())
+                        let _ = std.sync.Shared.with_mutex<Vec<str>, ()>(rec, |mut v: Vec<str>| {
+                            v.push(line.clone())
+                        })
+                        let pair: (u16, str) = if mode == 3 {
+                            it_mode3_reply(i)
+                        } else {
+                            it_reply(mode, i, req.clone())
+                        }
+                        it_write_http(conn, pair.0, pair.1.clone())
+                    }
+                    .None => it_write_http(conn, 400u16, "".clone()),
+                }
+                std.sys.Net.close_quiet(move conn)
+                i += 1
+            }
+            .Err(_) => stop = true,
+        }
+    }
+}
+
+priv fn it_rec_lines(rec: std.sync.Shared<std.sync.Mutex<Vec<str>>>) -> Vec<str> {
+    std.sync.Shared.with_mutex<Vec<str>, Vec<str>>(rec, |mut v: Vec<str>| -> Vec<str> {
+        v.clone()
+    })
+}
+
+priv fn it_hello_msg() -> str {
+    "{\"v\":1,\"id\":\"h1\",\"type\":\"request\",\"method\":\"hello\",\"params\":{\"client\":{\"name\":\"blood-ext-chrome\",\"version\":\"1.0.0\"}}}".clone()
+}
+
+priv fn it_frame_of(step: Step) -> str {
+    match step.frame {
+        .Some(f) => f.clone(),
+        .None => "".clone(),
+    }
+}
+
+test "handshake: hello authenticates to the loopback mock, then §10.4 methods map and errors relay" {
+    provide {
+        std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Live,
+        std.tasks.Tasks = std.tasks.PoolTasks
+    } {
+        let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("nmh-handshake")?
+        defer { std.r#test.TempDir.close_quiet(move td) }
+        let listener: std.os.Fd = std.sys.Net.listen(std.sys.SocketAddr.V4 { ip: std.sys.Ipv4Addr.LOCALHOST, port: 0 }, std.sys.ListenOptions { backlog: 8 })?
+        defer std.sys.Net.close_quiet(move listener)
+        let port: u16 = std.sys.Net.local_port(listener) ?? 0u16
+        let tok: str = it_tok()
+        let desc: str = td.join("api.json")?
+        std.sys.write_text(desc.clone(), descriptor_json(port, tok.clone(), 4242u64))?
+        let rec_sh: std.sync.Shared<std.sync.Mutex<Vec<str>>> = std.sync.Shared.new_mutex<Vec<str>>([])
+        let fails: str = scope(max_concurrency = 4) {
+            let srv: std.tasks.Task<(), std.tasks.NoError> = fork {
+                mock_serve(listener, 7, 0, rec_sh)
+            }
+            let ctl: std.tasks.Task<str, std.tasks.NoError> = fork {
+                let f: str = "".clone()
+                let dopt: Option<str> = .Some(desc.clone())
+                let s0: Session = new_session()
+                // request before hello -> E_HANDSHAKE, not marked hello
+                let st1: Step = handle_envelope("{\"v\":1,\"id\":\"p0\",\"type\":\"request\",\"method\":\"ping\"}".clone(), s0, dopt.clone())
+                let fr1: str = it_frame_of(st1)
+                if !(fr1.contains("\"code\":\"E_HANDSHAKE\"") && fr1.contains("\"id\":\"p0\"") && !st1.session.hello_done) {
+                    f = it_fail(f, "pre-hello_ping".clone())
+                }
+                // hello -> protocol 1, host info, engine ready via mock ping
+                let st2: Step = handle_envelope(it_hello_msg(), s0, dopt.clone())
+                let fr2: str = it_frame_of(st2)
+                if !(fr2.contains("\"ok\":true") && fr2.contains("\"protocol\":1") && fr2.contains("\"name\":\"blood-nmh\"") && fr2.contains("\"status\":\"ready\"") && fr2.contains("\"version\":\"1.0.0\"")) {
+                    f = it_fail(f, "hello".clone())
+                }
+                if !(st2.session.hello_done && st2.session.protocol == 1) { f = it_fail(f, "hello_session".clone()) }
+                let s1: Session = st2.session
+                // second hello -> E_HANDSHAKE
+                let st3: Step = handle_envelope(it_hello_msg(), s1, dopt.clone())
+                if !it_frame_of(st3).contains("\"code\":\"E_HANDSHAKE\"") { f = it_fail(f, "second_hello".clone()) }
+                // v != protocol after hello -> E_VERSION, port stays open
+                let st4: Step = handle_envelope("{\"v\":2,\"id\":\"v2\",\"type\":\"request\",\"method\":\"ping\"}".clone(), s1, dopt.clone())
+                let fr4: str = it_frame_of(st4)
+                if !(fr4.contains("\"code\":\"E_VERSION\"") && fr4.contains("\"id\":\"v2\"")) { f = it_fail(f, "version_mismatch".clone()) }
+                // ping
+                let st5: Step = handle_envelope("{\"v\":1,\"id\":\"p1\",\"type\":\"request\",\"method\":\"ping\"}".clone(), s1, dopt.clone())
+                if !(it_frame_of(st5).contains("\"engine\":\"ready\"")) { f = it_fail(f, "ping".clone()) }
+                // download.add -> jobId + watch
+                let st6: Step = handle_envelope("{\"v\":1,\"id\":\"a1\",\"type\":\"request\",\"method\":\"download.add\",\"params\":{\"url\":\"http://example.com/a.bin\",\"start\":true}}".clone(), s1, dopt.clone())
+                let fr6: str = it_frame_of(st6)
+                if !(fr6.contains("\"ok\":true") && fr6.contains("\"jobId\":\"1\"")) { f = it_fail(f, "add".clone()) }
+                if !(st6.watch.len() == 1 && st6.watch[0] == "1") { f = it_fail(f, "add_watch".clone()) }
+                // duplicate -> relayed E_DUPLICATE with jobId data
+                let st7: Step = handle_envelope("{\"v\":1,\"id\":\"a2\",\"type\":\"request\",\"method\":\"download.add\",\"params\":{\"url\":\"http://example.com/dup.bin\"}}".clone(), s1, dopt.clone())
+                let fr7: str = it_frame_of(st7)
+                if !(fr7.contains("\"code\":\"E_DUPLICATE\"") && fr7.contains("\"jobId\":\"7\"") && fr7.contains("\"ok\":false")) { f = it_fail(f, "add_dup".clone()) }
+                // batch -> results relayed, watch collects jobIds
+                let st8: Step = handle_envelope("{\"v\":1,\"id\":\"b1\",\"type\":\"request\",\"method\":\"download.batch\",\"params\":{\"items\":[{\"url\":\"http://example.com/b1.bin\"},{\"url\":\"ftp://example.com/b2.bin\"}]}}".clone(), s1, dopt.clone())
+                let fr8: str = it_frame_of(st8)
+                if !(fr8.contains("\"results\":[") && fr8.contains("\"ok\":true") && fr8.contains("\"ok\":false")) { f = it_fail(f, "batch".clone()) }
+                if !(st8.watch.len() == 1 && st8.watch[0] == "1") { f = it_fail(f, "batch_watch".clone()) }
+                // job.status
+                let st9: Step = handle_envelope("{\"v\":1,\"id\":\"s1\",\"type\":\"request\",\"method\":\"job.status\",\"params\":{\"jobId\":\"1\"}}".clone(), s1, dopt.clone())
+                if !(it_frame_of(st9).contains("\"job\":") && it_frame_of(st9).contains("\"state\":\"queued\"")) { f = it_fail(f, "status".clone()) }
+                // settings.get
+                let st10: Step = handle_envelope("{\"v\":1,\"id\":\"g1\",\"type\":\"request\",\"method\":\"settings.get\",\"params\":{\"keys\":[\"general.max_connections\"]}}".clone(), s1, dopt.clone())
+                if !(it_frame_of(st10).contains("\"settings\":") && it_frame_of(st10).contains("\"general.max_connections\":8")) { f = it_fail(f, "settings".clone()) }
+                // unknown method -> E_UNKNOWN_METHOD data.method, no engine call
+                let st11: Step = handle_envelope("{\"v\":1,\"id\":\"u1\",\"type\":\"request\",\"method\":\"job.list\"}".clone(), s1, dopt.clone())
+                let fr11: str = it_frame_of(st11)
+                if !(fr11.contains("\"code\":\"E_UNKNOWN_METHOD\"") && fr11.contains("\"method\":\"job.list\"")) { f = it_fail(f, "unknown_method".clone()) }
+                // bad envelope with usable id -> E_BAD_MESSAGE
+                let st12: Step = handle_envelope("{\"id\":\"bad1\"}".clone(), s1, dopt.clone())
+                let fr12: str = it_frame_of(st12)
+                if !(fr12.contains("\"code\":\"E_BAD_MESSAGE\"") && fr12.contains("\"id\":\"bad1\"")) { f = it_fail(f, "bad_message".clone()) }
+                // malformed JSON -> close port (no frame)
+                let st13: Step = handle_envelope("{\"id\":".clone(), s1, dopt.clone())
+                if st13.frame.is_some() { f = it_fail(f, "malformed_close".clone()) }
+                // recorded engine calls: 7, in order, all with Bearer token + /rpc + JSON + Host header
+                let lines: Vec<str> = it_rec_lines(rec_sh)
+                if lines.len() != 7 { f = it_fail(f, "rec_count".clone()) }
+                let want_auth: str = "Bearer ".clone()
+                want_auth.push(tok.clone())
+                let i: u64 = 0
+                while i < lines.len() {
+                    let ln: str = lines[i].clone()
+                    if !ln.contains(want_auth.clone()) { f = it_fail(f, "rec_auth".clone()) }
+                    if !ln.contains("POST /rpc".clone()) { f = it_fail(f, "rec_path".clone()) }
+                    if !ln.contains("application/json".clone()) { f = it_fail(f, "rec_ct".clone()) }
+                    i += 1
+                }
+                if lines.len() == 7 {
+                    if !lines[0].contains("|ping|".clone()) { f = it_fail(f, "rec0".clone()) }
+                    if !lines[1].contains("|ping|".clone()) { f = it_fail(f, "rec1".clone()) }
+                    if !lines[2].contains("|download.add|".clone()) || !lines[2].contains("\"url\":\"http://example.com/a.bin\"".clone()) { f = it_fail(f, "rec2".clone()) }
+                    if !lines[3].contains("|download.add|".clone()) { f = it_fail(f, "rec3".clone()) }
+                    if !lines[4].contains("|download.batch|".clone()) { f = it_fail(f, "rec4".clone()) }
+                    if !lines[5].contains("|job.status|".clone()) || !lines[5].contains("\"jobId\":\"1\"".clone()) { f = it_fail(f, "rec5".clone()) }
+                    if !lines[6].contains("|settings.get|".clone()) { f = it_fail(f, "rec6".clone()) }
+                }
+                f
+            }
+            std.tasks.Task.join_ok(move srv)
+            std.tasks.Task.join_ok(move ctl)
+        }
+        std.sync.Shared.release_mutex<Vec<str>>(move rec_sh)
+        assert fails == ""
+    }
+}
+
+test "engine unavailable: missing/invalid descriptor maps to E_ENGINE_UNAVAILABLE; hello/ping stay ok" {
+    provide {
+        std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Live,
+        std.tasks.Tasks = std.tasks.PoolTasks
+    } {
+        let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("nmh-unavail")?
+        defer { std.r#test.TempDir.close_quiet(move td) }
+        let missing: str = td.join("api.json")?
+        let dopt: Option<str> = .Some(missing.clone())
+        let s0: Session = new_session()
+        // hello succeeds with engine.status unavailable, version null
+        let st1: Step = handle_envelope(it_hello_msg(), s0, dopt.clone())
+        let fr1: str = it_frame_of(st1)
+        assert fr1.contains("\"ok\":true") && fr1.contains("\"status\":\"unavailable\"") && fr1.contains("\"version\":null")
+        let s1: Session = st1.session
+        // ping never E_ENGINE_UNAVAILABLE
+        let st2: Step = handle_envelope("{\"v\":1,\"id\":\"p\",\"type\":\"request\",\"method\":\"ping\"}".clone(), s1, dopt.clone())
+        assert it_frame_of(st2).contains("\"engine\":\"unavailable\"")
+        // a real call -> E_ENGINE_UNAVAILABLE
+        let st3: Step = handle_envelope("{\"v\":1,\"id\":\"a\",\"type\":\"request\",\"method\":\"download.add\",\"params\":{\"url\":\"http://example.com/x\"}}".clone(), s1, dopt.clone())
+        let fr3: str = it_frame_of(st3)
+        assert fr3.contains("\"code\":\"E_ENGINE_UNAVAILABLE\"") && fr3.contains("\"ok\":false")
+        // malformed descriptor (bad token shape) -> unavailable too
+        std.sys.write_text(missing.clone(), "{\"version\":1,\"port\":1,\"token\":\"short\",\"pid\":1}".clone())?
+        let st4: Step = handle_envelope("{\"v\":1,\"id\":\"a2\",\"type\":\"request\",\"method\":\"settings.get\"}".clone(), s1, dopt.clone())
+        assert it_frame_of(st4).contains("\"code\":\"E_ENGINE_UNAVAILABLE\"")
+    }
+}
+
+test "engine auth: 401 retries once after re-reading the descriptor; persistent 401 and non-200 fail" {
+    provide {
+        std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Live,
+        std.tasks.Tasks = std.tasks.PoolTasks
+    } {
+        let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("nmh-auth")?
+        defer { std.r#test.TempDir.close_quiet(move td) }
+        let desc: str = td.join("api.json")?
+        let tok: str = it_tok()
+        // (a) first 401, retry 200 -> hello ready, exactly 2 connections
+        let l1: std.os.Fd = std.sys.Net.listen(std.sys.SocketAddr.V4 { ip: std.sys.Ipv4Addr.LOCALHOST, port: 0 }, std.sys.ListenOptions { backlog: 4 })?
+        defer std.sys.Net.close_quiet(move l1)
+        let p1: u16 = std.sys.Net.local_port(l1) ?? 0u16
+        std.sys.write_text(desc.clone(), descriptor_json(p1, tok.clone(), 1u64))?
+        let rec1: std.sync.Shared<std.sync.Mutex<Vec<str>>> = std.sync.Shared.new_mutex<Vec<str>>([])
+        let ok_a: bool = scope(max_concurrency = 4) {
+            let srv = fork { mock_serve(l1, 2, 1, rec1) }
+            let ctl = fork {
+                let st: Step = handle_envelope(it_hello_msg(), new_session(), .Some(desc.clone()))
+                it_frame_of(st).contains("\"status\":\"ready\"".clone())
+            }
+            std.tasks.Task.join_ok(move srv)
+            std.tasks.Task.join_ok(move ctl)
+        }
+        assert ok_a
+        assert it_rec_lines(rec1).len() == 2
+        std.sync.Shared.release_mutex<Vec<str>>(move rec1)
+        // (b) persistent 401 -> 2 attempts, then E_ENGINE_UNAVAILABLE
+        let l2: std.os.Fd = std.sys.Net.listen(std.sys.SocketAddr.V4 { ip: std.sys.Ipv4Addr.LOCALHOST, port: 0 }, std.sys.ListenOptions { backlog: 4 })?
+        defer std.sys.Net.close_quiet(move l2)
+        let p2: u16 = std.sys.Net.local_port(l2) ?? 0u16
+        std.sys.write_text(desc.clone(), descriptor_json(p2, tok.clone(), 1u64))?
+        let rec2: std.sync.Shared<std.sync.Mutex<Vec<str>>> = std.sync.Shared.new_mutex<Vec<str>>([])
+        let ok_b: bool = scope(max_concurrency = 4) {
+            let srv = fork { mock_serve(l2, 2, 2, rec2) }
+            let ctl = fork {
+                let s1: Session = Session { hello_done: true, protocol: 1 }
+                let st: Step = handle_envelope("{\"v\":1,\"id\":\"x\",\"type\":\"request\",\"method\":\"download.add\",\"params\":{\"url\":\"http://example.com/x\"}}".clone(), s1, .Some(desc.clone()))
+                it_frame_of(st).contains("\"code\":\"E_ENGINE_UNAVAILABLE\"".clone())
+            }
+            std.tasks.Task.join_ok(move srv)
+            std.tasks.Task.join_ok(move ctl)
+        }
+        assert ok_b
+        assert it_rec_lines(rec2).len() == 2
+        std.sync.Shared.release_mutex<Vec<str>>(move rec2)
+        // (c) non-200 (500) -> E_ENGINE_UNAVAILABLE after ordered error mapping; (d) malformed 200 -> E_INTERNAL
+        let l3: std.os.Fd = std.sys.Net.listen(std.sys.SocketAddr.V4 { ip: std.sys.Ipv4Addr.LOCALHOST, port: 0 }, std.sys.ListenOptions { backlog: 4 })?
+        defer std.sys.Net.close_quiet(move l3)
+        let p3: u16 = std.sys.Net.local_port(l3) ?? 0u16
+        std.sys.write_text(desc.clone(), descriptor_json(p3, tok.clone(), 1u64))?
+        let rec3: std.sync.Shared<std.sync.Mutex<Vec<str>>> = std.sync.Shared.new_mutex<Vec<str>>([])
+        let ok_c: bool = scope(max_concurrency = 4) {
+            let srv = fork { mock_serve(l3, 1, 6, rec3) }
+            let ctl = fork {
+                let s1: Session = Session { hello_done: true, protocol: 1 }
+                let st: Step = handle_envelope("{\"v\":1,\"id\":\"x\",\"type\":\"request\",\"method\":\"job.status\",\"params\":{\"jobId\":\"1\"}}".clone(), s1, .Some(desc.clone()))
+                it_frame_of(st).contains("\"code\":\"E_ENGINE_UNAVAILABLE\"".clone())
+            }
+            std.tasks.Task.join_ok(move srv)
+            std.tasks.Task.join_ok(move ctl)
+        }
+        assert ok_c
+        std.sync.Shared.release_mutex<Vec<str>>(move rec3)
+        let l4: std.os.Fd = std.sys.Net.listen(std.sys.SocketAddr.V4 { ip: std.sys.Ipv4Addr.LOCALHOST, port: 0 }, std.sys.ListenOptions { backlog: 4 })?
+        defer std.sys.Net.close_quiet(move l4)
+        let p4: u16 = std.sys.Net.local_port(l4) ?? 0u16
+        std.sys.write_text(desc.clone(), descriptor_json(p4, tok.clone(), 1u64))?
+        let rec4: std.sync.Shared<std.sync.Mutex<Vec<str>>> = std.sync.Shared.new_mutex<Vec<str>>([])
+        let ok_d: bool = scope(max_concurrency = 4) {
+            let srv = fork { mock_serve(l4, 1, 5, rec4) }
+            let ctl = fork {
+                let s1: Session = Session { hello_done: true, protocol: 1 }
+                let st: Step = handle_envelope("{\"v\":1,\"id\":\"x\",\"type\":\"request\",\"method\":\"settings.get\"}".clone(), s1, .Some(desc.clone()))
+                it_frame_of(st).contains("\"code\":\"E_INTERNAL\"".clone())
+            }
+            std.tasks.Task.join_ok(move srv)
+            std.tasks.Task.join_ok(move ctl)
+        }
+        assert ok_d
+        std.sync.Shared.release_mutex<Vec<str>>(move rec4)
+    }
+}
+
+test "error relay: engine E_NOT_FOUND with data.field is copied to error.data" {
+    provide {
+        std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Live,
+        std.tasks.Tasks = std.tasks.PoolTasks
+    } {
+        let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("nmh-notfound")?
+        defer { std.r#test.TempDir.close_quiet(move td) }
+        let desc: str = td.join("api.json")?
+        let l: std.os.Fd = std.sys.Net.listen(std.sys.SocketAddr.V4 { ip: std.sys.Ipv4Addr.LOCALHOST, port: 0 }, std.sys.ListenOptions { backlog: 4 })?
+        defer std.sys.Net.close_quiet(move l)
+        let p: u16 = std.sys.Net.local_port(l) ?? 0u16
+        std.sys.write_text(desc.clone(), descriptor_json(p, it_tok(), 1u64))?
+        let rec: std.sync.Shared<std.sync.Mutex<Vec<str>>> = std.sync.Shared.new_mutex<Vec<str>>([])
+        let frame: str = scope(max_concurrency = 4) {
+            let srv = fork { mock_serve(l, 1, 4, rec) }
+            let ctl = fork {
+                let s1: Session = Session { hello_done: true, protocol: 1 }
+                let st: Step = handle_envelope("{\"v\":1,\"id\":\"s\",\"type\":\"request\",\"method\":\"job.status\",\"params\":{\"jobId\":\"99\"}}".clone(), s1, .Some(desc.clone()))
+                it_frame_of(st)
+            }
+            std.tasks.Task.join_ok(move srv)
+            std.tasks.Task.join_ok(move ctl)
+        }
+        std.sync.Shared.release_mutex<Vec<str>>(move rec)
+        assert frame.contains("\"code\":\"E_NOT_FOUND\"")
+        assert frame.contains("\"message\":\"not found\"")
+        assert frame.contains("\"data\":{\"field\":\"jobId\"}")
+    }
+}
+
+test "job.changed: polls every 1000 ms, emits state changes, coalesces progress, drops terminal/not-found" {
+    provide {
+        std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Live,
+        std.tasks.Tasks = std.tasks.PoolTasks
+    } {
+        let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("nmh-watch")?
+        defer { std.r#test.TempDir.close_quiet(move td) }
+        let desc: str = td.join("api.json")?
+        let l: std.os.Fd = std.sys.Net.listen(std.sys.SocketAddr.V4 { ip: std.sys.Ipv4Addr.LOCALHOST, port: 0 }, std.sys.ListenOptions { backlog: 4 })?
+        defer std.sys.Net.close_quiet(move l)
+        let p: u16 = std.sys.Net.local_port(l) ?? 0u16
+        std.sys.write_text(desc.clone(), descriptor_json(p, it_tok(), 1u64))?
+        let rec: std.sync.Shared<std.sync.Mutex<Vec<str>>> = std.sync.Shared.new_mutex<Vec<str>>([])
+        let fails: str = scope(max_concurrency = 4) {
+            let srv = fork { mock_serve(l, 3, 3, rec) }
+            let ctl = fork {
+                let f: str = "".clone()
+                let core0: WatchCore = new_watch(.Some(desc.clone()))
+                // disabled until hello
+                let e0: Vec<str> = watch_poll(mut core0, 1_000_000_000u64)
+                if e0.len() != 0 { f = it_fail(f, "disabled".clone()) }
+                watch_add(mut core0, "1".clone())
+                watch_add(mut core0, "1".clone())
+                if core0.jobs.len() != 1 { f = it_fail(f, "dedupe".clone()) }
+                watch_enable(mut core0)
+                // first poll (last_poll_ns == 0 -> due): emits initial queued state
+                let e1: Vec<str> = watch_poll(mut core0, 10_000_000_000u64)
+                if e1.len() != 1 { f = it_fail(f, "e1_count".clone()) }
+                if e1.len() == 1 {
+                    let ev: str = e1[0].clone()
+                    if !(ev.contains("\"type\":\"event\"") && ev.contains("\"event\":\"job.changed\"") && ev.contains("\"state\":\"queued\"") && ev.contains("\"v\":1")) {
+                        f = it_fail(f, "e1_shape".clone())
+                    }
+                }
+                // 500 ms later: not due -> no event, no engine call
+                let e2: Vec<str> = watch_poll(mut core0, 10_500_000_000u64)
+                if e2.len() != 0 { f = it_fail(f, "not_due".clone()) }
+                // 1000 ms after first poll: state changed -> emitted immediately
+                let e3: Vec<str> = watch_poll(mut core0, 11_000_000_000u64)
+                if e3.len() != 1 { f = it_fail(f, "e3_count".clone()) }
+                if e3.len() == 1 && !e3[0].clone().contains("\"state\":\"downloading\"") { f = it_fail(f, "e3_state".clone()) }
+                // terminal complete: emitted then removed from watch
+                let e4: Vec<str> = watch_poll(mut core0, 12_000_000_000u64)
+                if e4.len() != 1 { f = it_fail(f, "e4_count".clone()) }
+                if e4.len() == 1 && !e4[0].clone().contains("\"state\":\"complete\"") { f = it_fail(f, "e4_state".clone()) }
+                if core0.jobs.len() != 0 { f = it_fail(f, "terminal_removed".clone()) }
+                let e5: Vec<str> = watch_poll(mut core0, 13_000_000_000u64)
+                if e5.len() != 0 { f = it_fail(f, "after_terminal".clone()) }
+                if it_rec_lines(rec).len() != 3 { f = it_fail(f, "poll_count".clone()) }
+                f
+            }
+            std.tasks.Task.join_ok(move srv)
+            std.tasks.Task.join_ok(move ctl)
+        }
+        std.sync.Shared.release_mutex<Vec<str>>(move rec)
+        assert fails == ""
+    }
+}
+
+test "job.changed: an engine E_NOT_FOUND drops the watched job without an event" {
+    provide {
+        std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Live,
+        std.tasks.Tasks = std.tasks.PoolTasks
+    } {
+        let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("nmh-watch-nf")?
+        defer { std.r#test.TempDir.close_quiet(move td) }
+        let desc: str = td.join("api.json")?
+        let l: std.os.Fd = std.sys.Net.listen(std.sys.SocketAddr.V4 { ip: std.sys.Ipv4Addr.LOCALHOST, port: 0 }, std.sys.ListenOptions { backlog: 4 })?
+        defer std.sys.Net.close_quiet(move l)
+        let p: u16 = std.sys.Net.local_port(l) ?? 0u16
+        std.sys.write_text(desc.clone(), descriptor_json(p, it_tok(), 1u64))?
+        let rec: std.sync.Shared<std.sync.Mutex<Vec<str>>> = std.sync.Shared.new_mutex<Vec<str>>([])
+        let fails: str = scope(max_concurrency = 4) {
+            let srv = fork { mock_serve(l, 1, 4, rec) }
+            let ctl = fork {
+                let f: str = "".clone()
+                let core: WatchCore = new_watch(.Some(desc.clone()))
+                watch_add(mut core, "99".clone())
+                watch_enable(mut core)
+                let ev: Vec<str> = watch_poll(mut core, 5_000_000_000u64)
+                if ev.len() != 0 { f = it_fail(f, "nf_events".clone()) }
+                if core.jobs.len() != 0 { f = it_fail(f, "nf_removed".clone()) }
+                f
+            }
+            std.tasks.Task.join_ok(move srv)
+            std.tasks.Task.join_ok(move ctl)
+        }
+        std.sync.Shared.release_mutex<Vec<str>>(move rec)
+        assert fails == ""
+    }
+}
+
+test "framing: 1 MiB payload encodes, 1 MiB + 1 byte fails without emitting bytes" {
+    // Native-only: validating a 1 MiB str exceeds the VM lane's byte budget.
+    let chunk: std.bytes.Bytes = std.bytes.Bytes.with_capacity(65_536)
+    chunk.push_str("0123456789abcdef".clone())
+    let i: u64 = 0
+    while i < 12 {
+        let cur: str = try {
+            std.text.from_utf8_slice(chunk.view_of())?
+        } catch {
+            _ => "".clone(),
+        }
+        chunk.push_str(cur.clone())
+        i += 1
+    }
+    assert chunk.len() == 65_536
+    let big: std.bytes.Bytes = std.bytes.Bytes.with_capacity(MAX_MESSAGE_BYTES + 65_536)
+    let j: u64 = 0
+    while j < 17 {
+        let cur: str = try {
+            std.text.from_utf8_slice(chunk.view_of())?
+        } catch {
+            _ => "".clone(),
+        }
+        big.push_str(cur.clone())
+        j += 1
+    }
+    assert big.len() > MAX_MESSAGE_BYTES
+    let s_max: str = try {
+        std.text.from_utf8_slice(big.view_of()[0..MAX_MESSAGE_BYTES])?
+    } catch {
+        _ => "".clone(),
+    }
+    match encode_frame(s_max.clone()) {
+        .Ok(v) => {
+            assert v.len() == 4 + MAX_MESSAGE_BYTES
+            // 1_048_576 = 0x00100000 -> little-endian 00 00 10 00
+            assert v[0] == 0 && v[1] == 0 && v[2] == 16 && v[3] == 0
+        }
+        .Err(_) => assert false,
+    }
+    let s_over: str = try {
+        std.text.from_utf8_slice(big.view_of()[0..(MAX_MESSAGE_BYTES + 1)])?
+    } catch {
+        _ => "".clone(),
+    }
+    match encode_frame(s_over.clone()) {
+        .Err(n) => assert n == MAX_MESSAGE_BYTES + 1,
+        .Ok(_) => assert false,
+    }
+}
+
+test "manifests: checked-in files match the generators and parse as JSON (§13)" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        for pair in manifest_files() {
+            let path: str = pair.0.clone()
+            let gen: str = pair.1.clone()
+            assert std.sys.Fs.exists(path.clone())?
+            let text: str = std.sys.Fs.read_text(path.clone())?
+            assert std.text.trim(text.clone()) == std.text.trim(gen.clone())
+            let c: std.json.Cursor = std.json.Cursor.new(text)
+            assert c.kind()? == .Object
+        }
+        let ch: str = std.sys.Fs.read_text("nmh/manifests/com.bloodidm.nmh.chrome.json".clone())?
+        assert ch.contains("\"allowed_origins\"") && ch.contains(CHROME_EXTENSION_ID.clone())
+        let fo: str = std.sys.Fs.read_text("nmh/manifests/com.bloodidm.nmh.firefox.json".clone())?
+        assert fo.contains("\"allowed_extensions\"") && fo.contains(FIREFOX_ADDON_ID.clone())
+        let rg: str = std.sys.Fs.read_text("nmh/manifests/registry.json".clone())?
+        let rc: std.json.Cursor = std.json.Cursor.new(rg)
+        assert rc.field("view")?.as_str()? == "KEY_WOW64_64KEY"
+        assert rc.field("valueType")?.as_str()? == "REG_SZ"
+        let keys: std.json.Cursor = rc.field("keys")?
+        let it: std.json.Cursor = keys
+        let n: u64 = 0
+        loop {
+            match cnext_elem(mut it) {
+                .None => break,
+                .Some(el) => {
+                    let _ = el
+                    n += 1
+                }
+            }
+        }
+        assert n == 4
+    }
+}
