@@ -1,7 +1,7 @@
 {
   "project": "blood-idm",
   "phase": "PD",
-  "currentTask": "engine: queue + runner done",
+  "currentTask": "engine: local api done",
   "gates": {
     "P0": "blocked",
     "PA": "done",
@@ -9,6 +9,6 @@
     "PC": "done",
     "PD": "in_progress"
   },
-  "lastGreenCommit": "35d2002c420410ef1ad7217c4f736777eb289520",
+  "lastGreenCommit": "afb40ba1f3095c88622053ee3aac5fbba5cc52b2",
   "updated": ""
 }
