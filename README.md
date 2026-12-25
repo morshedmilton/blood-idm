@@ -49,7 +49,23 @@ engine through a native messaging host (also written in Blood).
 
 ## Install
 
-There is no signed installer yet (see [Known gaps](#known-gaps)). Build from source:
+### Windows installer (unsigned)
+
+Run `dist\BloodIDM-Setup-0.1.0.exe` (built from `installer\bloodidm.iss` with Inno Setup 6). It installs
+to `C:\Program Files\Blood IDM` (per-machine, admin), adds Start Menu and Desktop shortcuts, and
+registers the native messaging host `com.bloodidm.nmh` for Chrome and Firefox under HKCU
+(`...\NativeMessagingHosts\com.bloodidm.nmh`) with manifests pointing at the installed
+`blood-nmh.exe`. Uninstalling removes the files, shortcuts and registry keys and asks whether to keep
+`%LOCALAPPDATA%\BloodIDM` user data (kept by default in a silent uninstall).
+
+The binaries are not code-signed yet, so Windows SmartScreen may warn. To build the installer:
+```bat
+"C:\Users\morsh\AppData\Local\Programs\Inno Setup 6\ISCC.exe" installer\bloodidm.iss
+```
+
+### From source
+
+Build from source:
 
 ### Prerequisites
 - Windows 10 22H2 or 11, x64
@@ -174,12 +190,11 @@ decisions: [`docs/adr/`](docs/adr).
 
 - **HTTPS/TLS**: the HTTP protocol module is not wired to a TLS layer yet; HTTPS downloads stay in
   `connecting` (the HTTPS leg of the 1 GiB gate is a documented gap in `logs/pd-gate.md`).
-- **Installer / signing**: no installer or signed artifact is built yet; the engine and NMH are
-  built from source as above.
+- **Signing**: the installer and binaries are not code-signed yet.
 - **Desktop shell**: the WebView2 shell glue that injects the API token into the UI is not in the
   repository (see `logs/hardening-review.md`, H-08).
-- **Store assets**: extension store icons and screenshots are not produced yet (see
-  [`docs/store-listing/`](docs/store-listing)).
+- **Store assets**: extension icons are in the extension package; store screenshots are not produced
+  yet (see [`docs/store-listing/`](docs/store-listing)).
 - **v1.1 scope**: FTP, HLS, DASH, proxy support, challenge-response auth, file conflict policy and
   clipboard monitoring are deferred (FRD §1.2).
 

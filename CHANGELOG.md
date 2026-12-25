@@ -50,10 +50,13 @@ First release. Windows 10/11 x64, Chrome + Firefox, core engine in Blood.
 ### PI — release
 - `engine/app.blood`: production entry `BloodIDM.exe` — boots with `%LOCALAPPDATA%\BloodIDM` + `%USERPROFILE%\Downloads`, runs the runner and the API/UI server in one scope, prints `Blood IDM ready at http://127.0.0.1:<port>/ui/`, optional `--ui <dir>`, exit code 3 with `Blood IDM is already running (pid N)` on a second start.
 - `README.md`, `LICENSE` (Apache License 2.0), `CHANGELOG.md`, store listing text for Chrome Web Store and Firefox Add-ons (`docs/store-listing/`).
+- Windows installer (`installer/bloodidm.iss`, Inno Setup 6) → `dist\BloodIDM-Setup-0.1.0.exe`: installs `BloodIDM.exe`, `blood-nmh.exe`, `ui\`, `ext\dist\chrome`, `ext\dist\firefox`, host manifests, README/LICENSE; Start Menu + Desktop shortcuts; per-user Chrome/Firefox native messaging registry keys; host manifests written with the real installed `blood-nmh.exe` path; uninstall asks (default: keep) before deleting `%LOCALAPPDATA%\BloodIDM`. Install/uninstall smoke in `logs/install-smoke.md`.
+- Extension manifests now declare `icons` (16/32/48/128/256 from `ui/assets/logo-*.png`); `ext\dist\chrome` and `ext\dist\firefox` rebuilt.
 
 ### Known gaps in 0.1.0
 - HTTPS/TLS is not wired into the HTTP module yet; HTTPS downloads stay in `connecting`.
-- No installer, code signing or WebView2 shell glue yet.
-- Extension store icons/screenshots and the actual Chrome Web Store / addons.mozilla.org submissions are manual steps (see `docs/store-listing/`).
+- No code signing yet: the installer and binaries are unsigned.
+- No WebView2 shell glue yet.
+- Extension store screenshots and the actual Chrome Web Store / addons.mozilla.org submissions are manual steps (see `docs/store-listing/`).
 
 [0.1.0]: https://github.com/morshedmilton/blood-idm/releases/tag/v0.1.0
