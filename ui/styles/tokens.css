@@ -1,0 +1,96 @@
+/* Design tokens only — values copied verbatim from docs/specs/ui-spec.md §5.1, §5.2 and §6.1.
+   No component rules live in this file. All other CSS must reference these variables. */
+:root {
+  /* Brand palette — ui/assets/LOGO.md §2 */
+  --crimson-700: #C1121F;
+  --crimson-500: #E5383B;
+  --crimson-300: #FF6B6E;
+  --rose-200:    #FFB3B5;
+  --blush-100:   #FFD9DA;
+  --mist-200:    #F0CFD2;
+  --white:       #FFFFFF;
+  --ink-900:     #07080C;
+  --ink-800:     #101218;
+  --ink-700:     #1C1E29;
+  --wine-900:    #0A070C;
+  --wine-800:    #1E0D13;
+
+  /* App background and glass surfaces */
+  --bg-app: radial-gradient(120% 90% at 12% 0%, #1E0D13 0%, transparent 55%), var(--ink-900);
+  --glass-panel:   rgba(16, 18, 24, 0.62);   /* sidebar, top bar, dialogs, inspector */
+  --glass-card:    rgba(28, 30, 41, 0.55);   /* cards — no backdrop blur on rows/cards */
+  --glass-hover:   rgba(255, 255, 255, 0.06);
+  --glass-pressed: rgba(255, 255, 255, 0.10);
+  --glass-solid:   #14161E;                  /* no-blur / reduced-transparency fallback */
+  --glass-scrim:   rgba(11, 12, 16, 0.80);   /* modal scrim, LOGO.md:145 */
+
+  /* Borders, sheen, blur */
+  --border-1: rgba(255, 255, 255, 0.14);
+  --border-2: rgba(255, 255, 255, 0.26);
+  --border-rim: linear-gradient(135deg,
+                  rgba(255,255,255,0.38), rgba(255,255,255,0.07) 45%, rgba(255,255,255,0.16));
+  --sheen-top: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  --blur-panel: 24px;
+  --blur-overlay: 32px;
+  --saturate-glass: 140%;
+
+  /* Text */
+  --text-1: #FFFFFF;
+  --text-2: #F0CFD2;   /* Mist */
+  --text-3: #A7AAB8;   /* muted metadata */
+  --text-on-accent: #FFFFFF;
+  --text-on-accent-dark: #07080C;
+
+  /* State colors (text + icon on glass; see contrast table) */
+  --state-queued:      #8CCBFF;
+  --state-downloading: #FF6B6E;
+  --state-paused:      #FFD166;
+  --state-complete:    #4CD995;
+  --state-error:       #FF8A8C;
+  --accent: var(--crimson-500);
+  --accent-strong: var(--crimson-700);
+
+  /* Focus */
+  --focus-ring: #FFD9DA;
+  --focus-width: 2px;
+  --focus-offset: 2px;
+
+  /* Radius, shadow, blur, spacing, layout */
+  --radius-xs: 6px; --radius-sm: 10px; --radius-md: 14px;
+  --radius-lg: 20px; --radius-xl: 28px; --radius-pill: 999px;
+
+  --shadow-1: 0 2px 10px rgba(0, 0, 0, 0.35);
+  --shadow-2: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --shadow-glow: 0 0 22px rgba(229, 56, 59, 0.28);
+
+  --space-1: 4px;  --space-2: 8px;  --space-3: 12px; --space-4: 16px;
+  --space-5: 24px; --space-6: 32px; --space-7: 48px;
+
+  --sidebar-w: 232px; --topbar-h: 56px; --row-h: 56px;
+  --control-h: 36px;  --icon-btn: 32px;
+  --z-sticky: 10; --z-menu: 100; --z-dialog: 200; --z-toast: 300;
+
+  /* Typography */
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+
+  --text-xs:   0.75rem;   /* 12/16  badges, captions (tracking .04em when uppercase) */
+  --text-sm:   0.8125rem; /* 13/18  dense table numbers */
+  --text-base: 0.875rem;  /* 14/22  body, table text */
+  --text-md:   1rem;      /* 16/24  inputs, emphasized body */
+  --text-lg:   1.125rem;  /* 18/24  section titles */
+  --text-xl:   1.375rem;  /* 22/28  panel titles */
+  --text-2xl:  1.75rem;   /* 28/34  page titles */
+  --text-3xl:  2.25rem;   /* 36/42  KPI values */
+
+  --weight-regular: 400; --weight-semibold: 600; --weight-bold: 700;
+  --leading-tight: 1.2; --leading-body: 1.5;
+
+  /* Motion tokens — §6.1 */
+  --dur-press: 90ms; --dur-fast: 160ms; --dur-base: 180ms;
+  --dur-enter: 240ms; --dur-draw: 400ms; --dur-shimmer: 1400ms; --dur-pulse: 2400ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}

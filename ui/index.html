@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en" data-motion="auto" data-glass="normal" data-hidden="false">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Blood IDM</title>
+  <link rel="icon" href="assets/icon.ico" sizes="any">
+  <link rel="icon" type="image/png" href="assets/favicon.png">
+  <link rel="stylesheet" href="styles/tokens.css">
+  <link rel="stylesheet" href="styles/app.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <div class="app-shell">
+    <nav class="sidebar glass-panel" aria-label="Primary">
+      <div class="brand">
+        <img class="brand-mark" src="assets/logo-32.png" alt="" width="32" height="32" aria-hidden="true">
+        <span class="brand-name">Blood IDM</span>
+      </div>
+      <ul class="nav-list">
+        <li><a class="nav-link" href="#/dashboard" data-route="dashboard">Dashboard</a></li>
+        <li>
+          <a class="nav-link" href="#/active" data-route="active">Active <span class="nav-badge" id="active-badge" aria-label="active downloads" hidden>0</span></a>
+        </li>
+        <li><a class="nav-link" href="#/completed" data-route="completed">Completed</a></li>
+        <li><a class="nav-link" href="#/categories" data-route="categories">Categories</a></li>
+        <li><a class="nav-link" href="#/scheduler" data-route="scheduler">Scheduler</a></li>
+        <li><a class="nav-link" href="#/settings" data-route="settings">Settings</a></li>
+      </ul>
+      <footer class="sidebar-foot">
+        <p class="engine-status" id="engine-status" role="status">Checking engine…</p>
+      </footer>
+    </nav>
+
+    <div class="app-column">
+      <header class="topbar glass-panel">
+        <h1 class="screen-title" id="screen-title">Dashboard</h1>
+        <div class="topbar-search">
+          <label class="visually-hidden" for="search-input">Search current screen</label>
+          <input id="search-input" class="input search-input" type="search" placeholder="Search downloads…" autocomplete="off">
+        </div>
+        <button id="add-url-btn" class="btn btn-primary" type="button">
+          <span class="btn-glyph" id="add-url-glyph" aria-hidden="true"></span>
+          <span>Add URL</span>
+        </button>
+      </header>
+
+      <div id="offline-banner" class="banner offline-banner" role="status" hidden>
+        <span id="offline-text">Engine disconnected — retrying in 1 s</span>
+        <button id="offline-retry" class="btn btn-ghost" type="button">Retry</button>
+      </div>
+
+      <div class="app-body">
+        <main id="main" class="main" tabindex="-1">
+          <section id="screen" class="screen" aria-live="polite" aria-busy="false"></section>
+        </main>
+        <aside id="inspector" class="inspector glass-panel" aria-label="Item inspector" hidden></aside>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add URL dialog (§2.2, §2.6) -->
+  <dialog id="dlg-add-url" class="dialog" aria-labelledby="add-url-title">
+    <form id="add-url-form" class="dialog-body" novalidate>
+      <h2 class="dialog-title" id="add-url-title">Add URL</h2>
+      <div class="field">
+        <label class="field-label" for="add-urls">URLs (one per line, up to 200)</label>
+        <textarea id="add-urls" class="input textarea" rows="5" spellcheck="false" aria-describedby="add-url-hint add-url-results"></textarea>
+        <p class="field-hint" id="add-url-hint">Only http and https links are accepted. Drag and drop links onto the window to prefill this box.</p>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label class="field-label" for="add-category">Category</label>
+          <select id="add-category" class="input select">
+            <option value="">Auto</option>
+          </select>
+        </div>
+        <div class="field">
+          <label class="field-label" for="add-queue">Queue</label>
+          <select id="add-queue" class="input select">
+            <option value="Main">Main</option>
+          </select>
+        </div>
+      </div>
+      <fieldset class="field radio-set">
+        <legend class="field-label">When added</legend>
+        <label class="radio"><input type="radio" name="add-start" value="true" checked> Start now</label>
+        <label class="radio"><input type="radio" name="add-start" value="false"> Add to queue</label>
+      </fieldset>
+      <ul id="add-url-results" class="inline-errors" aria-live="polite"></ul>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost" data-close-dialog>Cancel</button>
+        <button type="submit" class="btn btn-primary" id="add-url-submit">Add</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Duplicate dialog (§2.2): three choices + "Remember this choice" -->
+  <dialog id="dlg-duplicate" class="dialog" aria-labelledby="dup-title">
+    <div class="dialog-body">
+      <h2 class="dialog-title" id="dup-title">Already downloading</h2>
+      <p class="dialog-text" id="dup-text"></p>
+      <div class="dup-choices">
+        <button type="button" class="btn btn-primary" id="dup-resume">Resume existing item</button>
+        <div class="dup-pending">
+          <button type="button" class="btn btn-ghost" id="dup-copy" disabled aria-describedby="dup-pending-note">Save as numbered copy</button>
+          <button type="button" class="btn btn-ghost" id="dup-overwrite" disabled aria-describedby="dup-pending-note">Overwrite existing file</button>
+          <p class="field-hint" id="dup-pending-note">Not enforced yet (engine conflict policy pending)</p>
+        </div>
+      </div>
+      <label class="checkbox"><input type="checkbox" id="dup-remember"> Remember this choice</label>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost" data-close-dialog>Cancel</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Generic confirm dialog -->
+  <dialog id="dlg-confirm" class="dialog" aria-labelledby="confirm-title">
+    <div class="dialog-body">
+      <h2 class="dialog-title" id="confirm-title">Confirm</h2>
+      <p class="dialog-text" id="confirm-text"></p>
+      <label class="checkbox" id="confirm-check-wrap" hidden>
+        <input type="checkbox" id="confirm-check"> <span id="confirm-check-label">Also delete files from disk</span>
+      </label>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost" data-close-dialog>Cancel</button>
+        <button type="button" class="btn btn-danger" id="confirm-ok">Confirm</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Category add / edit dialog (§2.4) -->
+  <dialog id="dlg-category" class="dialog" aria-labelledby="cat-title">
+    <form id="cat-form" class="dialog-body" novalidate>
+      <h2 class="dialog-title" id="cat-title">New category</h2>
+      <div class="field">
+        <label class="field-label" for="cat-name">Name (1–64 characters)</label>
+        <input id="cat-name" class="input" type="text" maxlength="64" autocomplete="off">
+      </div>
+      <div class="field">
+        <label class="field-label" for="cat-extensions">Extensions (comma-separated, e.g. zip, rar)</label>
+        <input id="cat-extensions" class="input" type="text" autocomplete="off">
+      </div>
+      <div class="field">
+        <label class="field-label" for="cat-folder">Folder (absolute path)</label>
+        <div class="input-row">
+          <input id="cat-folder" class="input" type="text" autocomplete="off" spellcheck="false">
+          <button type="button" class="btn btn-ghost" id="cat-browse">Browse…</button>
+        </div>
+      </div>
+      <div class="field">
+        <label class="checkbox"><input type="checkbox" id="cat-site-only"> Site-only category (match sites only)</label>
+      </div>
+      <div class="field" id="cat-sites-field">
+        <label class="field-label" for="cat-sites">Site allow list (one per line: host or *.host)</label>
+        <textarea id="cat-sites" class="input textarea" rows="3" spellcheck="false"></textarea>
+      </div>
+      <ul id="cat-errors" class="inline-errors" aria-live="polite"></ul>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost" data-close-dialog>Cancel</button>
+        <button type="submit" class="btn btn-primary" id="cat-submit">Save category</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Move to queue dialog -->
+  <dialog id="dlg-move" class="dialog" aria-labelledby="move-title">
+    <div class="dialog-body">
+      <h2 class="dialog-title" id="move-title">Move to queue</h2>
+      <p class="dialog-text" id="move-text"></p>
+      <div class="field">
+        <label class="field-label" for="move-queue">Queue</label>
+        <select id="move-queue" class="input select"></select>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost" data-close-dialog>Cancel</button>
+        <button type="button" class="btn btn-primary" id="move-ok">Move</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- New queue dialog (Scheduler §2.5) -->
+  <dialog id="dlg-queue" class="dialog" aria-labelledby="queue-title">
+    <form id="queue-form" class="dialog-body" novalidate>
+      <h2 class="dialog-title" id="queue-title">New queue</h2>
+      <div class="field">
+        <label class="field-label" for="queue-name">Queue name (1–64 characters)</label>
+        <input id="queue-name" class="input" type="text" maxlength="64" autocomplete="off">
+      </div>
+      <ul id="queue-errors" class="inline-errors" aria-live="polite"></ul>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost" data-close-dialog>Cancel</button>
+        <button type="submit" class="btn btn-primary" id="queue-submit">Create queue</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Context menu (§7.1) -->
+  <div id="context-menu" class="context-menu glass-overlay" role="menu" aria-label="Item actions" hidden></div>
+
+  <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+  <div id="live" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="vendor/anime.min.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
