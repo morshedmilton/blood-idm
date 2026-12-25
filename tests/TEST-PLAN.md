@@ -1,4 +1,4 @@
-# Blood IDM — Test Plan (PB gate, re-run after spec fix `9ba027f`)
+# Blood IDM — Test Plan (PB gate, re-run 3 after spec fix `e8069e1`)
 
 **Status:** derived from the frozen specs only. No code, binary, test file or benchmark exists yet — **nothing in this plan has been executed**. Every row is a test to be built.
 
@@ -6,32 +6,38 @@
 
 | File | Lines | Used for |
 |---|---|---|
-| `docs/specs/FRD.md` | 1807 | requirement of record; ACs `T-*` are keyed to it |
-| `docs/specs/engine-spec.md` | 2340 | engine contracts, constants (`§0.5`), invariants, error shapes, `/ui/` route, `engine.log` |
-| `docs/specs/nmh-protocol.md` | 639 | framing, envelope, error codes, method mapping, manifests |
-| `docs/specs/ui-spec.md` | 726 | screens, tokens, motion, a11y, perf |
-| `docs/adr/0001-module-boundaries.md` (incl. **Amendment A**) | 127 | module ownership, UI origin, Progress stream |
+| `docs/specs/FRD.md` | 1905 | requirement of record; ACs `T-*` are keyed to it (FRD §5: "the FRD is the requirement of record") |
+| `docs/specs/engine-spec.md` | 2369 | engine contracts, constants (`§0.5`), invariants, error shapes, `/ui/` route, `engine.log` |
+| `docs/specs/nmh-protocol.md` | 655 | framing, envelope, error codes, method mapping, duplicate replacement recipe (§6.4), manifests |
+| `docs/specs/ui-spec.md` | 734 | screens, tokens, motion, a11y, perf, settings mapping |
+| `docs/adr/0001-module-boundaries.md` (incl. revised **Amendment A**) | 130 | module ownership, UI origin, Progress stream |
 | `docs/adr/0002-state-and-clean-room.md` | 87 | `.bloodpart`, token, clean-room |
 
 Not read (out of this ask's scope): any code, `docs/rea-evidence/*`, `AGENT.md`, `ui/assets/LOGO.md`.
 
-**What changed since the first gate (commit `9ba027f`, 41 of 46 prior gaps closed):** FR-01 AC3/AC4, FR-02 AC1, FR-04, FR-08 AC3, FR-12 AC6, FR-13, FR-14 AC2/AC3/AC5, FR-15 AC1/AC2, FR-16 AC2, FR-18 AC3, FR-20 AC1/AC4, FR-22 AC4, FR-23, FR-24, FR-25, FR-26 AC2/AC3/AC5, FR-28 AC1, FR-30 (v1.0/v1.1 split), FR-31 AC4/AC5, FR-32 AC3/AC4, FR-33 AC1, FR-35 AC2/AC5, FR-37 AC2, FR-39 AC6, FR-42 AC2, FR-43 AC4, FR-44 AC1, FR-46, FR-48, FR-49, FR-52 AC1, FR-53 AC3, FR-55, FR-59 AC4; engine-spec §0.5 (`EXIT_ALREADY_RUNNING` 3, `UI_PATH_PREFIX` `/ui/`, `ENGINE_LOG_FILE` `engine.log`, `API_REQUEST_LINE_MAX` 8192), §3.3.5 pause bound, §3.3.7 preflight, §4.3 `boot` single instance + id continuity + orphan sweep, §4.3.2 `enforce_quota`, §5.3.8 `engine.log`, §6.1 `GET /ui/…`; nmh-protocol §6.4/§6.8/§6.9/§7/§10.3; ui-spec §1, §2, §3, §4, §7, §8.9, §9, §10; ADR 0001 Amendment A. Gaps that remain or are new are in §5 (G-01 … G-23).
+**What changed since gate 2 (commit `e8069e1`)**
+
+- **Resolved (12 prior gaps):** G-01 (single listener on the API port serves `POST /rpc` + `GET /ui/…`; ADR 0001 Amendment A revised, FR-04, engine-spec §6.1, ui-spec §1, AC-UI-13), G-03 (`mediaId` = `m<decimal>` from a session counter that restarts at 1 — §4.3 `MediaTable.found`, FR-25 AC1), G-08 (FR-47 actions match ui-spec §3), G-09 (FR-34 two routes + Content-Type + request-line rows + AC5), G-10 (FR-42 description matches AC2), G-11 (FR-26 AC1 counts `assembling` as running), G-12 (FR-48 has no save-folder field), G-15 (FR-33 AC4: missing key → default; corrupt/schema violation → whole index quarantined with `quarantined` log line), G-16 (FR-20 AC1 uses the test TLS server's attempt log), G-18 (FR-01 AC4: `logs/install_<date>.md`), G-19 (FR-23 AC4: 404 → `error` `http` at once), G-20 (FR-54 AC4: bounded buffers, RSS within 32 MiB of baseline after 1,000 rejections).
+- **Still open, several flipped to the other document:** G-02 (Overwrite: FR-30/FR-48 now say disabled + pending note in v1.0; ui-spec §2.2 / §10 Q2 still say Overwrite adds the job), G-04 (shell prefs file: FRD `ui-prefs.json` vs ui-spec `ui-settings.json`), G-05 (pending label: FRD `Not enforced yet (v1.1)` vs ui-spec `Coming in v1.1`), G-06 (duplicate dialog: FRD three choices + "Remember this choice" with two disabled; ui-spec two choices + Cancel, numbered copy and Remember not shown), G-07 (default save folder & capture toggle: FR-49 pending v1.1; ui-spec active shell prefs; duplicate-address default: FR-49 active shell pref; ui-spec v1.1 disabled field), G-13 (error text: FR-46 AC4 80 chars + "…" / toast 300 chars + "…"; ui-spec CSS ellipsis / full wrapped toast), G-14 (dropped frames: FR-52 delta > 25 ms; ui-spec Chromium `DroppedFrames` trace counter), G-17 (speed cap off: FR-49 blank = off; ui-spec 0 = off), G-21 (external PC spike), G-22 (freeze manifest not yet in `docs/specs/README.md`), G-23 (manual items), G-26 (FR-21 AC3 proxy persistence vs FR-49 pending-v1.1 proxy fields).
+- **New:** G-24 (`job.details` has no rangeability field for the FR-47 AC3 restart notice; ui-spec §10 Q1 still open), G-25 (stale cross-references: ui-spec §10 Q3 says the ADR still has `<ui-port>`; ADR Amendment A says ui-spec §1's `/app/` is "aligned at PG" although ui-spec §1 already uses `/ui/`).
+- **Testability verdict:** 248 of 249 ACs have a determinate reading in the FRD (requirement of record); the conflicts above are with the companion specs/ui and are reported as gaps (the FRD reading is tested). **One AC is blocked: FR-21 AC3** (v1.0 proxy persistence) contradicts FR-49 inside the FRD itself (proxy fields are pending-v1.1 disabled) — **G-26**.
 
 ---
 
 ## 1. How to read this plan
 
 - **Test id** = `T-<FR>-AC<n>` (one row per FRD acceptance criterion); sub-cases get a letter suffix.
-- **Kinds:** `[U]` unit / table test on pure functions with `std.sim` + `Clock.Fixed`; `[I]` integration (engine + local API + mock server, real files, `engine.log` readable); `[P]` protocol conformance (wire-level fixture); `[E]` UI end-to-end (Playwright on the page served by the loopback listener); `[B]` browser matrix (extension in real Chrome/Firefox); `[BM]` benchmark on the reference machine; `[FZ]` fuzz; `[S]` static scan / review; `[M]` manual; `[R]` review-based check (code inspection, not a black-box observable).
+- **Kinds:** `[U]` unit / table test on pure functions with `std.sim` + `Clock.Fixed`; `[I]` integration (engine + local API + mock server, real files, `engine.log` readable); `[P]` protocol conformance (wire-level fixture); `[E]` UI end-to-end (Playwright on the page served from the loopback listener); `[B]` browser matrix (extension in real Chrome/Firefox); `[BM]` benchmark on the reference machine; `[FZ]` fuzz; `[S]` static scan / review; `[M]` manual; `[R]` review-based check.
 - **Pass condition** is an observable and a threshold. "±10 %" means `0.90 × value ≤ measured ≤ 1.10 × value`.
-- **BLOCKED** = the specs do not give a determinate pass/fail value; the row names its gap (`G-nn`, §5). A blocked row is not a passing test.
 - **DEFERRED** = v1.1 criterion (FRD §1.3: frozen, not part of the v1.0 engine contract, not run in the PD/PE/PF/PG v1.0 gate).
-- **Manual / review-only ACs** (FR-59 asks that these be identifiable): T-FR01-AC1/AC2/AC3/AC4, T-FR02-AC3, T-FR03-AC3, T-FR35-AC5 (review half), T-FR44-AC1/AC3, T-FR53-AC3, T-FR56-AC3, T-FR59-AC2/AC3/AC4.
-- **Decisions this plan records where the specs leave room:**
-  - **D-1 (FR-20 AC1):** "the connection log shows one TLS failure per attempt" is read as the `mock-tls` connection log (one failed handshake per engine attempt), because no engine connection log is specified (G-16).
-  - **D-2 (FR-52 AC1):** the dropped-frame ratio is measured per `ui-spec §8.9` (frames with delta > 25 ms) pending the `DroppedFrames` counter wording (G-14).
-  - **D-3 (FR-26 AC1):** sampling counts `running = connecting + downloading + assembling` per `engine-spec §4.3.3`; the "exactly 2" clause is asserted as "2 running slots occupied" (G-11).
-  - **D-4 (FR-30 AC2 / FR-48 AC3):** the "Overwrite existing file adds the job" half is written as a blocked sub-case (G-02); the engine-side part (duplicate → `E_DUPLICATE`) stands as written.
+- **Manual / review-only ACs:** T-FR01-AC1/AC2/AC3/AC4, T-FR02-AC3, T-FR03-AC3, T-FR35-AC5 (review half), T-FR44-AC1/AC3, T-FR53-AC3, T-FR56-AC3, T-FR59-AC2/AC3/AC4.
+- **Decisions this plan records where two specs disagree** (FRD §5: the FRD wins; each row names the conflict):
+  - **D-1 (G-02, G-06):** FR-48 AC3 / FR-30 AC2 are tested as written in the FRD — dialog shows the three choices + "Remember this choice"; only Resume existing item is functional (resumes a `paused`/`error` job); Save as numbered copy and Overwrite existing file are disabled with the note `Not enforced yet (engine conflict policy pending)`; no API call creates a second job for an active duplicate URL (the engine-level replacement path is `job.cancel` then `download.add`, `nmh-protocol §6.4`).
+  - **D-2 (G-13):** FR-46 AC4 truncation is tested per the FRD: inline row/field error = first 80 characters + `…` when longer; toast up to 300 characters + `…`; full `error.message` verbatim in the inspector and `title`.
+  - **D-3 (G-14):** FR-52 AC1 dropped-frame ratio is measured per the FRD: frames with delta > 25 ms / total frames < 5 %; frame deltas from the in-page rAF probe; `longtask` from `PerformanceObserver`; DOM = `getElementsByTagName('*').length`; blur from computed `backdrop-filter`.
+  - **D-4 (G-17):** FR-49 speed cap: blank = off (sent as `null`); `0` is rejected; range 1–10⁹ KB/s.
+  - **D-5 (G-04, G-05):** FR-49 shell preferences persist in `%LOCALAPPDATA%\BloodIDM\ui-prefs.json`; pending fields carry the visible note `Not enforced yet (v1.1)` and `data-enforcement="pending"`.
+  - **D-6 (G-07):** "Active" and "pending" fields follow the FR-49 description / AC5 lists (default save folder, clipboard monitoring, proxy, capture-enabled toggle, completion actions = pending; `duplicateDefault` = active shell preference).
 
 ---
 
@@ -40,17 +46,17 @@ Not read (out of this ask's scope): any code, `docs/rea-evidence/*`, `AGENT.md`,
 | Harness | What it is | Used by |
 |---|---|---|
 | `mock-http` | loopback HTTP/1.1 server: scripted responses per request, records raw request bytes + connection open/close times, counts concurrent connections, can drip/stall/truncate/reset, answer 200 to ranged requests | most `[I]`/`[P]` rows |
-| `mock-tls` | TLS fixture: TLS 1.2-only, TLS 1.3, self-signed, expired, wrong hostname; records ClientHello ALPN; also a plaintext listener on the same host to catch any downgrade | FR-20 |
+| `mock-tls` | TLS fixture: TLS 1.2-only, TLS 1.3, self-signed, expired, wrong hostname; records each handshake attempt + ClientHello ALPN; plaintext listener on the same host to catch downgrade | FR-20 |
 | `mock-engine` | JSON-RPC endpoint that records calls and can stall (for in-flight / `E_BUSY`) | FR-39, FR-40 |
 | `fake-clock` | `std.sys.Clock.Fixed` + `std.tasks.Tasks.Deterministic` (`engine-spec §0.3`, §3.6, §4.9) | backoff, timeouts, scheduler, quota, progress cadence |
 | `sim-disk` | `std.sim` disk faults: partial write, disk-full, I/O error during assembly | FR-11, FR-14, FR-32 |
-| `api` | reads `%LOCALAPPDATA%\BloodIDM\api.json`, sends requests to `http://127.0.0.1:<port>` (`/rpc`, `/ui/…`) | FR-34 – FR-37, FR-04 |
+| `api` | reads `%LOCALAPPDATA%\BloodIDM\api.json`, sends requests to `http://127.0.0.1:<port>` (`/rpc`, `/ui/…`) | FR-04, FR-34 – FR-37 |
 | `nmh-pipe` | spawns `blood-nmh.exe` with pipe stdio; writes 4-byte LE length + payload; argv set to Chrome/Firefox caller shapes; captures exit code, stdout bytes, stderr | FR-38, FR-39, FR-40, FR-54 |
 | `ext-harness` | Playwright with Chrome (MV3) / Firefox (MV3) persistent context with the built extension and a local fixture site | FR-03, FR-41 – FR-45 |
-| `ui-harness` | Playwright on the page served from the loopback listener with the shell stub injecting endpoint + token, real engine API behind it; perf probe + trace recorder | FR-46 – FR-52 |
-| `logreader` | reads `%LOCALAPPDATA%\BloodIDM\engine.log` lines: `orphan <path>`, `refused <path> <reason>`, `quarantined <path> -> <new path>` (`engine-spec §5.3.8`) | FR-31, FR-32, FR-14 |
+| `ui-harness` | Playwright on `http://127.0.0.1:<port>/ui/index.html` with the shell stub injecting endpoint + token, real engine API behind it; perf probe + trace recorder | FR-46 – FR-52 |
+| `logreader` | reads `%LOCALAPPDATA%\BloodIDM\engine.log` lines: `orphan <path>`, `refused <path> <reason>`, `quarantined <path> -> <new path>` (`engine-spec §5.3.8`) | FR-31, FR-32, FR-33, FR-14 |
 | `ref-machine` | Windows 11 x64, ≥ 4 cores, SSD, 16 GB RAM (FR-56) | FR-56, FR-57, FR-58 |
-| `scan` | static checks (languages, secrets, hard-coded hex, deps, CSP, `/ui/` vs `/app/`) | FR-02, FR-04, FR-50, FR-53, FR-55 |
+| `scan` | static checks (languages, secrets, hard-coded hex, deps, CSP, `/ui/` vs `/app/`, MAIN-world scripts) | FR-02, FR-04, FR-43, FR-50, FR-53, FR-55 |
 
 ---
 
@@ -126,7 +132,7 @@ Not read (out of this ask's scope): any code, `docs/rea-evidence/*`, `AGENT.md`,
 | S3 | 1 000 000 B/s | 100 000 B/s on job A | A averages 100 KB/s ±10 %; each other job averages ≤ 1 MB/s ±10 % and > 100 KB/s | T-FR13-AC2 |
 | S4 | set mid-run via `job.set_limits` | — | takes effect ≤ 1 s | T-FR13-AC3 |
 | S5 | cleared mid-run | — | full speed ≤ 1 s | T-FR13-AC3 |
-| S6 | cap survives pause/resume | job cap | `speedCapBps` kept on the job | T-FR47-AC5, S6-row in T-FR13-AC3 |
+| S6 | cap survives pause/resume | job cap | `speedCapBps` kept on the job | T-FR13-AC3, T-FR47-AC5 |
 | S7 | burst bound | any cap C | no 1 s window > C + 65 536 B (per job) | T-FR13-AC1 |
 | S8 | pause or remove one capped job | 2+ capped jobs | the other jobs' rates do not change (±10 % of their pre-pause average) | T-FR13-AC4 |
 
@@ -141,7 +147,7 @@ Not read (out of this ask's scope): any code, `docs/rea-evidence/*`, `AGENT.md`,
 | BM5 | kill at 25 / 50 / 75 % then resume | `paused`, progress ≥ last save, ≤ 64 KiB per segment re-fetched beyond commit, SHA-256 equal |
 | BM6 | no-range server | one stream from 0; resumed job restarts as one stream, output correct |
 
-### 3.7 Crash-recovery matrix (FR-32, FR-11)
+### 3.7 Crash-recovery matrix (FR-32, FR-11, FR-33)
 
 | # | Fault injected | Expected |
 |---|---|---|
@@ -149,11 +155,12 @@ Not read (out of this ask's scope): any code, `docs/rea-evidence/*`, `AGENT.md`,
 | C2 | truncate one `part-n` | only that segment continues from the new length |
 | C3 | extend one `part-n` beyond recorded | truncated back on load |
 | C4 | corrupt one `job.bloodpart` (bad JSON, version 2, wrong jobId, broken tiling, missing part with done>0) | that job restarts from zero; others unaffected; `engine.log` line `refused <path> <reason>` |
-| C5 | corrupt `state.json` (bad JSON / version 2 / schema violation) | `state.json.corrupt-<unix>`; `engine.log` line `quarantined <path> -> <new path>`; `.bloodpart` jobs re-listed with original ids; `nextJobId = highest known id + 1` |
+| C5 | corrupt `state.json` (bad JSON, version 2, schema violation incl. wrong-typed/out-of-range settings value) | `state.json.corrupt-<unix>`; `engine.log` line `quarantined <path> -> <new path>`; `.bloodpart` jobs re-listed with original ids; `nextJobId = highest known id + 1` |
 | C6 | orphan dir under temp root | `engine.log` line `orphan <path>` (exactly one per folder); not deleted; no API/UI removal |
 | C7 | crash between assembly rename and state save | job loads paused, restarts from zero, unrelated files untouched |
 | C8 | simulated partial `append_part` | `done` not advanced; retried from previous commit; part truncated back |
 | C9 | kill loop during `state.json` / `job.bloodpart` writes | reader always sees old or new valid JSON, never partial |
+| C10 | `state.json` with one settings key absent (otherwise valid) | key filled with its catalogue default on load; index NOT quarantined |
 
 ### 3.8 NMH fuzz & malformed-frame matrix (FR-39 AC2, FR-54 AC1)
 
@@ -166,7 +173,8 @@ Not read (out of this ask's scope): any code, `docs/rea-evidence/*`, `AGENT.md`,
 | F5 | valid envelope, wrong-typed params (one `DownloadRequest` field at a time) | 1 000 | `E_INVALID_PARAM` with `data.field` |
 | F6 | request before `hello`, duplicate `hello`, wrong `v` | 500 | `E_HANDSHAKE` / `E_HANDSHAKE` / `E_VERSION`; port stays open |
 | Total | | 10 000 | no host crash, stdout contains only valid frames |
-| F7 | API fuzz: 10 000 malformed `POST /rpc` requests (bad JSON, wrong method, huge body, deep nesting, bad headers, bad framing) | 10 000 | documented code each, no crash/hang, `ping` still ok, RSS within the FR-58 bound (G-20) |
+| F7 | API fuzz: 10 000 malformed `POST /rpc` requests (bad JSON, wrong method, huge body, deep nesting, bad headers, bad framing) | 10 000 | documented code each, no crash/hang, `ping` still ok, RSS bounded (engine-spec §6.7 inv 11) |
+| F8 | FR-54 AC4 memory: 1 000 oversized requests (nesting 9, > 1 MiB NMH frame, > 2 MiB body) | 1 000 | rejected/closed at the bounded buffer; engine RSS after ≤ baseline + 32 MiB |
 
 ### 3.9 State × action matrix (FR-15 AC1; source `nmh-protocol §6.8`, `engine-spec §4.3`, §1.5)
 
@@ -187,16 +195,21 @@ Not read (out of this ask's scope): any code, `docs/rea-evidence/*`, `AGENT.md`,
 |---|---|---|---|---|---|---|
 | `/rpc` | POST `application/json` | Bearer ok | `127.0.0.1:<port>` | absent or loopback origin | 200 JSON-RPC | T-FR34-AC1, T-FR35-AC2 |
 | `/rpc` | POST | Bearer ok | `evil.example` | — | 403, `-32001` forbidden | T-FR35-AC2 |
-| `/rpc` | POST | Bearer ok | ok | `http://evil.example` or `null` | 403 | T-FR35-AC2 |
+| `/rpc` | POST | Bearer ok | ok | `http://evil.example`, `null`, or `http://127.0.0.1:<other-port>` / `localhost:<other-port>` | 403 | T-FR35-AC2 |
+| `/rpc` | POST | Bearer ok | ok | `http://127.0.0.1:<port>` or `http://localhost:<port>` | 200 | T-FR35-AC2 |
 | `/rpc` | POST | missing / wrong | ok | ok | 401 | T-FR35-AC1 |
 | `/rpc` | POST `text/plain` | Bearer ok | ok | ok | 200 with `-32600` body, nothing dispatched | T-FR34-AC1 |
 | `/rpc` | GET | — | ok | — | 405 | T-FR34-AC1 |
 | `/rpc` | POST, body 2 MiB + 1 | Bearer ok | ok | ok | 413 with `-32600` body | T-FR34-AC1 |
-| `/ui`, `/ui/`, `/ui/index.html` | GET | none | ok | any / absent | 200, Content-Type whitelist, Content-Length, `Cache-Control: no-store`, CSP on `.html` | T-FR04-AC2 |
-| `/ui/..`, `/ui/%2e%2e/state.json`, `/ui/..\x`, `/ui/\0`, `/ui//abs` | GET | none | ok | — | 404 (no traversal, no listing) | T-FR04-AC2 |
-| `/ui/…` | POST / PUT | — | ok | — | 405 | T-FR04-AC2 |
+| `/rpc` or `/ui/…` | request line > 8192 bytes | — | — | — | 400, nothing dispatched | T-FR34-AC1 |
+| `/ui`, `/ui/`, `/ui/index.html` | GET | none | ok | any / absent | 200, Content-Type whitelist, Content-Length, `Cache-Control: no-store`, CSP on `.html` | T-FR34-AC5, T-FR04-AC2 |
+| `/ui/..`, `/ui/%2e%2e/state.json`, `/ui/..\x`, `/ui/\0`, `/ui//abs` | GET | none | ok | — | 404 (no traversal, no listing) | T-FR34-AC5, T-FR04-AC3 |
+| `/ui/…` | POST / PUT | — | ok | — | 405 | T-FR34-AC5 |
+| `/ui/…`, `/rpc` | any | — | wrong Host | — | 403 | T-FR35-AC2 |
 | `/other` | any | — | ok | — | 404 | T-FR34-AC1 |
 | any | malformed HTTP framing | — | — | — | 400, empty body | T-FR54-AC1 |
+
+CORS: no `Access-Control-Allow-*` header on any response, either route (FR-34 AC5, FR-35 AC3).
 
 ---
 
@@ -209,7 +222,7 @@ Not read (out of this ask's scope): any code, `docs/rea-evidence/*`, `AGENT.md`,
 | T-FR01-AC1 | [M] | Clean Windows 10 22H2 x64 VM and clean Windows 11 x64 VM (no dev tools); run installer as standard user; launch | No UAC prompt; Blood IDM starts |
 | T-FR01-AC2 | [M] | Install, create a job, uninstall without "remove user data"; then repeat with it checked | Without: program binaries, NMH manifests and both Chrome/Firefox registry keys gone, `%LOCALAPPDATA%\BloodIDM\` intact. With: user data gone |
 | T-FR01-AC3 | [M] | Run installer on ARM64 Windows; list release artifacts | Exits non-zero and prints `Blood IDM requires Windows 10/11 x64.`; no Linux or macOS package listed |
-| T-FR01-AC4 | [M] | Clean VM: start installer, record time to first window opening from the install log | < 5 minutes, value present in the install log (format/location unspecified — G-18) |
+| T-FR01-AC4 | [M] | Clean VM: run the PI fresh-VM run; read `logs/install_<date>.md` | Elapsed seconds (installer start → first window opening) < 300; the file records VM image, installer start time, first-window time, elapsed seconds |
 
 ### FR-02 — 100 % Blood core (v1.0)
 
@@ -232,9 +245,9 @@ Not read (out of this ask's scope): any code, `docs/rea-evidence/*`, `AGENT.md`,
 
 | ID | Kind | Input / steps | Pass condition |
 |---|---|---|---|
-| T-FR04-AC1 | [E] | Load `ui/` offline via the shell stub; read CSP; dependency scan | Loads offline; CSP = `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'`; no `unsafe-inline`/`unsafe-eval`; only JS dependency is `ui/vendor/anime.min.js` |
-| T-FR04-AC2 | [E]/[P] | Request the document and read `window.location`; record every request during a full screen tour; `GET /ui/index.html` raw; traversal/`POST /ui/…` rows of §3.10; `fetch` from `http://evil.example` page | Document URL is `http://127.0.0.1:<port>/ui/`; every `fetch`/XHR goes to `http://127.0.0.1:<port>/rpc` with `Origin: http://127.0.0.1:<port>`; no other origin in the trace; `/ui/` route rows pass; foreign-origin request → 403. **Path/serving is contested — G-01** (ui-spec §1 / AC-UI-13 say `/app/`; ADR 0001 Amendment A says a separate `<ui-port>`); this row tests the FR-04 reading |
-| T-FR04-AC3 | [S]/[E] | Search HTML/JS/CSS for token literals; capture DOM + console + logs at runtime | Token only in the shell-injected runtime config; not in any file, attribute, source or log |
+| T-FR04-AC1 | [E] | Load the page offline via `ui-harness`; read the CSP response header; dependency scan | Loads offline; CSP = `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'`; no `unsafe-inline`/`unsafe-eval`; only JS dependency is `ui/vendor/anime.min.js` |
+| T-FR04-AC2 | [E]/[P] | Read `window.location`; record every request during a full screen tour; `GET /ui/index.html`, `/ui`, `/ui/` raw; `fetch` from an `http://evil.example` page | Document URL is `http://127.0.0.1:<api-port>/ui/index.html`; every `fetch`/XHR is same-origin `POST http://127.0.0.1:<api-port>/rpc`; every `/rpc` request carries `Origin: http://127.0.0.1:<api-port>`; trace has no other origin, no `Origin: null`, no other port; foreign-origin request → 403 |
+| T-FR04-AC3 | [S]/[E] | Search HTML/JS/CSS for token literals; capture DOM + console + logs; request `/ui/../api.json`, `/ui/%2e%2e/api.json` | Token only in the shell-injected config object; not in any file, attribute, source or log; `/ui/…` needs no token and never serves a file outside `ui_root` (404) |
 
 ### FR-05 — URL acceptance and normalization (v1.0)
 
@@ -318,7 +331,7 @@ Not read (out of this ask's scope): any code, `docs/rea-evidence/*`, `AGENT.md`,
 |---|---|---|---|
 | T-FR13-AC1 | [BM]/[I] | Loopback 1 Gbps, global `speed_cap_bps=512000`, three active jobs, 35 s (5 s warm-up + 30 s) | Each job averages 512 KB/s ±10 %; no job's 1 s window > 512 000 + 65 536 B; aggregate may be up to 3 × 512 KB/s |
 | T-FR13-AC2 | [BM]/[I] | Global 1 MB/s; job A cap 100 KB/s; other jobs uncapped | A averages 100 KB/s ±10 %; each other job averages ≤ 1 MB/s ±10 % and > 100 KB/s |
-| T-FR13-AC3 | [U]/[I] | `effective_cap_bps` table; `Limiter.pace` with fixed clock; `job.set_limits` cap on a running job; clear it; graceful stop/pause with `speedCapBps` kept | null = unlimited; change ≤ 1 s; clear restores full speed ≤ 1 s; `speedCapBps` survives pause/resume |
+| T-FR13-AC3 | [U]/[I] | `effective_cap_bps` table; `Limiter.pace` with fixed clock; `job.set_limits` cap on a running job; clear it; pause/resume with `speedCapBps` kept | null = unlimited; change ≤ 1 s; clear restores full speed ≤ 1 s; `speedCapBps` survives pause/resume |
 | T-FR13-AC4 | [BM]/[I] | Two or three capped jobs; pause one; separately remove one | Remaining jobs' average rates unchanged (±10 % vs before) |
 
 ### FR-14 — Assembly and finalization (v1.0)
@@ -379,7 +392,7 @@ Not read (out of this ask's scope): any code, `docs/rea-evidence/*`, `AGENT.md`,
 
 | ID | Kind | Input / steps | Pass condition |
 |---|---|---|---|
-| T-FR20-AC1 | [P] | `mock-tls`: self-signed, expired, wrong hostname; plaintext listener on the same host; run 5 s then pause/cancel | Every attempt fails at the handshake: 0 HTTP request bytes sent, 0 bytes saved; job stays `connecting`/`downloading` (never `complete`, never `error`); retries follow FR-12 (≥ 3 attempts seen at `mock-tls`, one failed handshake per attempt per D-1); no plain-HTTP request; pause/cancel ends the retries |
+| T-FR20-AC1 | [P] | `mock-tls`: self-signed, expired, wrong hostname; plaintext listener on the same host; run ≥ 5 s then pause/cancel | Each attempt fails at the handshake: the test TLS server records a handshake attempt and receives 0 HTTP request bytes; 0 bytes saved; job stays `connecting`/`downloading` (never `complete`, never `error`); the server's attempt log follows FR-12 AC1 backoff (1, 2, 4, 8, 16, 32 s ±10 %); no plain-HTTP request; pause/cancel ends the retries |
 | T-FR20-AC2 | [P] | TLS 1.2-only server; TLS 1.3 server; `http://` URL | Both TLS servers complete; plain http completes without TLS |
 | T-FR20-AC3 | [P]/[U] | Capture ClientHello ALPN list; inspect first bytes after handshake | ALPN only `http/1.1`; no `PRI * HTTP/2.0` preface |
 | T-FR20-AC4 | [P] | TLS failure fixture (handshake reset / stall); watch job state, attempts, part files | Job never set to `error` by the TLS failure itself; attempts counter increases; no `part-*` receives bytes |
@@ -390,7 +403,7 @@ Not read (out of this ask's scope): any code, `docs/rea-evidence/*`, `AGENT.md`,
 |---|---|---|---|
 | T-FR21-AC1 | [P] | DEFERRED (v1.1): mock HTTP proxy; http and https URLs; bypass-listed host | `GET http://host/path` and `CONNECT host:443`; bypass host goes direct |
 | T-FR21-AC2 | [P] | DEFERRED: wrong proxy credentials; unreachable proxy | `auth`; `network` after FR-12 retries, no direct request |
-| T-FR21-AC3 | [E] | v1.0: set proxy mode + fields on the Settings screen; restart UI/engine; reopen | Values persist across restart (shell preferences). Storage file name contested — G-04 |
+| T-FR21-AC3 | [E] | v1.0: select each proxy mode + fields in Settings, restart UI/engine, reopen | **BLOCKED — G-26** (intra-FRD contradiction): FR-21 AC3 (v1.0) requires the selected mode and fields to persist across restart, but FR-49 (1520-1521, 1552-1556) and ui-spec §2.6 (234) make the proxy fields pending-v1.1 disabled and not saveable. Under the FRD's FR-49 reading: controls are disabled and nothing can be selected or saved (test asserts disabled + pending note). Under FR-21 AC3: round-trip persistence of `proxy.*` shell prefs |
 
 ### FR-22 — FTP (v1.1)
 
@@ -408,7 +421,7 @@ Not read (out of this ask's scope): any code, `docs/rea-evidence/*`, `AGENT.md`,
 | T-FR23-AC1 | [P] | DEFERRED: `vod20.m3u8` with `seg-0.ts` … `seg-19.ts` | Output SHA-256 == concatenation of the 20 segments in sequence order; `bytesTotal` == sum of the 20 segment lengths |
 | T-FR23-AC2 | [P] | DEFERRED: `EXT-X-BYTERANGE`, `EXT-X-MAP`, `EXT-X-DISCONTINUITY` fixtures | Byte-range offset/length honoured; map downloaded once and prepended; discontinuity concatenates in order |
 | T-FR23-AC3 | [P] | DEFERRED: no `EXT-X-ENDLIST`; `EXT-X-KEY:METHOD=AES-128` | Both → `error` `unsupported` immediately, message names the reason; no partial output |
-| T-FR23-AC4 | [P] | DEFERRED: segment 5 returns 404 persistently, then fix and resume/retry | **BLOCKED — G-19** ("retried per FR-12" but FR-12 makes 404 permanent, never retried); completed segments not re-downloaded is testable |
+| T-FR23-AC4 | [P] | DEFERRED: segment 5 returns 404; then fix the server and `job.resume` | `error` `http` at once, no retry (404 is permanent); segments 0–4 stay committed in their part files; `job.resume` downloads only the missing segments (no re-download of 0–4) |
 | T-FR23-AC5 | [P] | DEFERRED: master with `BANDWIDTH` 500000 / 2000000 / 800000 | Picks 2000000 and downloads its media playlist |
 
 ### FR-24 — DASH (v1.1)
@@ -424,7 +437,7 @@ Not read (out of this ask's scope): any code, `docs/rea-evidence/*`, `AGENT.md`,
 
 | ID | Kind | Input / steps | Pass condition |
 |---|---|---|---|
-| T-FR25-AC1 | [I] | `media.found` twice with same `(url, pageUrl)`; push `MEDIA_TABLE_MAX` (512) distinct entries; re-report the oldest; restart engine and re-report an entry | Duplicate pair → same `mediaId`; re-reported dropped entry → new `mediaId`; after restart → new `mediaId`: **BLOCKED — G-03** (session counter restarts at `m1`, so a first call after restart returns the same string); workaround probe: report another entry first, then the old entry, expect a different id |
+| T-FR25-AC1 | [I] | (a) `media.found` twice with same `(url, pageUrl)` in one run; (b) push `MEDIA_TABLE_MAX` (512) distinct entries, then re-report the oldest; (c) restart engine, then `media.found` for the first entry of the previous run | (a) same `mediaId`; (b) dropped entry → a new id (≠ the old one); (c) after restart the table is empty and the first call returns `m1` again — ids are `m<decimal>` from a session counter restarting at 1, valid only for the current run (not persisted, never compared across restarts) |
 | T-FR25-AC2 | [P] | `media.found` with `kind:"hls"`, `.m3u8` URL; then `kind:"bogus"` | First accepted (`mediaId`); second → `E_INVALID_PARAM`, `data.field="kind"` |
 | T-FR25-AC3 | [P] | DEFERRED: the 15 vectors of FR-25 AC3 (table-driven) | Each row's kind: (1) `/a.m3u8` → hls; (2) `application/vnd.apple.mpegurl` → hls; (3) `/a.m3u8?token=x` → hls; (4) `/a.mpd` → dash; (5) `application/dash+xml` → dash; (6) `video/mp4` → media; (7) `audio/mpeg` → media; (8) `/a.mp4` + octet-stream → media; (9) `/a.ts` + `video/mp2t` → media; (10) `/a.webm` + octet-stream → media; (11) `/a.m3u8` + `text/html` → other; (12) `/a.zip` → other; (13) `/a.pdf` → other; (14) `/img.png` → other; (15) `/page?file=a.m3u8` + `text/html` → other |
 | T-FR25-AC4 | [P] | DEFERRED: add `.m3u8` / `.mpd` manifest URL | Stream job; `bytesDone` = committed segment bytes, `bytesTotal` = sum of known lengths or null; segment plan in `job.details.segments` |
@@ -433,7 +446,7 @@ Not read (out of this ask's scope): any code, `docs/rea-evidence/*`, `AGENT.md`,
 
 | ID | Kind | Input / steps | Pass condition |
 |---|---|---|---|
-| T-FR26-AC1 | [I] | Queue, concurrency 2, 5 jobs (4 MiB ranged each); sample states; let one finish | `running` (connecting + downloading + assembling) never > 2 and is 2 while jobs wait; at most 2 in connecting/downloading (the AC's "exactly 2" holds only outside assembling — G-11, D-3); next starts within 1 s of a completion |
+| T-FR26-AC1 | [I] | Queue, concurrency 2, 5 jobs (4 MiB ranged each); sample states; let one finish | Exactly 2 jobs are running (`connecting`, `downloading` or `assembling`; an `assembling` job holds a slot) at any time; `running` never > 2; next starts within 1 s of a completion |
 | T-FR26-AC2 | [I] | Queue, concurrency 1: job A fails (404), job B queued; fake clock; then `retryCap=2` | A → `error`, moved to end, B starts; A re-run exactly 30 s later. `retryCap=2`: retried once (attempts 1 < 2); after the second failure attempts = 2, no third run, stays `error` |
 | T-FR26-AC3 | [I] | Queue Q: two downloading jobs + one user-paused job + one assembling job; `queue.stop` Q; `queue.start` Q | connecting/downloading → `paused` within 1 s (`pauseOrigin = queue_stop`); assembling finishes; `queue.start` resumes queue-paused (and quota-paused) jobs; user-paused stays `paused` |
 | T-FR26-AC4 | [I] | User queue Q with queued + error jobs; `queue.remove` Q; `queue.remove` Main; check files | Jobs move to Main in order; Main → `E_INVALID_PARAM` `field:"queue"`; no job record or file deleted |
@@ -472,9 +485,9 @@ Not read (out of this ask's scope): any code, `docs/rea-evidence/*`, `AGENT.md`,
 | ID | Kind | Input / steps | Pass condition |
 |---|---|---|---|
 | T-FR30-AC1 | [I] | Existing `a.zip` at destination: (a) successful download of `a.zip`, (b) failed (404) download, (c) cancelled download | (a) replaced atomically — complete new content, never a partial file, old intact until the final rename; (b)+(c) old `a.zip` byte-identical |
-| T-FR30-AC2 | [I]/[E] | Add same canonical URL (case / default port / fragment differ) while first is active; again after complete or cancelled; UI dialog: Resume existing item; Overwrite existing file | Active → `E_DUPLICATE` with `data.jobId` of the existing job; after complete/cancelled the add succeeds; UI Resume selects the existing job, adds nothing. "Overwrite existing file adds the job" — **BLOCKED — G-02** (add still returns `E_DUPLICATE` while the first job is active) |
+| T-FR30-AC2 | [I]/[E] | Add same canonical URL (case / default port / fragment differ) while first is active; again after complete or cancelled; engine-level replacement: `job.cancel` the existing job then `download.add` again; UI dialog: Resume existing item (on a paused/error existing job); check numbered copy / Overwrite | Active → `E_DUPLICATE` with `data.jobId`; after complete/cancelled (or after `job.cancel`) the add succeeds; UI Resume selects the existing job and resumes it when paused/error, adds nothing; Save as numbered copy and Overwrite existing file are disabled with the note `Not enforced yet (engine conflict policy pending)`; no API call creates a second job for an active duplicate URL (D-1; ui-spec §2.2 conflicts — G-02/G-06) |
 | T-FR30-AC3 | [U]/[I] | Names `..`, `a/b`, `a\b`, `CON`, `NUL.txt`, `..\..\x` as `filename` in `download.add` and in `Content-Disposition`; watch the filesystem during the run | Sanitized per FR-18 before any write; destination always inside the job folder |
-| T-FR30-AC4 | [I]/[E] | DEFERRED (v1.1): numbered-copy mode; "Ask" default; remembered choice | `a (1).zip`, `a (2).zip`; Ask opens the dialog; remembered choice applied |
+| T-FR30-AC4 | [I]/[E] | DEFERRED (v1.1): numbered-copy mode; explicit Overwrite conflict choice in `download.add` allowing a second job for an active duplicate URL; "Ask" default; remembered choice | `a (1).zip`, `a (2).zip`; Overwrite choice adds the job; Ask opens the dialog; remembered choice applied |
 | T-FR30-AC5 | [U]/[I] | DEFERRED (v1.1): destination through conflict-policy input | Single sanitized file name inside the job folder |
 
 ### FR-31 — State store layout and atomicity (v1.0)
@@ -504,23 +517,24 @@ Not read (out of this ask's scope): any code, `docs/rea-evidence/*`, `AGENT.md`,
 | T-FR33-AC1 | [U]/[I] | Table over every catalogue key (`engine-spec §4.5`): default, min, max, wrong type, out-of-range; `settings.get` with an unknown key | Defaults/bounds per table; `settings.set` invalid → `E_INVALID_PARAM`, `data.field="values.<key>"`; `settings.get` unknown key → `data.field="<key>"` |
 | T-FR33-AC2 | [I] | `settings.set` one valid + one invalid key; valid batch; restart | First: nothing applied; valid batch applied and survives restart |
 | T-FR33-AC3 | [I] | `settings.get {}` | Exactly `capture.file_types` and `capture.excluded_sites` |
-| T-FR33-AC4 | [U]/[I] | `state.json` with settings section missing / corrupt | Falls back to defaults; engine still starts. Warning channel unspecified — **G-15** (does the whole index get quarantined per FR-32 or is the section merged with defaults?) |
+| T-FR33-AC4 | [U]/[I] | (a) `state.json` with one settings key absent (C10); (b) `state.json` with a wrong-typed or out-of-range settings value; (c) corrupt JSON | (a) key gets its catalogue default on load, index not quarantined; (b)+(c) whole index quarantined as `state.json.corrupt-<unix>`, `engine.log` line `quarantined <path> -> <new path>`, defaults seeded, engine keeps running — no partial or per-section recovery |
 
 ### FR-34 — Local API transport and descriptor (v1.0)
 
 | ID | Kind | Input / steps | Pass condition |
 |---|---|---|---|
-| T-FR34-AC1 | [P] | §3.10 rows for `/rpc`: valid call; `-32700`; batch array; missing `id`; wrong `jsonrpc`; `-32601`; `params` array → `-32602`; every `-32000` + `data.code`; `Content-Type: text/plain` → 200 `-32600`; `POST /other` → 404; `GET /rpc` → 405; 2 MiB + 1 → 413 | Every row matches `engine-spec §6.4`; other responses HTTP 200. (FR-34 description still says only `POST /rpc` exists — G-09; the `/ui/` rows are in §3.10 under T-FR04-AC2) |
+| T-FR34-AC1 | [P] | §3.10 rows for `/rpc`: valid call; `-32700`; batch array; missing `id`; wrong `jsonrpc`; `-32601`; `params` array → `-32602`; every `-32000` + `data.code`; `Content-Type: text/plain` → HTTP 200 with `-32600` and nothing dispatched; `POST /other` → 404; `GET /rpc` → 405; 2 MiB + 1 body → 413 with `-32600` body; batch/no `id` → `-32600`; request line > 8192 bytes → rejected (400) | Every row matches `engine-spec §6.4` / §6.1; other JSON-RPC responses HTTP 200 |
 | T-FR34-AC2 | [I] | Connect to the LAN address :port; inspect listening sockets; check outbound connections | LAN connect fails; listener `127.0.0.1` only; no outbound connection from the API |
 | T-FR34-AC3 | [I] | While running read `api.json` (fields, token `^[0-9a-f]{64}$`, port, live pid); clean exit; kill -9 then restart | Exactly 4 fields; port accepts; file gone after clean exit; stale file replaced at next start with a new token |
 | T-FR34-AC4 | [I] | `download.add` against a blackhole server | Returns `{jobId}` within 30 s; transfer runs in background; every method < 30 s |
+| T-FR34-AC5 | [P] | Same listener: `GET /ui/index.html`; `GET /ui/../api.json`; `GET /ui/%2e%2e/api.json`; `GET /ui/nope`; `POST /ui/index.html`; `GET /ui` and `GET /ui/`; `POST /rpc` response headers | `GET /ui/index.html` → 200 without any token, with the CSP header; both traversal paths → 404; `GET /ui/nope` → 404; `POST /ui/index.html` → 405; `/ui` and `/ui/` → 200 serving `index.html`; no CORS header on either route |
 
 ### FR-35 — Local API token auth and origin guard (v1.0)
 
 | ID | Kind | Input / steps | Pass condition |
 |---|---|---|---|
 | T-FR35-AC1 | [P] | No token; wrong token; token from a previous run; then `job.list` | Each → 401, body `{"jsonrpc":"2.0","id":null,"error":{"code":-32001,"message":"unauthorized"}}`; no state change |
-| T-FR35-AC2 | [P] | `Host: evil.example`; `Origin: http://evil.example`; `Origin: null`; `Host: 127.0.0.1:<port>` with no Origin; with `Origin: http://127.0.0.1:<port>` | 403 for the first three; 200 for the last two. (The real UI document's origin depends on G-01) |
+| T-FR35-AC2 | [P] | `/rpc`: `Host: evil.example`; `Origin: http://evil.example`; `Origin: null`; `Origin: http://127.0.0.1:<other-port>`; `Origin: http://localhost:<other-port>`; `Host: 127.0.0.1:<port>` with no Origin / with `Origin: http://127.0.0.1:<port>` / with `Origin: http://localhost:<port>`. `/ui/…`: `Host: evil.example` (403); correct Host with no Origin (200) | 403 for `evil.example` Host on either route and for the five non-accepted origins; 200/accepted for no Origin (NMH), `http://127.0.0.1:<port>` (the `/ui/` page), `http://localhost:<port>` |
 | T-FR35-AC3 | [P]/[B] | Response headers; `fetch` from an `http://evil.example` page to the API | No `Access-Control-Allow-*`; browser cannot read a response |
 | T-FR35-AC4 | [S]/[I] | Scan responses, errors, `engine.log`, console for the token; check `api.json` DACL; compare tokens across two starts | Token absent; owner-only DACL; tokens differ |
 | T-FR35-AC5 | [U]/[R]/[P] | Unit: `token_matches` equal, one byte different (position 0 and 63), 63 chars, 65 chars, uppercase hex, non-hex; HTTP: those Bearer values → 401; review the XOR loop | `true` only for equal valid tokens; malformed → 401; review confirms all 64 positions are XORed with no early exit (`engine-spec §6.8`) |
@@ -557,7 +571,7 @@ Not read (out of this ask's scope): any code, `docs/rea-evidence/*`, `AGENT.md`,
 
 | ID | Kind | Input / steps | Pass condition |
 |---|---|---|---|
-| T-FR39-AC1 | [P] | Contract test per method (`hello`, `ping`, `download.add`, `download.batch`, `media.found`, `job.status`, `job.pause`, `job.resume`, `job.cancel`, `settings.get`, `settings.set`) against `mock-engine`; two requests answered out of order | Happy path + each error row (`nmh-protocol §9.1`); `id` echoed verbatim; correlation by `id` works out of order |
+| T-FR39-AC1 | [P] | Contract test per method (`hello`, `ping`, `download.add`, `download.batch`, `media.found`, `job.status`, `job.pause`, `job.resume`, `job.cancel`, `settings.get`, `settings.set`) against `mock-engine`; two requests answered out of order; duplicate replacement recipe (`job.cancel` + `download.add`, `nmh-protocol §6.4`) | Happy path + each error row (`nmh-protocol §9.1`); `id` echoed verbatim; correlation by `id` works out of order; `E_DUPLICATE` then `job.cancel {jobId}` then same `download.add` → `{jobId}` |
 | T-FR39-AC2 | [FZ] | Matrix F1–F6 (10 000 frames) via `nmh-pipe` | No host crash; stdout only valid frames; F1/F4 → port closed, exit 0; F2/F3/F5/F6 → documented error, port stays open |
 | T-FR39-AC3 | [P] | 8 193-char URL; 65 headers; 4 097-B header value; 501 cookies; 201 batch items; 65 settings keys; 17 in-flight requests against a stalled `mock-engine` | `E_TOO_LARGE` / `E_INVALID_PARAM` with the right `data.field` (+ `limit`); 17th in-flight → `E_BUSY` |
 | T-FR39-AC4 | [P]/[S] | Drive every method with cookie/Authorization sentinels against a running engine; scan all host messages and events | Token, cookie value and Authorization value absent from every response, error and event |
@@ -570,7 +584,7 @@ Not read (out of this ask's scope): any code, `docs/rea-evidence/*`, `AGENT.md`,
 |---|---|---|---|
 | T-FR40-AC1 | [I] | Engine stopped: `hello`, `ping`, `download.add`; start engine; `download.add` again on the same port | `hello` ok with `engine.status:"unavailable"`, `version:null`; `ping` → `{"engine":"unavailable"}`; `download.add` → `E_ENGINE_UNAVAILABLE`; after engine start the call succeeds without reopening the port |
 | T-FR40-AC2 | [I] | Restart engine (new token, new port); next call on the same port; replay old token against the new engine | Call succeeds by re-reading `api.json`; old token → 401 |
-| T-FR40-AC3 | [P] | `mock-engine` records every request | `Authorization: Bearer <token>` on every call; method/params match `nmh-protocol §10.4`; no method outside it; no pipelining on one connection |
+| T-FR40-AC3 | [P] | `mock-engine` records every request | `Authorization: Bearer <token>` on every call; method/params match `nmh-protocol §10.4`; no method outside it; no pipelining on one connection; the NMH never requests `/ui/…` |
 | T-FR40-AC4 | [P] | System proxy configured pointing at a capturing proxy; run NMH calls | No connection to the proxy or any host other than `127.0.0.1:<port>` |
 
 ### FR-41 — Browser download takeover (v1.0)
@@ -587,7 +601,7 @@ Not read (out of this ask's scope): any code, `docs/rea-evidence/*`, `AGENT.md`,
 | ID | Kind | Input / steps | Pass condition |
 |---|---|---|---|
 | T-FR42-AC1 | [B] | Fixture page: right-click link, image, video element, selected text with URLs, page | `download.add` (or batch) payloads contain URL, referer = page URL, cookies for the URL host, suggested name where present |
-| T-FR42-AC2 | [B] | Page with 50 links (with duplicates); page with 300 links | 50 links → 50 results in order after dedupe; 300 links → confirm list shows first 200 and the text `showing first 200 of 300`; confirming sends one `download.batch` with 200 items, 200 per-item results; remaining 100 not sent (FR-42 description still says "split or refused" — G-10) |
+| T-FR42-AC2 | [B] | Page with 50 links (with duplicates); page with 300 links | 50 links → 50 results in order after dedupe; 300 links → confirm list shows the first 200 and the text `showing first 200 of 300`; confirming sends one `download.batch` with 200 items, 200 per-item results; remaining 100 not sent |
 | T-FR42-AC3 | [B] | `javascript:`, `mailto:`, `ftp:` links; page with 0 links | Never sent; empty message, nothing sent |
 | T-FR42-AC4 | [B] | Batch with one invalid URL among valid ones | Other jobs created; per-item results returned |
 
@@ -622,40 +636,40 @@ Not read (out of this ask's scope): any code, `docs/rea-evidence/*`, `AGENT.md`,
 
 | ID | Kind | Input / steps | Pass condition |
 |---|---|---|---|
-| T-FR46-AC1 | [E] | Walk all six screens against a seeded engine; map every engine action (`engine-spec §6.5`) to a UI control; read the Add URL dialog fields | Six screens with the content, fields and actions of `ui-spec §2`; every engine action reachable by pointer and keyboard; Add URL has no username/password or description field (FR-48 / ui-spec §2.2; the FR-48 "save folder + Browse" phrase is stale — G-12) |
+| T-FR46-AC1 | [E] | Walk all six screens against a seeded engine; map every engine action (`engine-spec §6.5`) to a UI control; read the Add URL dialog, Categories and duplicate dialog fields | Six screens with the content, fields and actions of `ui-spec §2` as restated in FR-46: Completed lists `complete` + `cancelled` records; Categories has no remember-last-path switch / item count; Scheduler has no leave-queue toggle, completion-action controls pending; every engine action reachable by pointer and keyboard; Add URL has no save-folder, username/password or description field |
 | T-FR46-AC2 | [E] | Per screen force: slow first response (> 150 ms), empty data, API error, 3 consecutive failed polls / engine stopped | Skeleton after 150 ms with `aria-busy="true"`; empty state; error panel + Retry; offline banner after 3 failed polls, reconnect 1→10 s, manual Retry, `role="status"` |
 | T-FR46-AC3 | [E] | Playwright flow: Add URL → starts → pause → resume → complete → toast → Open folder; search/sort/filter; Dashboard quick actions | Each step visible; toast has Open / Open folder; rows match query and sort; Pause all / Resume all / Stop all map per P9 (`ui-spec §2.1`) |
-| T-FR46-AC4 | [E] | Make `settings.set` reject a value; make a job fail with a long error message (> 100 chars) | Control rolls back + error toast; row badge shows the engine error text truncated; inspector shows the full engine message verbatim. Truncation form: FR-46 says "CSS-ellipsised", ui-spec says first 80 chars + "…" — G-13 |
+| T-FR46-AC4 | [E] | Make `settings.set` reject a value; make a job fail with a long error message (> 400 chars) | Control rolls back + error toast; inline row/field error text is the first 80 characters + `…`; full `error.message` verbatim in the inspector and `title`; error toast shows up to 300 characters + `…` (D-2; ui-spec §3/§4 conflict — G-13) |
 | T-FR46-AC5 | [E] | Change quota and schedule on the engine side; reload screens | Dashboard quota bar (`usedBytes`/`limitBytes`) and Scheduler cards equal engine `quota.status` and queue/schedule state; no invented values |
 
 ### FR-47 — Item states, progress and inspector (v1.0)
 
 | ID | Kind | Input / steps | Pass condition |
 |---|---|---|---|
-| T-FR47-AC1 | [E] | Drive the engine through queued, connecting, downloading, paused, assembling, complete, error, cancelled; sample rows | Badge glyph + text, progress behaviour and enabled action set within 1 s: queued (sub-label Waiting for queue slot / Stopped), Downloading (Connecting / Downloading / Finishing parts), Paused, Complete, Error, Cancelled on Completed; Pause/Cancel disabled (`aria-disabled`) while assembling; no state not reported by the engine. Enabled action set follows `ui-spec §3` (FR-47 text still names a "Stop" action — G-08) |
+| T-FR47-AC1 | [E] | Drive the engine through queued, connecting, downloading, paused, assembling, complete, error, cancelled; sample rows and action buttons | Badge glyph + text, progress behaviour and enabled action set within 1 s: queued (sub-label Waiting for queue slot / Stopped; Start = `queue.start` on its queue, Pause, Cancel, Move to queue…, Properties), Downloading (Connecting / Downloading / Finishing parts; Pause, Cancel, Properties), Paused (Resume, Cancel, Move to queue…, Properties), Complete (Open file, Open folder, Re-download, Properties, Remove), Error (Retry = `job.resume`, Remove, Properties), Cancelled on Completed (Remove); Pause and Cancel disabled/`aria-disabled` while wire state is `assembling`; no item "Stop"; no state not reported by the engine |
 | T-FR47-AC2 | [E] | Known-size job at 50 %; unknown-size job | `aria-valuenow` integer 0–100, refreshed at most 1 Hz, equals engine percentage; unknown size → indeterminate bar, `aria-valuetext="size unknown"` |
-| T-FR47-AC3 | [E] | Inspector on a multi-segment job; on a range-refused job | Segment list equals `job.details.segments` (count, ranges, progress); range-refused shows the restart notice. (`job.details` has no `rangesSupported` flag — ui-spec §10 Q1) |
-| T-FR47-AC4 | [E] | Select rows; press `P` twice; press `Delete` then confirm; press `Delete` on a downloading row | `P` pauses then resumes where legal; `Delete` removes terminal rows after confirmation and cancels unfinished ones after confirmation (`ui-spec §7.2`) |
-| T-FR47-AC5 | [E]/[I] | Set per-item speed cap 100 KB/s and max connections in the inspector; read `job.set_limits`; clear cap; pause a capped job with "Keep speed cap" off | Both fields sent together in one `job.set_limits`; clearing sends `null`; takes effect per FR-13; with the toggle off the UI sends `speedCapBps:null` on pause |
+| T-FR47-AC3 | [E] | Inspector on a multi-segment job; on a range-refused job (server ignores `Range`) | Segment list equals `job.details.segments` (count, ranges, progress); the range-refused job shows the inline notice that the file will restart from the beginning (the data source for "range-refused" is not in `job.details` — G-24) |
+| T-FR47-AC4 | [E] | Select rows; press `P` twice; press `Delete` on a complete row and on a downloading row; confirm | `P` pauses then resumes where legal; `Delete` on a terminal row → `job.remove` after confirmation; on an unfinished row → `job.cancel` after confirmation (`ui-spec §7.2`) |
+| T-FR47-AC5 | [E]/[I] | Inspector: set speed cap 100 KB/s and max connections; read `job.set_limits`; clear both by blanking; pause a capped job with "Keep speed cap" off | Both values sent together in one `job.set_limits`; blank clears the field to `null`; takes effect per FR-13; with the toggle off the UI sends `speedCapBps:null` on pause |
 
 ### FR-48 — Add URL and duplicate/conflict dialogs (v1.0)
 
 | ID | Kind | Input / steps | Pass condition |
 |---|---|---|---|
-| T-FR48-AC1 | [E] | Paste three valid URLs; Start now; then Add to queue with a chosen user queue | Three jobs with auto-assigned categories/folders; Start now → `start:true` at the head of the selected queue (default Main; queue active); Add to queue → `start:false` in the chosen queue, at its end, stopped |
-| T-FR48-AC2 | [E] | One valid + one invalid line; then Cancel | Inline error under the box for the invalid line, nothing created for it; the valid line still creates a job; Cancel creates nothing |
-| T-FR48-AC3 | [E] | Active duplicate → dialog: Resume existing item; Overwrite existing file; Cancel | Dialog options per FR-48 (Resume / Overwrite / Cancel; no numbered copy, no "Remember" — ui-spec §2.2 still shows three options, G-06); Resume selects the existing job and creates no new job; Cancel adds nothing; **Overwrite creates the job — BLOCKED — G-02** (`download.add` returns `E_DUPLICATE` while the first job is active) |
+| T-FR48-AC1 | [E] | Paste three valid URLs; Start now; then Add to queue with a chosen user queue; inspect dialog fields | Three jobs with auto-assigned categories; Start now → `start:true` at the head of the selected queue (default Main; queue active); Add to queue → `start:false` in the chosen queue, at its end, stopped; destination path shown read-only; no save-folder input; category select defaults to "Auto" |
+| T-FR48-AC2 | [E] | One valid + one invalid line; 201 lines; then Cancel | Invalid line: inline `code` + `message` under the box, nothing created for it; the valid line still creates a job; 201 lines → inline `E_TOO_LARGE` and nothing sent; Cancel creates nothing |
+| T-FR48-AC3 | [E] | Active duplicate → dialog: inspect the three choices and the "Remember this choice" checkbox; choose Resume existing item (existing job paused, then error); Cancel | Dialog shows Resume existing item / Save as numbered copy / Overwrite existing file + "Remember this choice"; only Resume is functional — selects the existing job, calls `job.resume` when it is `paused`/`error`, creates no new job; numbered copy and Overwrite are disabled and show `Not enforced yet (engine conflict policy pending)`; Cancel adds nothing; no API call creates a second job for the active URL (D-1; ui-spec §2.2 conflicts — G-02/G-06) |
 | T-FR48-AC4 | [E] | Drop a URL on the window; press Ctrl+N | Dialog prefilled with the URL; Ctrl+N opens with focus in the URL box |
 
 ### FR-49 — Settings, categories, scheduler, quota screens (v1.0)
 
 | ID | Kind | Input / steps | Pass condition |
 |---|---|---|---|
-| T-FR49-AC1 | [E] | Edit every active Settings field from `ui-spec §2.6`; restart; enter out-of-bounds numeric values | Round-trips and survives restart; connections bounds 1–16; invalid input refused at the bound. Which fields are "active" is contested for "default save folder" and "capture enabled" — G-07 |
-| T-FR49-AC2 | [E] | Submit a bad schedule / out-of-range speed cap | Control rolled back with the engine's error message |
+| T-FR49-AC1 | [E] | Edit every active Settings field from the FR-49 list (temp folder, default connections, default speed cap, start-after-add, keep-speed-cap, per-site overrides, capture file types, capture excluded sites, appearance, 90 % quota-warning); restart; enter out-of-bounds values | Round-trips and survives restart; connections 1–16; speed cap 1–10⁹ KB/s, `0` rejected, blank → `null` (D-4); category/queue edits per AC3/AC4 (active/pending split per D-6; ui-spec §2.6 conflicts — G-07) |
+| T-FR49-AC2 | [E] | Submit a bad schedule / an out-of-range speed cap (0) | Control rolled back with the engine's error message |
 | T-FR49-AC3 | [E]/[I] | Edit schedule, concurrency (1–10), quota on the screen; fake-clock integration; retry cap blank / 0 / N | Schedule fires per FR-27; concurrency enforced; quota card equals `quota.status`; blank → `null`, `0` → no auto-retry, N → N attempts |
 | T-FR49-AC4 | [E] | Category add/edit/delete; New queue / Delete queue | Built-ins (incl. Other) have no edit/delete action; Main has no delete action; behaviour follows FR-29 / FR-26 |
-| T-FR49-AC5 | [E] | Check v1.1 fields (proxy, clipboard monitoring, completion actions, duplicate-address default): label, editability; change shell-only prefs and restart | v1.1 fields disabled with inline label and cannot be edited/saved; shell-only prefs persist across restart. **Contested — G-04** (file `<data_dir>\ui-settings.json` vs `ui-prefs.json`), **G-05** (label `Coming in v1.1` vs `Not enforced yet (v1.1)`), **G-07** (default folder / capture toggle active or pending) |
+| T-FR49-AC5 | [E] | Inspect each pending field (default save folder, clipboard monitoring, proxy mode/address/port/bypass, capture-enabled toggle, completion actions) and the two non-resume duplicate-dialog choices; try to edit/save; change active shell prefs (`reduceMotion`, `glassIntensity`, `startAfterAdd`, `keepSpeedCap`, `duplicateDefault`, 90 % quota-warning) and restart | Pending fields disabled, cannot be edited/saved, visible note `Not enforced yet (v1.1)` and `data-enforcement="pending"`; the two duplicate-dialog choices show `Not enforced yet (engine conflict policy pending)`; active shell prefs persist across restart in `%LOCALAPPDATA%\BloodIDM\ui-prefs.json` via `window.bloodShell` (D-5, D-6; ui-spec §2.6 conflicts — G-04, G-05, G-07; proxy status — G-26) |
 
 ### FR-50 — Glassmorphism design system and motion (v1.0)
 
@@ -680,9 +694,9 @@ Not read (out of this ask's scope): any code, `docs/rea-evidence/*`, `AGENT.md`,
 
 | ID | Kind | Input / steps | Pass condition |
 |---|---|---|---|
-| T-FR52-AC1 | [E] | `playwright test tests/ui`, incl. `tests/ui/perf-100-items.spec.ts`: 100 downloading items at 10 Hz, 10 s window after 2 s warm-up, trace recorded | From the trace / in-page probe: ≥ 95 % of inter-frame intervals ≤ 16.7 ms; no `longtask` > 50 ms; dropped frames < 5 % (D-2: delta > 25 ms; FR-52 says `DroppedFrames` counter — G-14); `document.querySelectorAll('*').length` < 4 000; computed-style scan ≤ 3 `backdrop-filter` elements per viewed screen |
-| T-FR52-AC2 | [E] | Same run: axe scan; test report | Axe passes (FR-51 AC3); trace attached to the report |
-| T-FR52-AC3 | [E] | 100 jobs against the live engine fixture at 10 Hz polling | Same thresholds as AC1; `job.list` p95 ≤ 50 ms |
+| T-FR52-AC1 | [E] | `playwright test tests/ui`, incl. `tests/ui/perf-100-items.spec.ts`: fixture API serves 100 `downloading` jobs advancing 1/10 of remaining bytes per 100 ms through the real `js/api.js` poll loop; 10 s window after 2 s warm-up | In-page rAF probe: ≥ 95 % of frame deltas ≤ 16.7 ms; `PerformanceObserver` `longtask`: none > 50 ms; dropped frames (delta > 25 ms) / total < 5 %; `document.getElementsByTagName('*').length` < 4 000; computed `backdrop-filter` ≠ `none` ≤ 3 per viewed screen (D-3; ui-spec §8.9 `DroppedFrames` conflict — G-14) |
+| T-FR52-AC2 | [E] | Same run: axe scan; test report | Axe passes (FR-51 AC3); Chromium trace (`Tracing.start`, `devtools.timeline` + `disabled-by-default-devtools.timeline.frame`) for the same window attached to the report |
+| T-FR52-AC3 | [E] | Same spec run once against a live engine fixture with 100 active jobs polled at 10 Hz | `job.list` p95 ≤ 50 ms and the AC1 frame thresholds hold |
 
 ### FR-53 — Clean-room provenance (v1.0)
 
@@ -700,7 +714,7 @@ Not read (out of this ask's scope): any code, `docs/rea-evidence/*`, `AGENT.md`,
 | T-FR54-AC1 | [FZ] | Matrix F1–F7: 10 000 malformed NMH frames + 10 000 malformed API requests | No crash, no hang, documented code each; engine still answers `ping` |
 | T-FR54-AC2 | [U]/[P] | CR/LF in a header value; headers named `Range`, `Host`, `Accept-Encoding`, `Cookie`; filename `..`, `a\b`; 300-byte name | Rejected or sanitized per `engine-spec §1.5`; no injected line in the encoded request bytes |
 | T-FR54-AC3 | [I] | Path traversal in `filename`; category folder relative or `..`; temp path | Rejected (`E_INVALID_PARAM`) or confined; nothing read/written outside the chosen directory |
-| T-FR54-AC4 | [FZ] | Nesting depth 9; 1 MiB + 1 NMH frame; 2 MiB + 1 API body | Rejected with documented code; RSS bounded (the FR-58 bound is 300 MB with 100 active jobs — G-20) |
+| T-FR54-AC4 | [FZ] | Matrix F8: 1,000 requests each with nesting depth 9, a > 1 MiB NMH frame, or a > 2 MiB API body; measure engine RSS before and after | Each rejected/closed at the bounded buffer (`MAX_HEADER_BYTES` 64 KiB, NMH 1 MiB, `API_MAX_BODY_BYTES` 2 MiB; engine-spec §6.7 inv 11); RSS after ≤ baseline + 32 MiB |
 
 ### FR-55 — Credentials, secrets, local data protection (v1.0)
 
@@ -741,43 +755,34 @@ Not read (out of this ask's scope): any code, `docs/rea-evidence/*`, `AGENT.md`,
 | ID | Kind | Input / steps | Pass condition |
 |---|---|---|---|
 | T-FR59-AC1 | [S] | Checklist review of FR-01..FR-59 ids, description, ≥ 1 AC, ≥ 1 Source | All 59 present; no empty or "TBD" AC/source |
-| T-FR59-AC2 | [M] | QA dry-run by someone who did not write the specs | Every FR id maps to ≥ 1 test with zero blocking questions — **still fails**: blocking gaps G-01, G-02, G-03 remain (§5) |
-| T-FR59-AC3 | [M] | Review each AC for input, observable, threshold; confirm manual ACs are flagged | Passes except the rows marked BLOCKED / contested in §5 |
-| T-FR59-AC4 | [S] | Check `docs/specs/README.md` for the freeze manifest (four spec files + two ADRs with commit hashes) | **Not present** — `docs/specs/README.md` is 4 lines, no hashes (manifest recorded by the gate owner at sign-off — G-22) |
+| T-FR59-AC2 | [M] | QA dry-run by someone who did not write the specs | Every FR id maps to ≥ 1 test; the remaining conflicts are doc contradictions (G-02, G-04 … G-07, G-13, G-14, G-17) resolved by the FRD-as-requirement-of-record reading (D-1 … D-6); **one blocking question remains: FR-21 AC3 (G-26)** — the dry run passes only after G-26 is fixed |
+| T-FR59-AC3 | [M] | Review each AC for input, observable, threshold; confirm manual ACs are flagged | Passes; manual/review-only ACs are tagged `[M]`/`[R]` in §4 |
+| T-FR59-AC4 | [S] | Check `docs/specs/README.md` for the freeze manifest (four spec files + two ADRs with commit hashes) | **Not present yet** — `docs/specs/README.md` is 4 lines, no hashes (recorded by the gate owner at sign-off — G-22) |
 
 ---
 
-## 5. Gaps — vague, contradictory or undecidable criteria (after spec fix `9ba027f`)
+## 5. Gaps remaining after spec fix `e8069e1`
 
-**Blocking gaps: G-01, G-02, G-03.** All other entries are wording conflicts, vague observables, external/manual items or a gate artifact.
+One AC is blocked inside the FRD itself: **FR-21 AC3** (G-26). Every other criterion has a determinate pass/fail in the FRD (requirement of record, FRD §5). What remains: **contradictions between the FRD and `ui-spec.md`** (the FRD reading is tested per D-1 … D-6 in §1 and the row names the gap), an implementation seam gap, stale cross-references, one external, one gate artifact and the expected manual items.
 
 | ID | Class | Spec sections | What is wrong | Needed to unblock |
 |---|---|---|---|---|
-| G-01 | BLOCKING / contradicting | ADR 0001 Amendment A (lines 107-127) vs FRD FR-04 (145-157), FR-35 AC2 (1036-1037), FRD §5 #5 (line 1776), `engine-spec §6.1` (route + guard) vs `ui-spec §1` (20-31) and `AC-UI-13` | Four accounts of the UI document origin: (1) ADR 0001 Amendment A — the **shell** serves `ui/` from its own loopback listener `http://127.0.0.1:<ui-port>`; (2) FR-04 + `engine-spec §6.1` — the **engine** serves `GET /ui/…` on the API listener, origin `http://127.0.0.1:<port>`; (3) `ui-spec §1`/`AC-UI-13` — the shell serves `/app/*` inside WebView2 at `http://127.0.0.1:<api-port>/app/index.html`; (4) the guard accepts only `http://127.0.0.1:<port>` / `http://localhost:<port>` — a separate `<ui-port>` origin is a different port and would get 403. Path prefix `/ui/` (FR-04 AC2) vs `/app/` (`AC-UI-13`; `engine-spec §6.1` notes it is "aligned to `/ui/` at PG"). | One mechanism, one port, one path prefix, one place that serves the document |
-| G-02 | BLOCKING / contradicting | FRD FR-30 AC2 (868-871), FR-48 AC3 (1432-1434) vs FRD FR-30 AC2 first sentence, `engine-spec §4.3 add_job` duplicate check, `nmh-protocol §6.4`, `engine-spec §4.3.4` | "Overwrite existing file adds the job" cannot happen: the dialog appears because the URL is an active duplicate, and `add_job` refuses any active job with the same canonical URL with `E_DUPLICATE` (FR-30 AC2 itself says so). No API lets the dialog bypass the duplicate check (e.g. replacing/cancelling the old job first). | Define what "Overwrite existing file" sends (cancel then add? add with a force flag? only offered when no active duplicate exists?) |
-| G-03 | BLOCKING / contradicting | FRD FR-25 AC1 (703-705) vs `engine-spec §4.3 MediaTable.found` (line 1250) | "After an engine restart the same entry returns a new `mediaId`": the id is `"m" + decimal` from a **session counter that restarts at 1**, so the first call after a restart returns `m1` again — the same string the same entry had before the restart when it was first. Not a new id. | Change the id shape (e.g. random/session prefix) or reword the AC (e.g. "ids from the new session's counter", testable only with another entry first) |
-| G-04 | Contradicting | FRD FR-33 (972), FR-49 description (1453-1454) and AC5 (1467-1470) vs `ui-spec §2.6` (shell preferences row) and `ui-spec §10` Q4 | Shell preference file name: `<data_dir>\ui-settings.json` (FRD) vs `%LOCALAPPDATA%\BloodIDM\ui-prefs.json` (ui-spec; ui-spec §10 Q4 itself asks to confirm the name). | Pick one file name |
-| G-05 | Contradicting | FRD FR-49 description (1454-1455) and AC5 (1467-1468) vs `ui-spec §2.6` (pending fields note; duplicate-address row) | Pending-field label: `Coming in v1.1` (FRD) vs `Not enforced yet (v1.1)` + `data-enforcement="pending"` (ui-spec); the duplicate-address row adds a third string `Not enforced yet (engine conflict policy pending)`. | One label string, one attribute |
-| G-06 | Contradicting | `ui-spec §2.2` (duplicate dialog) vs FRD FR-48 description (1425-1428) / AC3 (1432-1434), FR-30 AC2 | ui-spec §2.2 still describes the dialog with `Save as numbered copy / Overwrite existing file / Resume existing item` + "Remember this choice" (numbered copy marked pending); FR-48/FR-30 v1.0 say the dialog has Resume existing item / Overwrite existing file / Cancel and numbered copy + Remember are v1.1. | Align ui-spec §2.2 with FR-48 |
-| G-07 | Contradicting | `ui-spec §2.6` table ("Default save folder" = pending "Not enforced yet (v1.1)"; "Capture enabled toggle" = pending v1.1) vs FRD FR-49 description (1442-1455) and AC5 (1467-1470) | FR-49 lists "default save folder" among Downloads controls not marked disabled and puts "default folder" among active shell-only prefs; it lists "capture toggle" among Browser capture fields and omits it from the v1.1 list in AC5. ui-spec treats both as pending v1.1 fields. | State which is active in v1.0 |
-| G-08 | Contradicting | FRD FR-47 description (1383-1391) vs FR-46 action mapping (1359-1365) and `ui-spec §3` table | FR-47 still lists `queued → Start, Remove, Move to queue, Properties; downloading → Pause, Stop, Properties; paused → Resume, Stop, Properties`; FR-46 maps Pause and Stop both to `job.pause` and Remove on active to `job.cancel`; ui-spec §3 has no item "Stop" (Pause / Cancel / Properties for downloading; Start (`queue.start`), Pause, Cancel, Move to queue…, Properties for queued; Resume, Cancel, Move to queue…, Properties for paused). | Rewrite FR-47 description to the ui-spec §3 action names |
-| G-09 | Contradicting | FRD FR-34 description (992-995) vs `engine-spec §6.1` / `§6.3 handle` and FRD FR-04 AC2 | FR-34 says "Only `POST /rpc` with `Content-Type: application/json` is accepted (other path → 404, other method → 405)" — the same listener now serves `GET /ui/…` (200) and answers `POST /rpc` with another Content-Type by HTTP 200 + `-32600` body (`engine-spec §6.1`), which is not in FR-34's list. | Reword FR-34 to "of the JSON-RPC route" and add the Content-Type row |
-| G-10 | Contradicting | FRD FR-42 description (1238-1239) vs FR-42 AC2 (1244-1246) | Description: "sends `download.batch` (≤ 200 items per call; more is split into consecutive batches or refused with the limit reported)"; AC2: first 200 shown (`showing first 200 of 300`), one batch of 200, remaining 100 **not sent**. | Keep AC2's behaviour in the description |
-| G-11 | Contradicting | FRD FR-26 AC1 (750-752) vs `engine-spec §4.3.3 pump` | AC1 says "exactly 2 are `connecting`/`downloading` at any time"; `running` (the slot count) is connecting + downloading + **assembling**, so while one job is assembling only 1 is connecting/downloading and no third job starts. | Say "2 running (connecting/downloading/assembling)" |
-| G-12 | Contradicting | FRD FR-48 description (1412-1413) vs FR-48 description next paragraph (1414-1421) and `ui-spec §2.2` | FR-48's field list still names "save folder + Browse" in the dialog; ui-spec §2.2 and FR-29 say there is no free save-folder field (folder comes from the category). | Remove the field from the list |
-| G-13 | Contradicting | FRD FR-46 AC4 (1373-1374) vs `ui-spec §4` (offline/error paragraph), `§3` (error row), `AC-UI-12` | FR-46: "row badge shows a CSS-ellipsised error text"; ui-spec: inline row/field text is the first 80 characters + "…", inspector and `title` show the full message; toasts up to 300 characters + "…". CSS ellipsis is width-dependent and not 80 characters. | Pick one truncation rule |
-| G-14 | Contradicting | FRD FR-52 AC1 (1539-1543) vs `ui-spec §8.9` | Dropped frames: FR-52 says the `DroppedFrames` counter < 5 %; ui-spec defines dropped = frame delta > 25 ms (1.5 × 16.7) — an in-page probe, not a trace counter. | Pick one measurement |
-| G-15 | Vague | FRD FR-33 AC4 (981-982) vs `engine-spec §5.3.6 read_state` / `§4.3 boot` | "A missing or corrupt settings section in `state.json` falls back to defaults with a warning": warning channel unspecified (`engine.log` line? `quarantined` line?); `read_state` treats a schema violation as `Corrupt` → whole index quarantined (FR-32), so "settings section corrupt" vs "index quarantined" is not distinguished. | State whether the section is merged with defaults or the index is quarantined, and the log line |
-| G-16 | Vague | FRD FR-20 AC1 (570-573) vs `engine-spec §5.3.8` | "the connection log shows one TLS failure per attempt": no connection log is defined (engine-spec §5.3.8 fixes only `orphan`, `refused`, `quarantined` lines; other lines are free text). | Name the log/line, or drop the clause (D-1 uses `mock-tls` as the log) |
-| G-17 | Contradicting | FRD FR-49 description (1443 "default speed cap KB/s 0 = off") vs `ui-spec §2.6` Downloads row ("blank = off … 0 is not a valid value") | Off value of the speed cap field: `0` vs blank. | Align the two |
-| G-18 | Vague | FRD FR-01 AC4 (98) | "recorded in the install log" — log location and format unspecified. | Name the log file/line |
-| G-19 | Contradicting (v1.1) | FRD FR-23 AC4 (653-655) vs FR-12 description (350-352) and `engine-spec §3.3.4` (`Permanent { status }`) | "A 404 segment is retried per FR-12, then the job fails" — FR-12 makes 404 permanent (fails immediately, never retried); the second half ("a retry does not re-download completed ones") only makes sense for a later `job.resume`. | Reword: fails immediately; resume keeps completed segments |
-| G-20 | Vague | FRD FR-54 AC4 (1599-1600) vs FR-58 description (1684-1685) | "RSS stays within the FR-58 bound" — the FR-58 bound is 300 MB *with 100 active jobs*; there is no standalone memory bound for a single oversized request. | State the memory bound for this test |
-| G-21 | External | FRD FR-02 AC3 (116-117) | PC spike cites `AGENT.md:100-102`, outside `docs/specs` and `docs/adr`. | Point to the recorded spike evidence |
-| G-22 | Gate artifact | FRD FR-59 AC4 (1718-1720) | The freeze manifest is to be recorded in `docs/specs/README.md` by the gate owner at sign-off; the file is currently 4 lines with no hashes. | Record the manifest at sign-off |
-| G-23 | Manual (expected) | FRD FR-53 AC3 (1568-1569), FR-03 AC3 (134), FR-44 AC1 (1295-1297) | Counsel clean-room review and store lint results are external/manual — flagged `[M]` in §4, not a pass/fail test. | Keep as release-checklist evidence |
+| G-02 | Contradicting | FRD FR-30 description (869-872), AC2 (890-894), FR-48 description (1485-1489), AC3 (1500-1503) vs `ui-spec §2.2` (133-139), §10 Q2 (728-731); `nmh-protocol §6.4` (215-226) | FRD: dialog shows three choices + "Remember this choice"; only Resume existing item is functional; Save as numbered copy and Overwrite existing file are **disabled** with `Not enforced yet (engine conflict policy pending)`; no API path adds a second job for an active duplicate URL (engine recipe: `job.cancel` + `download.add`). ui-spec §2.2: dialog offers Resume / **Overwrite (adds the job)** / Cancel, numbered copy and Remember not shown; §10 Q2 says the engine needs an override so Overwrite adds the job. | Align ui-spec §2.2 / Q2 to the FRD (Overwrite disabled in v1.0) or add the override to `download.add` |
+| G-04 | Contradicting | FRD FR-33 (999), FR-49 description (1529), FR-49 AC5 (1557) vs `ui-spec §2.6` (215), `AC-UI-14` (686) | Shell-preference file: FRD says `%LOCALAPPDATA%\BloodIDM\ui-prefs.json`; ui-spec says `<data_dir>\ui-settings.json`. (The conflict flipped since gate 2.) | Pick one file name |
+| G-05 | Contradicting | FRD FR-49 description (1531), AC5 (1553-1554) vs `ui-spec §2.5` (199), §2.6 (220, 232, 234), `AC-UI-14` (687), §10 (720) | Pending-field label: FRD `Not enforced yet (v1.1)`; ui-spec `Coming in v1.1`. (Both use `data-enforcement="pending"`.) | Pick one label |
+| G-06 | Contradicting | FRD FR-30 description (869-872), FR-48 description (1485-1489), AC3 (1500-1503) vs `ui-spec §2.2` (133-139) | Dialog contents: FRD shows three choices + "Remember this choice" (numbered copy and Overwrite disabled); ui-spec shows Resume / Overwrite / Cancel and says numbered copy and Remember are not shown in v1.0. Also FRD: Resume calls `job.resume` when the existing job is paused/error; ui-spec: "opens and selects the existing job; adds nothing". | Align ui-spec §2.2 with FR-48 |
+| G-07 | Contradicting | FRD FR-49 description (1515-1518, 1523), AC5 (1552-1557) vs `ui-spec §2.6` table (230, 231, 237) | "Default save folder" and "Capture enabled toggle": FR-49 marks both **pending v1.1**; ui-spec marks both **active** shell preferences (`defaultSaveFolder`, `captureEnabled`). "Duplicate-address default": FR-49 makes `duplicateDefault` an **active** shell preference; ui-spec marks it a **v1.1 disabled** field. (Flipped since gate 2.) | Decide active vs pending for these three |
+| G-13 | Contradicting | FRD FR-46 AC4 (1422-1424) vs `ui-spec §3` (261), §4 (304), `AC-UI-12` (677-680) | Error text: FRD = inline first 80 characters + `…`, toast up to 300 characters + `…`; ui-spec = row badge single-line CSS ellipsis (`text-overflow: ellipsis`), toast full message wrapped (max width 420 px), no character limits. (Flipped since gate 2.) | Pick one truncation rule |
+| G-14 | Contradicting | FRD FR-52 AC1 (1634-1640) vs `ui-spec §8.9` (639-640), `AC-UI-9` (670-671) | Dropped frames: FRD = frames with delta > 25 ms / total < 5 %, measured by the in-page rAF probe; ui-spec = Chromium `DroppedFrames` trace counter, frame intervals from trace timestamps. (Flipped since gate 2.) | Pick one measurement |
+| G-17 | Contradicting | FRD FR-49 description (1513-1514), AC1 (1543-1545) vs `ui-spec §2.2` inspector (104), §2.6 (227) | Speed-cap off value: FR-49 = blank means off, `0` is rejected; ui-spec = `0` means off (sent as `null`). | Pick one (`blank` vs `0`) |
+| G-24 | Vague (seam) | FRD FR-47 AC3 (1460-1462), FR-47 description ("A non-rangeable (single-stream) job shows an inline notice…"); `ui-spec §10` Q1 (725-727); `engine-spec §6.5.3` `JobDetailsView` | The observable is testable (notice appears for a range-refused job), but `job.details` has no `rangesSupported` / range-refused field, so how the UI learns it is undefined. | Add `rangesSupported: bool` to `job.details` or state how to derive it |
+| G-25 | Stale text | `ui-spec §10` Q3 (732-734); ADR 0001 Amendment A (107-130, line 121) | ui-spec §10 Q3 says ADR 0001 lines 112-119 still describe a separate `<ui-port>` listener — the ADR is already revised to the API-port `/ui/` route; ADR line 121 still says ui-spec §1's `/app/` "is aligned to `/ui/` at PG" although ui-spec §1 now already uses `/ui/`. | Remove / refresh the stale notes |
+| G-26 | BLOCKING / contradicting (intra-FRD) | FRD FR-21 AC3 (611-612) vs FR-49 description (1521), AC5 (1552-1556), `ui-spec §2.6` (234) | **BLOCKING for T-FR21-AC3.** FR-21 AC3 (v1.0) requires the selected proxy mode and its fields to persist across a UI/engine restart; FR-49 and ui-spec §2.6 make the proxy fields pending-v1.1 **disabled** and not saveable, so no mode can be selected and the AC cannot pass as written. | Make FR-21 AC3 v1.1 too, or keep the proxy fields as active shell preferences |
+| G-21 | External | FRD FR-02 AC3 (118-119) | PC spike cites `AGENT.md:100-102`, outside `docs/specs` and `docs/adr`. | Point to the recorded spike evidence |
+| G-22 | Gate artifact | FRD FR-59 AC4 (1816-1818) | The freeze manifest is to be recorded in `docs/specs/README.md` by the gate owner at sign-off; the file is currently 4 lines with no hashes. | Record the manifest at sign-off |
+| G-23 | Manual (expected) | FRD FR-53 AC3 (1665-1666), FR-03 AC3 (136), FR-44 AC1 (1338-1339) | Counsel clean-room review and store lint results are external/manual — tagged `[M]` in §4. | Keep as release-checklist evidence |
 
-**Previously reported gaps (first gate) — status after `9ba027f`:** closed 41 of 46 (old numbering 01–17, 19–26, 28, 30–32, 34–45); partially closed and carried forward: old 18 → new G-01 (UI origin), old 27 → G-08 (FR-47 action names), old 29 → G-04/G-05/G-07 (shell prefs name, pending label, active fields), old 33 → G-22 (freeze manifest), old 46 → G-21 (PC spike). New in this pass: G-02, G-03, G-06, G-09 to G-20.
+**Closed in this pass (12):** G-01 (UI origin — single API-port listener with `GET /ui/…`; ADR 0001 Amendment A, FR-04, engine-spec §6.1, ui-spec §1, AC-UI-13), G-03 (`mediaId` session counter, FR-25 AC1), G-08 (FR-47 actions), G-09 (FR-34 routes + AC5), G-10 (FR-42 description), G-11 (FR-26 AC1 running includes assembling), G-12 (FR-48 field list), G-15 (FR-33 AC4 quarantine semantics), G-16 (FR-20 AC1 server attempt log), G-18 (FR-01 AC4 `logs/install_<date>.md`), G-19 (FR-23 AC4), G-20 (FR-54 AC4 memory bound).
 
 ---
 
@@ -786,9 +791,9 @@ Not read (out of this ask's scope): any code, `docs/rea-evidence/*`, `AGENT.md`,
 | Check | Result |
 |---|---|
 | FRs covered | FR-01 – FR-59 (all 59 have a subsection) |
-| ACs mapped | every AC in the current FRD §2 has a `T-…` row (count verified against `grep -n "^- AC" docs/specs/FRD.md`, see §7) |
-| Rows marked BLOCKED | T-FR25-AC1 (restart sub-case, G-03), T-FR30-AC2 (Overwrite half, G-02), T-FR48-AC3 (Overwrite, G-02) |
-| Rows with a contested reading | T-FR04-AC2 / T-FR35-AC2 UI origin (G-01), T-FR26-AC1 (G-11), T-FR46-AC4 (G-13), T-FR47-AC1 (G-08), T-FR49-AC1/AC5 (G-04, G-05, G-07), T-FR52-AC1 (G-14), T-FR33-AC4 (G-15), T-FR42-AC2 (G-10), T-FR34-AC1 (G-09), T-FR23-AC4 (G-19) |
+| ACs mapped | 249 ACs in the current FRD → 249 `T-…` rows (count check in §7) |
+| Blocked rows | T-FR21-AC3 (G-26) |
+| Rows carrying a documented conflict (FRD reading tested) | T-FR30-AC2, T-FR48-AC3 (G-02, G-06); T-FR49-AC1, T-FR49-AC5, T-FR21-AC3 (G-04, G-05, G-07, G-26); T-FR46-AC4 (G-13); T-FR52-AC1 (G-14); T-FR49-AC1 (G-17); T-FR47-AC3 (G-24) |
 | v1.1 ACs | FR-17 AC3, FR-21 AC1–2, FR-22 AC1–4, FR-23 AC1–5, FR-24 AC1–4, FR-25 AC3–4, FR-30 AC4–5 — listed, marked DEFERRED |
 | Matrices required by the ask | browser §3.1, HTTP/HTTPS/FTP/HLS/DASH §3.2, resume §3.3, pause/resume §3.4, speed cap §3.5, 1 GB 16-part §3.6, crash recovery §3.7, NMH fuzz §3.8, plus state×action §3.9 and API routes §3.10 |
 
@@ -796,7 +801,7 @@ Not read (out of this ask's scope): any code, `docs/rea-evidence/*`, `AGENT.md`,
 
 ## 7. What was verified in this run
 
-- Read the four specs and both ADRs in full at commit `9ba027f` (line counts in the source table); reviewed the spec diff of `9ba027f` (ADR 0001, FRD, engine-spec, nmh-protocol, ui-spec) to see which prior gaps were addressed.
-- AC-to-row count check run against the current FRD (see the command and result in the gate report).
+- Read the four specs and both ADRs at commit `e8069e1` (line counts in the source table) and reviewed the `e8069e1` diff (ADR 0001, FRD, engine-spec, nmh-protocol, ui-spec) to see which prior gaps were addressed and which flipped.
+- AC-to-row check run against the current FRD (command and result in the gate report).
 - `docs/specs/README.md` read: 4 lines, no freeze manifest (G-22).
 - **No test in this plan was executed** — no code, binary or harness exists yet.
