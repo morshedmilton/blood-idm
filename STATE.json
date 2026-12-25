@@ -1,14 +1,14 @@
 {
   "project": "blood-idm",
   "phase": "PD",
-  "currentTask": "engine: local api done",
+  "currentTask": "PD gate green",
   "gates": {
     "P0": "blocked",
     "PA": "done",
     "PB": "done",
     "PC": "done",
-    "PD": "in_progress"
+    "PD": "done"
   },
-  "lastGreenCommit": "afb40ba1f3095c88622053ee3aac5fbba5cc52b2",
+  "lastGreenCommit": "5c203d244351250a616ac5519ddbbb0dda114c5d",
   "updated": ""
 }
