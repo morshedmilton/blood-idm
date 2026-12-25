@@ -1,0 +1,15 @@
+Read-only Win32 probe of the running IDMan.exe window (no input sent, no download started).
+Method: Python ctypes calls to user32.EnumWindows, user32.EnumChildWindows,
+SendMessageW(hwnd, LVM_GETITEMCOUNT=0x1004), SendMessageW(hwnd, HDM_GETITEMCOUNT=0x1200),
+SendMessageW(hwnd, TVM_GETCOUNT=0x1105), SendMessageW(hwnd, TB_BUTTONCOUNT=0x418).
+Only counts and control class names are recorded; no item text, URL or label is read or stored.
+
+captured_utc: 2026-12-25T02:48:52Z
+pid: 5480
+main_window: hwnd=723402 class=#32770 visible=false (running hidden / minimised to tray)
+child_count: 16
+child_class_histogram: {'#32770': 1, 'Button': 6, 'Edit': 2, 'ReBarWindow32': 1, 'Static': 2, 'SysHeader32': 1, 'SysListView32': 1, 'SysTreeView32': 1, 'ToolbarWindow32': 1}
+listview hwnd=1378830 items(LVM_GETITEMCOUNT)=672
+header hwnd=983942 columns(HDM_GETITEMCOUNT)=12
+treeview hwnd=263062 nodes(TVM_GETCOUNT)=22
+toolbar hwnd=131926 buttons(TB_BUTTONCOUNT)=11

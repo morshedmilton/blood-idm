@@ -1,18 +1,8 @@
 # Queue, scheduler and persisted state
 
-Scope: static analysis of the installed licensed copy plus read-only observation of this machine's
-config footprint. IDMan.exe was never executed, no download was started, the IDM install folder was
-not modified, and only behavior was recorded — no product config key/value names, file-name
-patterns, strings or internal formats are reproduced here. Target SHA-256
-`2b73d262c841d23bf33633b84891288ad180b59e1efa75451db7fb65b39bbc02` (PE, image base 0x400000).
-Citations are VAs in that image + Ghidra 12.2 (headless scratch project, JDK 25); `FUN_` names are
-Ghidra labels at those entry VAs. Wide UI text located by the raw scan is cited as file offsets.
-
-Method: REA CLI `inspect-pe-imports` (evidence
-`ev_af4da939511ca1bd9d4bfde7f754599b75749c7dddf10b04606b96f6c858ee8d`) confirmed the OS registry,
-windowing and shell imports. REA's fresh Ghidra import hit its 330 s startup deadline
-(REA_GHIDRA_STARTUP_TIMEOUT_MS) and REA rejects opening an existing Ghidra project on Windows
-(`unsupported_host`), so deep procedure reading used Ghidra headless 12.2 on a scratch copy.
+Scope: static analysis of the installed licensed copy plus read-only observation of this machine's config footprint. IDMan.exe was never executed, no download was started, the IDM install folder was not modified, and only behavior was recorded — no product config key/value names, file-name patterns, strings or internal formats are reproduced here. Target SHA-256 `2b73d262c841d23bf33633b84891288ad180b59e1efa75451db7fb65b39bbc02` (PE, image base 0x400000). Citations are VAs in that image + Ghidra 12.2 (headless scratch project, JDK 25); `FUN_` names are Ghidra labels at those entry VAs. Wide UI text located by the raw scan is cited as file offsets.
+Method: REA CLI `inspect-pe-imports` (evidence `ev_af4da939511ca1bd9d4bfde7f754599b75749c7dddf10b04606b96f6c858ee8d`) confirmed the OS registry, windowing and shell imports. REA's fresh Ghidra import hit its 330 s startup deadline (REA_GHIDRA_STARTUP_TIMEOUT_MS) and REA rejects opening an existing Ghidra project on Windows (`unsupported_host`), so deep procedure reading used Ghidra headless 12.2 on a scratch copy.
+Machine-observation citations named "machine observation" below are read-only listings made on this machine (2026-12-25): registry key/value-name listing with `reg query` and PowerShell `Get-ChildItem`/`.Property`, and directory-entry listing with Python `os.walk` over the product's app-data folder. Names/values themselves are withheld.
 
 ## 1. Observed behaviors
 ### Categories
@@ -26,15 +16,15 @@ windowing and shell imports. REA's fresh Ghidra import hit its 330 s startup dea
   folder path, a remember-last-path flag, a site-only flag and a site list; visibility is stored
   above the per-category records. — save `FUN_004c93c0` @0x4c93c0, visibility `FUN_004c8e10`
   @0x4c8e10 (settings-area VA 0x71aecc; field VAs 0x71affc, 0x71b004, 0x71b010, 0x71b024); five
-  per-category records (one per default) were present on this machine.
+  per-category records (one per default) were present (machine observation).
 - Deleting a category removes its sub-record and rewrites the remaining list; when the last
   category is deleted a marker value is written at the category-settings root so default seeding
   is skipped on the next start. — `FUN_004ca2f0` @0x4ca2f0 (RegDeleteKeyW + marker write), marker
   check in `FUN_004ca4d0`.
 - Categories can combine an extension mask with a site-only allow list and "remember last path";
-  each download record keeps its selected category, and an unmatched type falls into a catch-all
-  category. — category fields above; UI text file offsets 0x40e81a, 0x40e9a6, 0x40f464, 0x40f508,
-  0x326d4c, 0x32b108.
+  each download record holds a category-id field (machine observation);
+  an unmatched type falls into a catch-all category. — category fields above; UI text file offsets
+  0x40e81a, 0x40e9a6, 0x40f464, 0x40f508, 0x326d4c, 0x32b108.
 
 ### Queues and ordering
 - Two queues are created on startup: id 1 (main download queue) and id 2 (synchronization queue);
@@ -46,7 +36,8 @@ windowing and shell imports. REA's fresh Ghidra import hit its 330 s startup dea
   area (VAs 0x7168b0, 0x7168a8). On load the per-queue record wins; if queue 1's record is absent
   the settings-area list is parsed as fallback. — save `FUN_0049e3b0` @0x49e3b0 (then
   `FUN_0049d8f0` @0x49d8f0 for id==1); load `FUN_0049ee60` @0x49ee60; fallback `FUN_0049e9a0`
-  @0x49e9a0; two per-queue records (data and schedule) were present for queue 1 in `%APPDATA%\IDM`.
+  @0x49e9a0; two per-queue records (data and schedule) were present for queue 1 in the app-data
+  area (machine observation).
 - Each download's queue membership is a membership field on its per-download record under the
   product's settings area (VA 0x716948); adding/moving sets it and rewrites both queue records,
   removing clears it to 0. — `FUN_0049e610` @0x49e610, `FUN_0049e730` @0x49e730, `FUN_0049e000`
@@ -59,10 +50,11 @@ windowing and shell imports. REA's fresh Ghidra import hit its 330 s startup dea
   list. — `FUN_0051c000` @0x51c000, `FUN_0049e000` @0x49e000; UI text file offsets 0x417cfa,
   0x417e36, 0x4180be, 0x3246dc.
 - A download-later action adds selected files to a chosen queue without starting them; a
-  queue-selection panel can be shown for that action and for batch/Get-All dialogs, and root-level
-  preferences remember panel visibility and the last chosen queue. — queued-message handlers
-  `FUN_004252d0` @0x4252d0 / `FUN_00424b20` @0x424b20 (refs to VAs 0x70d55c, 0x70d57c); UI text
-  file offsets 0x41c8e0, 0x41ca40, 0x415894; `CChooseQueueDlg` vftable 0x70d3ec.
+  queue-selection panel can be shown for that action and for batch/Get-All dialogs. — queued-message
+  handlers `FUN_004252d0` @0x4252d0 / `FUN_00424b20` @0x424b20 (refs to VAs 0x70d55c, 0x70d57c);
+  UI text file offsets 0x41c8e0, 0x41ca40, 0x415894; the queue-choice dialog's vtable is at
+  0x70d3ec. Root preferences for panel visibility and last-selected queue exist (machine
+  observation); that they are written/read by this dialog is INFERENCE (sites not traced).
 
 ### Start/stop, pumping and limits
 - Starting a queue marks it active and pumps its items: stopped/paused items start in list order,
@@ -103,25 +95,28 @@ windowing and shell imports. REA's fresh Ghidra import hit its 330 s startup dea
   `FUN_004863a0` @0x4863a0, `FUN_0045d470` @0x45d470 (state at `download+0x97c`); UI text file
   offsets 0x41ce04, 0x41cd7a, 0x41ce3e.
 - Delete removes selected downloads from every queue, asks the download object to shut down its
-  working state (`FUN_005c6c90`), removes the list entry and the record; deleting completed files
-  from disk as well is a separate opt-in shell file operation; confirmation prompts differ for
-  complete vs incomplete items and can be suppressed by two root-level preference values. —
-  `FUN_00465ca0` @0x465ca0 (reads both prompt-suppression flags, SHFileOperationA/W,
-  `FUN_0051bfa0`, `FUN_0043b660`); UI text file offsets 0x419092, 0x41914a, 0x41938e, 0x323a48.
+  working state (`FUN_005c6c90`), and removes the list entry (`FUN_0043b660`, array removal
+  `FUN_0043b040` @0x43b040); deleting completed files from disk as well is a separate opt-in
+  shell file operation; confirmation prompts differ for complete vs incomplete items and can be
+  suppressed by two root-level preference values. Record and working-data cleanup are expected in
+  the object teardown (`FUN_004201f0`, see INFERENCE). — `FUN_00465ca0` @0x465ca0 (reads both
+  prompt-suppression flags, SHFileOperationA/W, `FUN_0051bfa0`); UI text file offsets 0x419092,
+  0x41914a, 0x41938e, 0x323a48.
 
 ### Persisted state and crash recovery
 - Every download has a per-download record under the product's per-user settings area (numeric id
   allocated through a next-id counter area); observed field kinds are status and progress,
   downloaded and total size, local and log file paths, source URL/host/path, queue and category
   membership, timestamps, transfer metrics and request headers/validators. Field names and values
-  are deliberately not reproduced. — read-only registry inspection of two existing records;
-  record-path format in `FUN_0049e000`/`FUN_0049e610`/`FUN_0049e730`.
+  are deliberately not reproduced. — machine observation (two existing per-download records
+  listed); record-path format in `FUN_0049e000`/`FUN_0049e610`/`FUN_0049e730`.
 - Working data and partial parts live under the configured temporary directory in a per-user
   working area with one subfolder per download containing a log and partial data; in-progress files
   are staged under temporary names and renamed when finished. — `FUN_0046f560` @0x46f560
   (temporary-path setting + per-user working area; string VA 0x713f2c); rename/delete diagnostics
   0x73b60c -> `FUN_0055e3d0`, 0x73ba84 -> `FUN_00560300`/`FUN_00562870`, 0x73c2cc -> `FUN_005c6240`;
-  observed per-download folders and log files under the app-data working area. No contents read.
+  per-download folders and log files were present under the app-data working area (machine
+  observation). No contents read.
 - On startup a damaged-settings check offers restoration, leftover unreferenced partial data in the
   temp folder is reported for cleanup, and before resume old parts are checked then rebuilt when
   the part sequence is broken (power-loss / process-kill warnings). — `FUN_004490f0` @0x4490f0
@@ -129,7 +124,7 @@ windowing and shell imports. REA's fresh Ghidra import hit its 330 s startup dea
   `FUN_00563a00` / `FUN_00565b8e`, message block VA 0x7282a0.
 - List column layout and sort are stored separately in their own settings sub-area, not with
   download state. — `FUN_004cc3b0` @0x4cc3b0 and `FUN_004ccf40` @0x4ccf40; settings sub-area
-  observed.
+  present (machine observation).
 - Clipboard URL monitoring is opt-in via a root-level preference (VA 0x7123cc). When enabled the
   app joins the Windows clipboard-viewer chain (SetClipboardViewer) on startup and after options
   changes, and leaves it when disabled; a copied URL prompts for one link, several URLs prompt as
@@ -140,7 +135,7 @@ windowing and shell imports. REA's fresh Ghidra import hit its 330 s startup dea
   feature sub-areas (queue, scheduler, categories, per-server caps, list layout, panel layout,
   counters and numeric per-download records), and an app-data tree holding scheduler records,
   per-download working data, grabber projects and auxiliary lookup data. No values or internal
-  formats recorded.
+  formats recorded. — machine observation.
 
 ## 2. Inferred behaviors
 
@@ -157,9 +152,10 @@ windowing and shell imports. REA's fresh Ghidra import hit its 330 s startup dea
 - INFERENCE — The periodic-start branch in `FUN_0052a440` (start time + multiples of a loader field
   defaulting to 120 min, bounded by stop time) implements a delayed/repeating schedule; UI wording
   for the two flags used (`+4`, `+0x23`) is not confirmed.
-- INFERENCE — Delete of a download likely also removes its per-download working-data subfolder; the
-  handler calls `FUN_005c6c90`, which only adjusts shutdown flags and notifies child windows, so
-  file deletion was not confirmed.
+- INFERENCE — Delete of a download likely also removes its per-download working-data subfolder and
+  per-download record during object teardown (`FUN_004201f0` -> `FUN_005c39c0`); the handler calls
+  `FUN_005c6c90`, which only adjusts shutdown flags and notifies child windows, so record/file
+  deletion was not confirmed.
 - INFERENCE — Queue id 2 is the synchronization queue; mapping of the two queue-name texts to
   id 1/id 2 rests on queue 1 being the registry-backed main queue.
 
@@ -185,8 +181,8 @@ windowing and shell imports. REA's fresh Ghidra import hit its 330 s startup dea
    and the queue pump use numeric states; no enum symbol recovered).
 3. Scheduler dialog save path: which fields map to `+4`, `+8` (default 120), `+0xc`, `+0x23` (the
    start-delay flag), and how one-time date mode is set versus weekday-mask mode.
-4. Handlers for queued messages 0x1452/0x1453 and exact timer-ID mapping of CDownloaderDlg
-   handlers (Ghidra left region 0x486570–0x488320 without function boundaries).
+4. Handlers for queued messages 0x1452/0x1453 and exact timer-ID mapping of the main downloader
+   window's timer handlers (Ghidra left region 0x486570–0x488320 without function boundaries).
 5. Which completion actions are per-queue flags vs global (sleep/hibernate were only seen as text,
    not mapped to fields), and whether any OS task is registered for scheduled start when IDM is
    not running.

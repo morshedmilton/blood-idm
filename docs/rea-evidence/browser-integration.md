@@ -40,12 +40,15 @@ Artifacts examined (identity from PE/CRX parsing; static read-only):
 ### 1.2 Extension packages (capabilities requested, not literal arrays)
 - Chrome and Edge MV3: service-worker background, toolbar action without popup, content script at `document_start` in all frames; capabilities: scripting, tabs, cookies, context menus, web navigation,
   request observation (non-blocking), declarative session rules, downloads (+shelf/UI), extension management, storage, proxy, native messaging; all-site host permission; four package scripts/page
-  web-accessible (incl. the page-world helper); Chrome build requires 109+.
+  web-accessible (incl. the page-world helper); Chrome build requires 109+ — `IDMGCExt.crx!manifest.json` and `IDMEdgeExt.crx!manifest.json` (Edge differs only in store update URL and absence of the
+  109 minimum) (locators per §0 extraction; member order per ZIP listing).
 - Chrome-59 and Opera MV2: persistent background page, toolbar button, blocking request observation and all-site host permission, content script on http/https/ftp/file, one web-accessible landing
-  page, one inline-script hash in CSP.
+  page, one inline-script hash in CSP — `IDMGCExt59.crx!manifest.json`, `IDMOpExt.nex!manifest.json`.
 - Firefox WebExtension (MV2, min 79): content script on http/https/ftp/file; blocking request observation, native messaging, cookies, context menus, navigation, tabs, management, storage, privacy,
-  idle; no downloads, proxy or declarative rules.
-- Legacy Firefox XPIs (`idmmzcc.xpi`, `idmmzcc2.xpi`): XUL overlays + binary XPCOM components and helper scripts; no native messaging.
+  idle; no downloads, proxy or declarative rules — `idmmzcc3.xpi!manifest.json`.
+- Legacy Firefox XPIs (`idmmzcc.xpi`, `idmmzcc2.xpi`): XUL overlays + binary XPCOM components and helper scripts; no native messaging — each archive's `install.rdf`, `chrome.manifest` and member
+  list (`install.rdf` targets old Firefox ranges; `chrome.manifest` registers overlays, XPCOM components and contract ids; members include `components*/` DLLs and helper scripts; no WebExtension
+  manifest).
 
 ### 1.3 Connection and transport (extension side)
 - Connection attempts cycle on disconnect: two loopback WebSocket endpoints on TCP port 1001 (IPv4 loopback plus a 0.x loopback alias), then `runtime.connectNative` with the manifest host name; the
@@ -94,8 +97,8 @@ Artifacts examined (identity from PE/CRX parsing; static read-only):
   forwarded — `background.js` ≈10982–11900, ≈10050–10450.
 - IDM→extension request kinds (dispatcher ≈30300–32700): handshake/config (protocol version, feature bit masks), site-rule table, link-grabber query for a tab, media-info query for an element,
   ping/status, browser notification, start/stop page panel per frame, echo/ack; unknown kinds get a generic status reply.
-- Extension→IDM kinds (outbound send sites in `background.js`): handshake, keepalive, download request, browser-download
-  takeover, batch header, media found/update/geometry, page/frame navigation info, window-bounds update, page/tab lifecycle, generic ack.
+- Extension→IDM kinds (outbound call sites in `background.js` at bytes ≈16864, 18960, 20928, 22887, 23168, 26891, 32559, 35797, 37596, 37700, 37855, 38027; send helper at ≈16900):
+  handshake, keepalive, download request, browser-download takeover, batch header, media found/update/geometry, page/frame navigation info, window-bounds update, page/tab lifecycle, generic ack.
 
 ### 1.5 Host process and host ↔ app IPC
 - Host startup (decompiled main, `0x402830.c` lines 144–154, 233–296): allocates two length-framed buffers (1 MiB browser→app, 64 KiB app→browser), connects as client to a per-session named pipe

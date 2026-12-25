@@ -7,7 +7,6 @@ overview hit its 330 s startup limit, so the analyzed project was used. No code/
 
 ## 1. Observed behaviors
 Connection setup and connection count
-
 - Max connections: a per-user setting (DWORD) caps simultaneous connections; when absent, a
   default of 8 is written on load. — `FUN_004fffe0` @0x4fffe0 (load at 0x50004f, reference VA
   0x730cbc).
@@ -36,7 +35,6 @@ Connection setup and connection count
   to replace the failing part.
   — `FUN_00566d70` @0x566d70 (VAs 0x73bfb0, 0x73bb5c), `FUN_00560300` @0x560300.
 Range requests and responses
-
 - Request builder emits one byte range per connection, forms `start-end`, `start-`, `0-end`, `0-`
   depending on stored start/end; with start=end=0 and no forced range it emits no Range header.
   — `FUN_0058e630` @0x58e630 (format VAs 0x740d6c, 0x740d84, 0x740d98, 0x740db0).
@@ -70,7 +68,6 @@ Range requests and responses
   WWW-Authenticate and Proxy-Authenticate challenges are parsed in the header parser.
   — `FUN_0058fb50` @0x58fb50.
 Timeouts, retries and recovery
-
 - Per-connection audit times out connect/idle states via a per-connection timeout field (+0xc4);
   states 1/0x1c and 4/0xf/0x10/0x1d-0x20/0x26 wait 30 s before forced restart; a receiving
   connection disconnects after 30 s idle, 300 s in one paused/flag state, or 90 s after more than 2
@@ -89,7 +86,6 @@ Timeouts, retries and recovery
 - A user-facing "too many open connections" diagnostic exists (VA 0x72e9d8); no connection-level
   throttle was located around it.
 Pause/resume state and offsets
-
 - Per-download chunk metadata is persisted in the user's registry profile under a per-download
   key: an ordered chain of chunk records, each holding a chunk identifier, a 64-bit start
   position and a link to the next chunk; alternative parts have their own linked records.
@@ -113,7 +109,6 @@ Pause/resume state and offsets
   settings. Actual throttling enforcement point was not located. — `FUN_005bdb20` @0x5bdb20 (VAs
   0x744268, 0x744258).
 Temp files, assembly and error states
-
 - Each chunk gets its own part file, named from the chunk-list base name plus the chunk id, created
   at chunk creation and reopened by name on resume. — `FUN_00560690` @0x560690, `FUN_00561db0`
   @0x561db0, `FUN_005619a0` @0x5619a0.
@@ -142,27 +137,29 @@ Temp files, assembly and error states
   Accept-Ranges) before splitting; the whole-file chunk exists first and extra connections come
   only from the growth check. Reason: initial chunk setup creates the whole-file chunk first; the
   request builder omits Range for 0/0; the header parser reads totals/accept-ranges.
+  — observed citations: `FUN_00561280`, `FUN_0058e630`, `FUN_0058fb50`.
 - INFERENCE: Growth is gated on "enough remaining work / slowest connection healthy": the 85%
   comparison and slowest-connection selector imply extra connections are added only when current
   connections can usefully be split. Reason: `FUN_0059a330` percentage gate and `FUN_0059a930`.
 - INFERENCE: Range-ignore fallback is a single full-body GET from offset 0, not reconciling
   overlapping ranges. Reason: 200 branch starts at 0; non-206 at non-zero start resets to zero and
-  recreates the chunk list.
+  recreates the chunk list. — `FUN_00595e80`, `FUN_0059ffa0`; RFC 9110 §15.3.1/§15.3.7.
 - INFERENCE: Resume safety is heuristic, not cryptographic (2048-byte start fingerprint, offset/
   order checks); mismatch triggers deletion/restart. Reason: `FUN_005bf980` and diagnostics for
   start-of-file duplicates/data corruption.
 - INFERENCE: Validators are advisory: If-Modified-Since on some resume requests, 304 accepted,
   Last-Modified mismatch warns; If-Range semantics are not enforced client-side. Reason: no
   If-Range emission path; it is dropped from user headers; mismatch only produces a notice.
+  — `FUN_0058e630`, `FUN_0058fb50`, `FUN_005defe0`; RFC 9110 §13.1.3/§13.1.5.
 - INFERENCE: Retries restart the affected connection from the last committed offset immediately
   (one branch adds 2500 ms); no exponential backoff counters were found. Reason: audit thresholds
-  and restart-type branches.
+  and restart-type branches. — `FUN_00589220`, `FUN_0059ffa0`; RFC 9110 §9.2.2.
 - INFERENCE: one temp-file pattern likely covers a single per-download container while the
   base+id pattern names per-chunk parts; base-path construction was not traced. Reason:
-  chunk creation/insertion vs final assembly naming.
+  chunk creation/insertion vs final assembly naming. — `FUN_00560690`, `FUN_00562870`.
 - INFERENCE: The CRC notice likely applies to embedded-format checks or part validation, not a
   final digest; no whole-file hash code/strings exist. Reason: exhaustive string scan found only
-  auth/TLS/certificate hashes.
+  auth/TLS/certificate hashes. — VA 0x724c00; no hash routine in `FUN_00562870` join path.
 ## 3. Public standard mapping
 
 - Byte ranges and range requests: RFC 9110 §14.1.1, §14.1.2, §14.2; 206 Partial Content §15.3.7;
@@ -175,7 +172,7 @@ Temp files, assembly and error states
 - Framing used when reading ranges: Content-Length RFC 9110 §8.6; chunked transfer coding RFC 9110
   §7.1 and RFC 9112 §6.3, §7 (client sends HTTP/1.1).
 - Part-file layout, chunk registry and assembly have no HTTP standard equivalent (implementation
-  policy); offset arithmetic must match Content-Range semantics above.
+  policy); offset arithmetic must match Content-Range semantics above (RFC 9110 §14.4).
 ## 4. Open questions
 
 1. What determines the first split threshold/chunk size? Hidden code around 0x5620cf-0x56281f
