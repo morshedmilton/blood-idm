@@ -1,0 +1,275 @@
+namespace bloodidm.transfer
+
+priv const MIB: u64 = 1_048_576
+
+priv fn retry_defaults() -> RetryPolicy {
+    RetryPolicy {
+        connect_timeout_ns: CONNECT_TIMEOUT_NS,
+        write_timeout_ns: HEAD_TIMEOUT_NS,
+        head_timeout_ns: HEAD_TIMEOUT_NS,
+        idle_timeout_ns: IDLE_TIMEOUT_NS,
+        slow_idle_timeout_ns: SLOW_IDLE_TIMEOUT_NS,
+        failures_before_slow_idle: FAILURES_BEFORE_SLOW_IDLE,
+        base_delay_ns: BASE_RETRY_DELAY_NS,
+        max_delay_ns: MAX_RETRY_DELAY_NS,
+        max_retry_after_ns: MAX_RETRY_AFTER_NS,
+        max_redirects: MAX_REDIRECTS,
+    }
+}
+
+priv fn growth_defaults() -> GrowthPolicy {
+    GrowthPolicy {
+        max_connections: 8,
+        interval_ns: GROWTH_INTERVAL_NS,
+        min_split_remaining: MIN_SPLIT_REMAINING,
+    }
+}
+
+priv fn base_job(total: Option<u64>, etag: Option<str>, lm: Option<str>) -> bloodidm.job.Job {
+    let u: bloodidm.url.Url = bloodidm.url.Url {
+        scheme: .Http,
+        host: "h".clone(),
+        port: 80,
+        path: "/f".clone(),
+        query: .None,
+    }
+    bloodidm.job.Job {
+        id: bloodidm.job.JobId { raw: 1 },
+        url: u.clone(),
+        origin_url: u.clone(),
+        category: "Other".clone(),
+        dest_dir: "/d".clone(),
+        suggested_filename: .None,
+        filename: .None,
+        state: .Connecting,
+        total_size: total,
+        downloaded: 0,
+        ranges_supported: true,
+        validator: bloodidm.job.Validator { etag: etag.clone(), last_modified: lm.clone() },
+        connections: 0,
+        speed_bps: 0,
+        max_connections: 8,
+        speed_cap_bps: .None,
+        queue_id: bloodidm.job.QueueId { raw: 1 },
+        headers: [],
+        attempts: 0,
+        retry_at_s: 0,
+        stop_requested: .None,
+        pause_origin: .None,
+        fail: .None,
+        created_at_s: 0,
+        updated_at_s: 0,
+        next_segment_id: 0,
+    }
+}
+
+priv fn base_head(framing: bloodidm.http.BodyFraming) -> bloodidm.http.ResponseHead {
+    bloodidm.http.ResponseHead {
+        status: 200,
+        framing,
+        content_range: .None,
+        range_support: .Yes,
+        etag: .None,
+        last_modified: .None,
+        content_disposition: .None,
+        content_type: .None,
+        content_encoding: .Identity,
+        location: .None,
+        retry_after_s: .None,
+        challenge: .None,
+    }
+}
+
+test "plan_new covers ranges, zero, unknown and non-rangeable plans" {
+    let p: Plan = plan_new(.Some(100), true)
+    assert p.total == .Some(100)
+    assert p.ranges_supported
+    assert p.segments.len() == 1
+    assert p.segments[0].id == 0 && p.segments[0].start == 0
+    assert p.segments[0].end == .Some(99)
+    assert p.segments[0].done == 0
+    assert p.segments[0].state == .Pending
+    let z: Plan = plan_new(.Some(0), true)
+    assert z.total == .Some(0)
+    assert z.ranges_supported
+    assert z.segments.len() == 0
+    let z2: Plan = plan_new(.Some(0), false)
+    assert z2.segments.len() == 0
+    assert !z2.ranges_supported
+    let u: Plan = plan_new(.None, true)
+    assert u.total.is_none()
+    assert !u.ranges_supported
+    assert u.segments.len() == 1
+    assert u.segments[0].start == 0 && u.segments[0].end.is_none()
+    let nr: Plan = plan_new(.Some(50), false)
+    assert !nr.ranges_supported
+    assert nr.segments.len() == 1
+    assert nr.segments[0].end == .Some(49)
+    assert Segment.len(nr.segments[0]) == .Some(50)
+    assert Segment.len(u.segments[0]).is_none()
+    let seg: Segment = Segment { id: 3, start: 10, end: .Some(10), done: 0, state: .Pending }
+    assert Segment.len(seg) == .Some(1)
+    assert total_done(p) == 0
+    assert total_done(Plan { total: .Some(0), ranges_supported: false, segments: [] }) == 0
+}
+
+test "split_candidate picks the largest remaining with lowest id tie" {
+    let segs: Vec<Segment> = []
+    segs.push(Segment { id: 0, start: 0, end: .Some(1_999_999), done: 0, state: .Active })
+    let p1: Plan = Plan { total: .Some(2_000_000), ranges_supported: true, segments: segs }
+    assert split_candidate(p1, MIN_SPLIT_REMAINING).is_none()
+    let segs2: Vec<Segment> = []
+    segs2.push(Segment { id: 1, start: 0, end: .Some(2_097_151), done: 0, state: .Active })
+    segs2.push(Segment { id: 5, start: 2_097_152, end: .Some(4_194_303), done: 1_048_576, state: .Active })
+    let p2: Plan = Plan { total: .Some(4_194_304), ranges_supported: true, segments: segs2 }
+    // id 1 has 2 MiB remaining; id 5 has 1 MiB remaining.
+    assert split_candidate(p2, MIN_SPLIT_REMAINING) == .Some(1)
+    let segs3: Vec<Segment> = []
+    segs3.push(Segment { id: 4, start: 0, end: .Some(2_097_151), done: 0, state: .Active })
+    segs3.push(Segment { id: 2, start: 2_097_152, end: .Some(4_194_303), done: 0, state: .Active })
+    segs3.push(Segment { id: 9, start: 4_194_304, end: .None, done: 0, state: .Active })
+    let p3: Plan = Plan { total: .None, ranges_supported: true, segments: segs3 }
+    assert split_candidate(p3, MIN_SPLIT_REMAINING) == .Some(2)
+}
+
+test "grow splits halves and keeps tiling for 4 MiB and 5 MiB plans" {
+    let p0: Plan = plan_new(.Some(4 * MIB), true)
+    let g1: Option<(Plan, u32)> = grow(p0, 1, MIN_SPLIT_REMAINING)
+    match g1 {
+        .Some(pair) => {
+            let p1: Plan = pair.0
+            assert pair.1 == 1
+            assert p1.segments.len() == 2
+            assert p1.segments[0].id == 0 && p1.segments[0].end == .Some(2 * MIB - 1)
+            assert p1.segments[1].id == 1 && p1.segments[1].start == 2 * MIB
+            assert p1.segments[1].done == 0 && p1.segments[1].state == .Pending
+            let g2: Option<(Plan, u32)> = grow(p1, 2, MIN_SPLIT_REMAINING)
+            match g2 {
+                .Some(pair2) => {
+                    let p2: Plan = pair2.0
+                    let g3: Option<(Plan, u32)> = grow(p2, 3, MIN_SPLIT_REMAINING)
+                    match g3 {
+                        .Some(pair3) => {
+                            let p3: Plan = pair3.0
+                            assert p3.segments.len() == 4
+                            for s in p3.segments {
+                                assert Segment.len(s) == .Some(MIB)
+                            }
+                            assert grow(p3, 4, MIN_SPLIT_REMAINING).is_none()
+                        }
+                        .None => assert false,
+                    }
+                }
+                .None => assert false,
+            }
+        }
+        .None => assert false,
+    }
+    let q0: Plan = plan_new(.Some(5 * MIB), true)
+    let a1: Plan = (grow(q0, 1, MIN_SPLIT_REMAINING) ?? (q0, 0)).0
+    let a2: Plan = (grow(a1, 2, MIN_SPLIT_REMAINING) ?? (a1, 0)).0
+    let a3: Plan = (grow(a2, 3, MIN_SPLIT_REMAINING) ?? (a2, 0)).0
+    assert a3.segments.len() == 4
+    for s in a3.segments {
+        if s.start < 2 * MIB && s.end == .Some(MIB - 1) {
+            // segment 0 or 2: both 1,310,720 bytes
+        }
+    }
+    let sum: u64 = 0
+    for s in a3.segments {
+        sum += Segment.len(s) ?? 0
+        assert Segment.len(s) == .Some(1_310_720)
+    }
+    assert sum == 5 * MIB
+    assert grow(a3, 4, MIN_SPLIT_REMAINING).is_none()
+}
+
+test "can_grow enforces active cap, strict interval and a split candidate" {
+    let p: Plan = plan_new(.Some(4 * MIB), true)
+    let g: GrowthPolicy = growth_defaults()
+    assert can_grow(p, 1, GROWTH_INTERVAL_NS + 1, g)
+    assert !can_grow(p, 1, GROWTH_INTERVAL_NS, g)
+    assert !can_grow(p, 1, GROWTH_INTERVAL_NS + 1, GrowthPolicy { max_connections: 1, ..g })
+    assert can_grow(p, 0, GROWTH_INTERVAL_NS + 1, g)
+    assert !can_grow(p, 1, GROWTH_INTERVAL_NS + 1, GrowthPolicy { min_split_remaining: 3 * MIB, ..g })
+}
+
+test "retry_delay_ns follows exponential backoff and Retry-After caps" {
+    let rp: RetryPolicy = retry_defaults()
+    let exp: [(u32, u64)] = [
+        (1, 1_000_000_000),
+        (2, 2_000_000_000),
+        (3, 4_000_000_000),
+        (4, 8_000_000_000),
+        (5, 16_000_000_000),
+        (6, 32_000_000_000),
+        (7, 60_000_000_000),
+        (8, 60_000_000_000),
+        (20, 60_000_000_000),
+    ]
+    for c in exp {
+        assert retry_delay_ns(c.0, .None, rp) == c.1
+    }
+    assert retry_delay_ns(1, .Some(5), rp) == 5_000_000_000
+    assert retry_delay_ns(1, .Some(600), rp) == 300_000_000_000
+    assert retry_delay_ns(4, .Some(5), rp) == 8_000_000_000
+    assert retry_delay_ns(1, .Some(0), rp) == 1_000_000_000
+    assert retry_delay_ns(0, .None, rp) == 1_000_000_000
+}
+
+test "effective_cap_bps is a leave-one-out minimum and Limiter.pace enforces the burst" {
+    assert effective_cap_bps(.None, .None).is_none()
+    assert effective_cap_bps(.Some(100), .None) == .Some(100)
+    assert effective_cap_bps(.None, .Some(500)) == .Some(500)
+    assert effective_cap_bps(.Some(100), .Some(500)) == .Some(100)
+    assert effective_cap_bps(.Some(700), .Some(500)) == .Some(500)
+    let j: bloodidm.job.JobId = bloodidm.job.JobId { raw: 9 }
+    let l0: Limiter = Limiter.new(.None)
+    assert Limiter.pace(mut l0, j, .None, READ_CHUNK_BYTES, 0) == 0
+    assert Limiter.pace(mut l0, j, .Some(1000), READ_CHUNK_BYTES, 0) == 0
+    let l1: Limiter = Limiter.new(.Some(1000))
+    assert Limiter.pace(mut l1, j, .None, READ_CHUNK_BYTES, 0) == 0
+    let cost: u64 = (READ_CHUNK_BYTES * 1_000_000_000) / 1000
+    assert Limiter.pace(mut l1, j, .None, READ_CHUNK_BYTES, 0) == cost
+    assert Limiter.pace(mut l1, j, .None, READ_CHUNK_BYTES, cost) == cost
+    let l2: Limiter = Limiter.new(.Some(1_000_000_000))
+    assert Limiter.pace(mut l2, j, .None, 100_000, 0) == 100_000 - READ_CHUNK_BYTES
+    let l3: Limiter = Limiter.new(.Some(1_000_000_000))
+    let jb: bloodidm.job.JobId = bloodidm.job.JobId { raw: 10 }
+    assert Limiter.pace(mut l3, j, .Some(1000), READ_CHUNK_BYTES, 0) == 0
+    assert Limiter.pace(mut l3, jb, .None, READ_CHUNK_BYTES, 0) == 0
+    assert Limiter.pace(mut l3, j, .Some(1000), READ_CHUNK_BYTES, 0) == cost
+}
+
+test "resume_verdict follows the seven rules in order" {
+    let h200: bloodidm.http.ResponseHead = base_head(.Length(200))
+    assert resume_verdict(base_job(.Some(100), .None, .None), h200, .None) == .Restart
+    assert resume_verdict(base_job(.Some(200), .None, .None), base_head(.Length(200)), .None) == .Resume
+    let h206: bloodidm.http.ResponseHead = base_head(.Length(10))
+    h206.content_range = .Some(bloodidm.http.ContentRange.Bytes { first: 0, last: 9, total: .Some(100) })
+    assert resume_verdict(base_job(.Some(200), .None, .None), h206, .None) == .Restart
+    let h416: bloodidm.http.ResponseHead = base_head(.Length(0))
+    h416.content_range = .Some(bloodidm.http.ContentRange.Unsatisfied { total: .Some(100) })
+    assert resume_verdict(base_job(.Some(200), .None, .None), h416, .None) == .Restart
+    let hunk: bloodidm.http.ResponseHead = base_head(.Chunked)
+    assert resume_verdict(base_job(.Some(100), .None, .None), hunk, .None) == .Resume
+    let he: bloodidm.http.ResponseHead = base_head(.Length(100))
+    he.etag = .Some("b".clone())
+    assert resume_verdict(base_job(.Some(100), .Some("a".clone()), .None), he, .None) == .Restart
+    assert resume_verdict(base_job(.Some(100), .Some("b".clone()), .None), he, .None) == .Resume
+    assert resume_verdict(base_job(.Some(100), .Some("a".clone()), .None), base_head(.Length(100)), .None) == .Resume
+    let hl: bloodidm.http.ResponseHead = base_head(.Length(100))
+    hl.last_modified = .Some("new".clone())
+    assert resume_verdict(base_job(.Some(100), .None, .Some("old".clone())), hl, .None) == .Restart
+    assert resume_verdict(base_job(.Some(100), .None, .Some("new".clone())), hl, .None) == .Resume
+    let hno: bloodidm.http.ResponseHead = base_head(.Length(100))
+    hno.range_support = .No
+    assert resume_verdict(base_job(.Some(100), .None, .None), base_head(.Length(100)), .Some(false)) == .Restart
+    assert resume_verdict(base_job(.Some(100), .None, .None), base_head(.Length(100)), .Some(true)) == .Resume
+    assert resume_verdict(base_job(.Some(100), .None, .None), hno, .None) == .RestartSingle
+    assert resume_verdict(base_job(.Some(100), .None, .None), hno, .Some(true)) == .RestartSingle
+    assert resume_verdict(base_job(.None, .None, .None), base_head(.Length(100)), .None) == .RestartSingle
+    let hok: bloodidm.http.ResponseHead = base_head(.Length(100))
+    hok.range_support = .Yes
+    assert resume_verdict(base_job(.Some(100), .None, .None), hok, .None) == .Resume
+}

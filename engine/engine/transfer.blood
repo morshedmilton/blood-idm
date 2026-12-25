@@ -1,0 +1,2258 @@
+// Segmented transfer engine: planning, pacing, resume verdict and the download run (§3).
+namespace bloodidm.transfer
+
+pub const MIN_CONNECTIONS: u32 = 1
+pub const MAX_CONNECTIONS: u32 = 16
+pub const READ_CHUNK_BYTES: u64 = 65_536
+pub const ASSEMBLY_BUF_BYTES: u64 = 1_048_576
+pub const PREFIX_FINGERPRINT_BYTES: u64 = 2048
+pub const STATE_SAVE_INTERVAL_NS: u64 = 1_000_000_000
+pub const PROGRESS_INTERVAL_NS: u64 = 250_000_000
+pub const CONNECT_TIMEOUT_NS: u64 = 30_000_000_000
+pub const HEAD_TIMEOUT_NS: u64 = 30_000_000_000
+pub const IDLE_TIMEOUT_NS: u64 = 30_000_000_000
+pub const SLOW_IDLE_TIMEOUT_NS: u64 = 90_000_000_000
+pub const FAILURES_BEFORE_SLOW_IDLE: u32 = 2
+pub const BASE_RETRY_DELAY_NS: u64 = 1_000_000_000
+pub const MAX_RETRY_DELAY_NS: u64 = 60_000_000_000
+pub const MAX_RETRY_AFTER_NS: u64 = 300_000_000_000
+pub const MAX_REDIRECTS: u32 = 10
+pub const GROWTH_INTERVAL_NS: u64 = 1_000_000_000
+pub const MIN_SPLIT_REMAINING: u64 = 1_048_576
+
+@derive(Copy, Eq, Show)
+pub enum SegmentState { Pending, Active, Done }
+
+/// Inclusive [start, end]; end is .None only for the single unknown-length segment.
+@derive(Copy, Eq, Show)
+pub struct Segment {
+    pub id: u32
+    pub start: u64
+    pub end: Option<u64>
+    pub done: u64
+    pub state: SegmentState
+}
+
+pub struct Plan {
+    pub total: Option<u64>
+    pub ranges_supported: bool
+    pub segments: Vec<Segment>
+}
+
+@derive(Copy)
+pub struct GrowthPolicy {
+    pub max_connections: u32
+    pub interval_ns: u64
+    pub min_split_remaining: u64
+}
+
+@derive(Copy)
+pub struct RetryPolicy {
+    pub connect_timeout_ns: u64
+    pub write_timeout_ns: u64
+    pub head_timeout_ns: u64
+    pub idle_timeout_ns: u64
+    pub slow_idle_timeout_ns: u64
+    pub failures_before_slow_idle: u32
+    pub base_delay_ns: u64
+    pub max_delay_ns: u64
+    pub max_retry_after_ns: u64
+    pub max_redirects: u32
+}
+
+@derive(Copy)
+pub struct RunConfig {
+    pub growth: GrowthPolicy
+    pub retry: RetryPolicy
+    pub global_speed_cap_bps: Option<u64>
+}
+
+/// Created in the runner's scope; `stop` is cancelled to pause, cancel, stop-queue or enforce quota.
+pub struct Control { pub stop: std.tasks.CancelToken }
+
+@derive(Copy)
+pub struct Progress {
+    pub job: bloodidm.job.JobId
+    pub state: bloodidm.job.JobState
+    pub downloaded: u64
+    pub total: Option<u64>
+    pub connections: u32
+    pub rate_bps: u64
+}
+
+@derive(Copy, Eq, Show)
+pub enum ResumeVerdict { Resume, Restart, RestartSingle }
+
+pub enum RunOutcome {
+    Complete { total: Option<u64> }
+    Stopped { committed: u64 }
+}
+
+@derive(Eq, Show, Copy)
+pub enum EngineError {
+    PermanentHttp { status: u16 }
+    AuthRequired
+    NoSpace { needed: u64, free: u64 }
+    FinalSizeMismatch { expected: u64, actual: u64 }
+}
+
+@derive(Copy)
+priv struct Bucket {
+    job_raw: u64
+    t_ns: u64
+}
+
+/// Opaque leaky-bucket state, one entry per job (see pace).
+pub struct Limiter {
+    priv global_cap_bps: Option<u64>
+    priv buckets: Vec<Bucket>
+}
+
+pub fn Limiter.new(global_cap_bps: Option<u64>) -> Limiter {
+    Limiter { global_cap_bps, buckets: [] }
+}
+
+pub fn plan_new(total: Option<u64>, ranges_supported: bool) -> Plan {
+    let segs: Vec<Segment> = []
+    match total {
+        .Some(n) => {
+            if n == 0 {
+                return Plan { total, ranges_supported, segments: segs }
+            }
+            if ranges_supported {
+                segs.push(Segment { id: 0, start: 0, end: .Some(n - 1), done: 0, state: .Pending })
+                return Plan { total, ranges_supported: true, segments: segs }
+            }
+            segs.push(Segment { id: 0, start: 0, end: .Some(n - 1), done: 0, state: .Pending })
+            Plan { total, ranges_supported: false, segments: segs }
+        }
+        .None => {
+            segs.push(Segment { id: 0, start: 0, end: .None, done: 0, state: .Pending })
+            Plan { total, ranges_supported: false, segments: segs }
+        }
+    }
+}
+
+pub fn Segment.len(s: Segment) -> Option<u64> {
+    match s.end {
+        .Some(e) => if e < s.start { .Some(0) } else { .Some(e - s.start + 1) },
+        .None => .None,
+    }
+}
+
+pub fn total_done(p: Plan) -> u64 {
+    let sum: u64 = 0
+    for s in p.segments { sum += s.done }
+    sum
+}
+
+pub fn split_candidate(p: Plan, min_split_remaining: u64) -> Option<u32> {
+    let threshold: u64 = if min_split_remaining > std.u64.MAX / 2 {
+        std.u64.MAX
+    } else {
+        min_split_remaining * 2
+    }
+    let best: Option<(u64, u32)> = .None
+    for s in p.segments {
+        match s.len() {
+            .Some(len) => {
+                let remaining: u64 = if s.done >= len { 0 } else { len - s.done }
+                if remaining >= threshold {
+                    match best {
+                        .None => best = .Some((remaining, s.id)),
+                        .Some((b_rem, b_id)) => {
+                            if remaining > b_rem || (remaining == b_rem && s.id < b_id) {
+                                best = .Some((remaining, s.id))
+                            }
+                        }
+                    }
+                }
+            }
+            .None => (),
+        }
+    }
+    match best {
+        .Some((_, id)) => .Some(id),
+        .None => .None,
+    }
+}
+
+pub fn grow(p: Plan, new_id: u32, min_split_remaining: u64) -> Option<(Plan, u32)> {
+    let cand: u32 = split_candidate(p, min_split_remaining) ?? return .None
+    let segs: Vec<Segment> = p.segments.clone()
+    let idx_opt: Option<u64> = .None
+    for i in 0..segs.len() {
+        if segs[i].id == cand { idx_opt = .Some(i) }
+    }
+    let idx: u64 = match idx_opt {
+        .Some(i) => i,
+        .None => return .None,
+    }
+    let sg: Segment = segs[idx]
+    let e: u64 = match sg.end {
+        .Some(v) => v,
+        .None => return .None,
+    }
+    let cur: u64 = if sg.done > e - sg.start + 1 { sg.start + sg.done } else { sg.start + sg.done }
+    if e < cur { return .None }
+    let remaining: u64 = e + 1 - cur
+    if remaining < 2 { return .None }
+    let split_at: u64 = cur + remaining / 2
+    segs[idx] = Segment { id: sg.id, start: sg.start, end: .Some(split_at - 1), done: sg.done, state: sg.state }
+    segs.push(Segment { id: new_id, start: split_at, end: .Some(e), done: 0, state: .Pending })
+    .Some((Plan { total: p.total, ranges_supported: p.ranges_supported, segments: segs }, new_id))
+}
+
+pub fn can_grow(p: Plan, active: u32, since_last_growth_ns: u64, g: GrowthPolicy) -> bool {
+    if active >= g.max_connections { return false }
+    if since_last_growth_ns <= g.interval_ns { return false }
+    split_candidate(p, g.min_split_remaining).is_some()
+}
+
+pub fn retry_delay_ns(failures: u32, retry_after_s: Option<u64>, p: RetryPolicy) -> u64 {
+    let exp: u64 = if failures == 0 {
+        0
+    } else {
+        let f: u64 = (failures - 1).to_u64()
+        if f > 16 { 16 } else { f }
+    }
+    let shifted: u64 = if exp >= 64 {
+        std.u64.MAX
+    } else {
+        if p.base_delay_ns > (std.u64.MAX >> exp) { std.u64.MAX } else { p.base_delay_ns << exp }
+    }
+    let backoff: u64 = if shifted > p.max_delay_ns { p.max_delay_ns } else { shifted }
+    let ra: u64 = match retry_after_s {
+        .Some(s) => {
+            let ns: u64 = if s > std.u64.MAX / 1_000_000_000 { std.u64.MAX } else { s * 1_000_000_000 }
+            if ns > p.max_retry_after_ns { p.max_retry_after_ns } else { ns }
+        }
+        .None => 0,
+    }
+    let m: u64 = if backoff > ra { backoff } else { ra }
+    if m > p.max_retry_after_ns { p.max_retry_after_ns } else { m }
+}
+
+pub fn effective_cap_bps(job_cap: Option<u64>, global_cap: Option<u64>) -> Option<u64> {
+    match job_cap {
+        .Some(a) => match global_cap {
+            .Some(b) => .Some(if a < b { a } else { b }),
+            .None => .Some(a),
+        },
+        .None => global_cap,
+    }
+}
+
+priv fn cost_ns(bytes: u64, cap: u64) -> u64 {
+    if cap == 0 || bytes == 0 { return 0 }
+    if bytes > std.u64.MAX / 1_000_000_000 { return std.u64.MAX }
+    (bytes * 1_000_000_000) / cap
+}
+
+/// Leaky bucket with one READ_CHUNK_BYTES of burst credit per job.
+pub fn Limiter.pace(mut l: Limiter, job: bloodidm.job.JobId, job_cap_bps: Option<u64>, bytes: u64, now_ns: u64) -> u64 {
+    let cap: u64 = match effective_cap_bps(job_cap_bps, l.global_cap_bps) {
+        .Some(c) => if c == 0 { return 0 } else { c },
+        .None => return 0,
+    }
+    let idx_opt: Option<u64> = .None
+    for i in 0..l.buckets.len() {
+        if l.buckets[i].job_raw == job.raw { idx_opt = .Some(i) }
+    }
+    let t0: u64 = match idx_opt {
+        .Some(i) => {
+            let prev: u64 = l.buckets[i].t_ns
+            if now_ns > prev { now_ns } else { prev }
+        }
+        .None => {
+            l.buckets.push(Bucket { job_raw: job.raw, t_ns: now_ns })
+            now_ns
+        }
+    }
+    let idx: u64 = match idx_opt {
+        .Some(i) => i,
+        .None => l.buckets.len() - 1,
+    }
+    let cost: u64 = cost_ns(bytes, cap)
+    let new_t: u64 = if cost > std.u64.MAX - t0 { std.u64.MAX } else { t0 + cost }
+    l.buckets[idx].t_ns = new_t
+    let burst: u64 = cost_ns(READ_CHUNK_BYTES, cap)
+    if new_t > burst {
+        let allowed_at: u64 = new_t - burst
+        if allowed_at > now_ns { allowed_at - now_ns } else { 0 }
+    } else {
+        0
+    }
+}
+
+priv fn probe_total(head: bloodidm.http.ResponseHead) -> Option<u64> {
+    match head.content_range {
+        .Some(bloodidm.http.ContentRange.Bytes { total, .. }) => total,
+        .Some(bloodidm.http.ContentRange.Unsatisfied { total }) => total,
+        .None => match head.framing {
+            .Length(n) => .Some(n),
+            .Chunked => .None,
+            .UntilClose => .None,
+        },
+    }
+}
+
+pub fn resume_verdict(stored: bloodidm.job.Job, probe: bloodidm.http.ResponseHead, prefix_matches: Option<bool>) -> ResumeVerdict {
+    match stored.total_size {
+        .Some(n) => match probe_total(probe) {
+            .Some(t) => if n != t { return .Restart },
+            .None => (),
+        },
+        .None => (),
+    }
+    match stored.validator.etag {
+        .Some(a) => match probe.etag {
+            .Some(b) => if a != b { return .Restart },
+            .None => (),
+        },
+        .None => (),
+    }
+    match stored.validator.last_modified {
+        .Some(a) => match probe.last_modified {
+            .Some(b) => if a != b { return .Restart },
+            .None => (),
+        },
+        .None => (),
+    }
+    if prefix_matches == .Some(false) { return .Restart }
+    if probe.range_support == .No { return .RestartSingle }
+    if stored.total_size.is_none() { return .RestartSingle }
+    .Resume
+}
+
+// --- run support types ------------------------------------------------------
+
+priv enum RunFail {
+    Proto(bloodidm.http.ProtoError)
+    Store(bloodidm.store.StoreError)
+    Io(std.sys.IoError)
+    Engine(EngineError)
+}
+
+priv fn fail_run(f: RunFail) fails { bloodidm.http.ProtoError, bloodidm.store.StoreError, std.sys.IoError, EngineError } {
+    match f {
+        .Proto(e) => fail e.clone(),
+        .Store(e) => fail e.clone(),
+        .Io(e) => fail e.clone(),
+        .Engine(e) => fail e.clone(),
+    }
+}
+
+@derive(Copy, Eq, Show)
+priv enum ConnEvent {
+    SegmentDone { id: u32 }
+    Aborted { id: u32 }
+    Stopped { id: u32 }
+    Failed
+    Need416 { id: u32, total: u64 }
+    NeedFallback { total: Option<u64> }
+}
+
+@derive(Copy)
+priv struct WorkerSpec {
+    seg_id: u32
+    job_id: bloodidm.job.JobId
+    epoch: u64
+    job_cap_bps: Option<u64>
+    retry: RetryPolicy
+    fresh0: bool
+    no_range: bool
+}
+
+priv struct RunShared {
+    plan: Plan
+    job_url: bloodidm.url.Url
+    headers: Vec<bloodidm.job.Header>
+    filename: Option<str>
+    validator: bloodidm.job.Validator
+    total_size: Option<u64>
+    ranges_supported: bool
+    max_connections: u32
+    limiter: Limiter
+    commits: Vec<(u64, u64)>
+    epoch: u64
+    fatal: Option<RunFail>
+}
+
+priv fn find_segment(plan: Plan, id: u32) -> Option<Segment> {
+    for s in plan.segments {
+        if s.id == id { return .Some(s) }
+    }
+    .None
+}
+
+priv fn find_segment_index(plan: Plan, id: u32) -> Option<u64> {
+    for i in 0..plan.segments.len() {
+        if plan.segments[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+priv fn plan_has_segment(plan: Plan, id: u32) -> bool {
+    find_segment(plan, id).is_some()
+}
+
+priv fn header_is_secret(name: str) -> bool {
+    std.text.eq_ignore_ascii_case(name, "authorization") || std.text.eq_ignore_ascii_case(name, "cookie")
+}
+
+priv fn drop_secret_headers(hs: Vec<bloodidm.job.Header>) -> Vec<bloodidm.job.Header> {
+    let out: Vec<bloodidm.job.Header> = Vec.with_capacity(hs.len())
+    for h in hs {
+        if !header_is_secret(h.name) {
+            out.push(bloodidm.job.Header { name: h.name.clone(), value: h.value.clone() })
+        }
+    }
+    out
+}
+
+priv fn url_origin_differs(a: bloodidm.url.Url, b: bloodidm.url.Url) -> bool {
+    a.scheme != b.scheme || a.host != b.host || a.port != b.port
+}
+
+priv fn wait_tokens(ctl_stop: std.tasks.CancelToken, shared: std.sync.Shared<std.sync.Mutex<RunShared>>, epoch: u64, ns: u64) -> u32 needs { std.tasks.Tasks } {
+    // 0 = continue, 1 = stopped, 2 = aborted (epoch changed)
+    let waited: u64 = 0
+    let step: u64 = 10_000_000
+    loop {
+        if ctl_stop.is_cancelled() { return 1 }
+        let cur_epoch: u64 = std.sync.Shared.with_mutex<RunShared, u64>(shared, |mut st: RunShared| -> u64 { st.epoch })
+        if cur_epoch != epoch { return 2 }
+        if waited >= ns { return 0 }
+        let slice: u64 = std.num.min<u64>(step, ns - waited)
+        let cancelled: bool = ctl_stop.wait_timeout(slice)
+        if cancelled { return 1 }
+        waited += slice
+    }
+}
+
+// --- result wrappers --------------------------------------------------------
+
+priv fn try_open(req: bloodidm.http.Request, t: bloodidm.http.Timeouts) -> Result<bloodidm.http.Response, RunFail> needs { std.sys.Net, std.sys.Clock, std.sys.Dns } {
+    let r: Result<bloodidm.http.Response, RunFail> = try {
+        Result<bloodidm.http.Response, RunFail>.Ok { value: bloodidm.http.open(req, t)? }
+    } catch {
+        std.sys.IoError { kind, path } => Result<bloodidm.http.Response, RunFail>.Err {
+            error: RunFail.Io(std.sys.io(kind, path)),
+        },
+        e => Result<bloodidm.http.Response, RunFail>.Err { error: RunFail.Proto(e.clone()) },
+    }
+    r
+}
+
+priv fn try_classify(head: bloodidm.http.ResponseHead) -> Result<bloodidm.http.Outcome, RunFail> {
+    try {
+        Result<bloodidm.http.Outcome, RunFail>.Ok { value: bloodidm.http.classify(head)? }
+    } catch {
+        e => Result<bloodidm.http.Outcome, RunFail>.Err { error: RunFail.Proto(e.clone()) },
+    }
+}
+
+priv fn try_read(mut conn: bloodidm.http.Conn, mut buf: std.bytes.Bytes, max: u64, idle_ns: u64) -> Result<u64, RunFail> needs { std.sys.Net, std.sys.Clock } {
+    let r: Result<u64, RunFail> = try {
+        Result<u64, RunFail>.Ok { value: bloodidm.http.read(mut conn, mut buf, max, idle_ns)? }
+    } catch {
+        std.sys.IoError { kind, path } => Result<u64, RunFail>.Err {
+            error: RunFail.Io(std.sys.io(kind, path)),
+        },
+        e => Result<u64, RunFail>.Err { error: RunFail.Proto(e.clone()) },
+    }
+    r
+}
+
+priv fn try_ensure(store: bloodidm.store.Store, id: bloodidm.job.JobId, seg: u32) -> Result<(), RunFail> needs { std.sys.Fs } {
+    let r: Result<(), RunFail> = try {
+        store.ensure_part(id, seg)?
+        Result<(), RunFail>.Ok { value: () }
+    } catch {
+        std.sys.IoError { kind, path } => Result<(), RunFail>.Err { error: RunFail.Io(std.sys.io(kind, path)) },
+    }
+    r
+}
+
+priv fn try_append(store: bloodidm.store.Store, id: bloodidm.job.JobId, seg: u32, bytes: [u8]) -> Result<(), RunFail> needs { std.sys.Fs } {
+    let r: Result<(), RunFail> = try {
+        store.append_part(id, seg, bytes)?
+        Result<(), RunFail>.Ok { value: () }
+    } catch {
+        std.sys.IoError { kind, path } => Result<(), RunFail>.Err { error: RunFail.Io(std.sys.io(kind, path)) },
+        e => Result<(), RunFail>.Err { error: RunFail.Store(e.clone()) },
+    }
+    r
+}
+
+priv fn try_truncate(store: bloodidm.store.Store, id: bloodidm.job.JobId, seg: u32, len: u64) -> Result<(), RunFail> needs { std.sys.Fs } {
+    try {
+        store.truncate_part(id, seg, len)?
+        Result<(), RunFail>.Ok { value: () }
+    } catch {
+        std.sys.IoError { kind, path } => Result<(), RunFail>.Err { error: RunFail.Io(std.sys.io(kind, path)) },
+    }
+}
+
+priv fn try_save_resume(store: bloodidm.store.Store, rec: bloodidm.store.ResumeRecord) -> Result<(), RunFail> needs { std.sys.Fs } {
+    try {
+        store.save_resume(rec)?
+        Result<(), RunFail>.Ok { value: () }
+    } catch {
+        std.sys.IoError { kind, path } => Result<(), RunFail>.Err { error: RunFail.Io(std.sys.io(kind, path)) },
+        e => Result<(), RunFail>.Err { error: RunFail.Store(e.clone()) },
+    }
+}
+
+priv fn proto_is_terminal(e: bloodidm.http.ProtoError) -> bool {
+    match e {
+        .TooManyRedirects { .. } => true,
+        .UnsupportedTransferCoding { .. } => true,
+        _ => false,
+    }
+}
+
+// --- shared state helpers ---------------------------------------------------
+
+priv fn shared_epoch(shared: std.sync.Shared<std.sync.Mutex<RunShared>>) -> u64 {
+    std.sync.Shared.with_mutex<RunShared, u64>(shared, |mut st: RunShared| -> u64 { st.epoch })
+}
+
+priv fn shared_segment(shared: std.sync.Shared<std.sync.Mutex<RunShared>>, id: u32) -> Option<Segment> {
+    std.sync.Shared.with_mutex<RunShared, Option<Segment>>(shared, |mut st: RunShared| -> Option<Segment> {
+        find_segment(st.plan, id)
+    })
+}
+
+priv fn shared_plan(shared: std.sync.Shared<std.sync.Mutex<RunShared>>) -> Plan {
+    std.sync.Shared.with_mutex<RunShared, Plan>(shared, |mut st: RunShared| -> Plan { st.plan.clone() })
+}
+
+priv fn shared_url(shared: std.sync.Shared<std.sync.Mutex<RunShared>>) -> bloodidm.url.Url {
+    std.sync.Shared.with_mutex<RunShared, bloodidm.url.Url>(shared, |mut st: RunShared| -> bloodidm.url.Url { st.job_url.clone() })
+}
+
+priv fn shared_headers(shared: std.sync.Shared<std.sync.Mutex<RunShared>>) -> Vec<bloodidm.job.Header> {
+    std.sync.Shared.with_mutex<RunShared, Vec<bloodidm.job.Header>>(shared, |mut st: RunShared| -> Vec<bloodidm.job.Header> { st.headers.clone() })
+}
+
+priv fn shared_total(shared: std.sync.Shared<std.sync.Mutex<RunShared>>) -> Option<u64> {
+    std.sync.Shared.with_mutex<RunShared, Option<u64>>(shared, |mut st: RunShared| -> Option<u64> { st.total_size })
+}
+
+priv fn shared_ranges(shared: std.sync.Shared<std.sync.Mutex<RunShared>>) -> bool {
+    std.sync.Shared.with_mutex<RunShared, bool>(shared, |mut st: RunShared| -> bool { st.ranges_supported })
+}
+
+priv fn shared_max_conn(shared: std.sync.Shared<std.sync.Mutex<RunShared>>) -> u32 {
+    std.sync.Shared.with_mutex<RunShared, u32>(shared, |mut st: RunShared| -> u32 { st.max_connections })
+}
+
+priv fn shared_fatal(shared: std.sync.Shared<std.sync.Mutex<RunShared>>) -> Option<RunFail> {
+    std.sync.Shared.with_mutex<RunShared, Option<RunFail>>(shared, |mut st: RunShared| -> Option<RunFail> { st.fatal.clone() })
+}
+
+priv fn set_shared_fatal(shared: std.sync.Shared<std.sync.Mutex<RunShared>>, f: RunFail) {
+    std.sync.Shared.with_mutex<RunShared, ()>(shared, |mut st: RunShared| {
+        if st.fatal.is_none() { st.fatal = .Some(f.clone()) }
+    })
+}
+
+priv fn now_s() -> u64 needs { std.sys.Clock } {
+    let wall: std.time.Timestamp = std.sys.Clock.wall()
+    if wall.ns > 0 { (wall.ns / 1_000_000_000).to_u64() } else { 0 }
+}
+
+// --- open_once / acquire_conn ----------------------------------------------
+
+priv enum OpenOnce {
+    Accepted { resp: bloodidm.http.Response, skip: u64 }
+    Retry { after_s: Option<u64> }
+    Unsatisfiable { total: Option<u64> }
+    NeedFallback { total: Option<u64> }
+    Terminal { fail: RunFail }
+    Stopped
+    Aborted
+}
+
+
+priv fn fail_to_once(f: RunFail) -> OpenOnce {
+    match f {
+        .Proto(pe) => if proto_is_terminal(pe.clone()) {
+            OpenOnce.Terminal { fail: RunFail.Proto(pe.clone()) }
+        } else {
+            OpenOnce.Retry { after_s: .None }
+        },
+        .Io(_) => OpenOnce.Retry { after_s: .None },
+        .Store(e) => OpenOnce.Terminal { fail: RunFail.Store(e.clone()) },
+        .Engine(e) => OpenOnce.Terminal { fail: RunFail.Engine(e.clone()) },
+    }
+}
+
+priv fn open_once(
+    shared: std.sync.Shared<std.sync.Mutex<RunShared>>,
+    ctl_stop: std.tasks.CancelToken,
+    epoch: u64,
+    range_opt: Option<bloodidm.http.ByteRange>,
+    skip: u64,
+    max_redirects: u32,
+    move url_in: bloodidm.url.Url,
+    move hdrs_in: Vec<bloodidm.job.Header>,
+    retry: RetryPolicy,
+) -> OpenOnce needs { std.sys.Net, std.sys.Clock, std.sys.Dns, std.tasks.Tasks } {
+    let url_cur: bloodidm.url.Url = url_in
+    let hdrs: Vec<bloodidm.job.Header> = hdrs_in
+    let hop: u32 = 0
+    loop {
+        if ctl_stop.is_cancelled() { return OpenOnce.Stopped }
+        if shared_epoch(shared) != epoch { return OpenOnce.Aborted }
+        let req: bloodidm.http.Request = bloodidm.http.Request {
+            url: url_cur.clone(),
+            range: range_opt.clone(),
+            headers: hdrs.clone(),
+            user_agent: .None,
+        }
+        let t: bloodidm.http.Timeouts = bloodidm.http.Timeouts {
+            connect_ns: retry.connect_timeout_ns,
+            write_ns: retry.write_timeout_ns,
+            head_ns: retry.head_timeout_ns,
+        }
+        let opened: Result<bloodidm.http.Response, RunFail> = try_open(req, t)
+        match move opened {
+            .Err(f) => return fail_to_once(f),
+            .Ok(resp) => {
+                let bloodidm.http.Response { head, conn } = resp
+                let cls: Result<bloodidm.http.Outcome, RunFail> = try_classify(head)
+                match move cls {
+                    .Err(f) => {
+                        bloodidm.http.close(move conn)
+                        return fail_to_once(f)
+                    }
+                    .Ok(outcome) => {
+                        match outcome {
+                            .Full { length } => {
+                                let ranged: bool = match range_opt {
+                                    .Some(_) => true,
+                                    .None => false,
+                                }
+                                if ranged {
+                                    bloodidm.http.close(move conn)
+                                    return OpenOnce.NeedFallback { total: length }
+                                }
+                                return OpenOnce.Accepted { resp: bloodidm.http.Response { head, conn }, skip }
+                            }
+                            .Partial { range } => {
+                                let expected_first: u64 = match range_opt {
+                                    .Some(r) => r.start,
+                                    .None => 0,
+                                }
+                                let first_ok: bool = match range {
+                                    .Bytes { first, .. } => first == expected_first,
+                                    _ => false,
+                                }
+                                if !first_ok {
+                                    bloodidm.http.close(move conn)
+                                    return OpenOnce.Retry { after_s: .None }
+                                }
+                                let skip_val: u64 = match range_opt {
+                                    .Some(_) => 0,
+                                    .None => skip,
+                                }
+                                return OpenOnce.Accepted { resp: bloodidm.http.Response { head, conn }, skip: skip_val }
+                            }
+                            .Redirect { location } => {
+                                bloodidm.http.close(move conn)
+                                hop += 1
+                                if hop > max_redirects {
+                                    return OpenOnce.Terminal {
+                                        fail: RunFail.Proto(bloodidm.http.ProtoError.TooManyRedirects { max: max_redirects.to_u64() }),
+                                    }
+                                }
+                                let resolved_res: Result<bloodidm.url.Url, bloodidm.url.UrlError> = try {
+                                    Result<bloodidm.url.Url, bloodidm.url.UrlError>.Ok {
+                                        value: bloodidm.url.resolve(url_cur, location)?,
+                                    }
+                                } catch {
+                                    e => Result<bloodidm.url.Url, bloodidm.url.UrlError>.Err { error: e },
+                                }
+                                let resolved: bloodidm.url.Url = match move resolved_res {
+                                    .Ok(u) => u,
+                                    .Err(_) => return OpenOnce.Retry { after_s: .None },
+                                }
+                                if url_origin_differs(url_cur, resolved) {
+                                    let next_h: Vec<bloodidm.job.Header> = drop_secret_headers(hdrs.clone())
+                                    hdrs = next_h
+                                    let hs_save: Vec<bloodidm.job.Header> = hdrs.clone()
+                                    let u_save: bloodidm.url.Url = resolved.clone()
+                                    std.sync.Shared.with_mutex<RunShared, ()>(shared, |mut st: RunShared| {
+                                        st.headers = hs_save.clone()
+                                        st.job_url = u_save.clone()
+                                    })
+                                } else {
+                                    let u_save: bloodidm.url.Url = resolved.clone()
+                                    std.sync.Shared.with_mutex<RunShared, ()>(shared, |mut st: RunShared| {
+                                        st.job_url = u_save.clone()
+                                    })
+                                }
+                                url_cur = resolved
+                            }
+                            .AuthRequired { .. } => {
+                                bloodidm.http.close(move conn)
+                                return OpenOnce.Terminal { fail: RunFail.Engine(EngineError.AuthRequired) }
+                            }
+                            .NotModified => {
+                                bloodidm.http.close(move conn)
+                                return OpenOnce.Retry { after_s: .None }
+                            }
+                            .Retry { after_s } => {
+                                bloodidm.http.close(move conn)
+                                return OpenOnce.Retry { after_s }
+                            }
+                            .Permanent { status } => {
+                                bloodidm.http.close(move conn)
+                                return OpenOnce.Terminal { fail: RunFail.Engine(EngineError.PermanentHttp { status }) }
+                            }
+                            .RangeNotSatisfiable { total } => {
+                                bloodidm.http.close(move conn)
+                                return OpenOnce.Unsatisfiable { total }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@derive(Copy)
+priv struct WorkerFx {
+    failures: u32
+    bad416: u32
+}
+
+priv enum Acquire {
+    Conn { conn: bloodidm.http.Conn, skip: u64 }
+    Stopped
+    Aborted
+    NeedFallback { total: Option<u64> }
+    Need416 { total: u64 }
+}
+
+priv fn bump32(x: u32) -> u32 {
+    if x < std.u32.MAX { x + 1 } else { x }
+}
+
+priv fn wait_retry(spec: WorkerSpec, shared: std.sync.Shared<std.sync.Mutex<RunShared>>, ctl_stop: std.tasks.CancelToken, mut fx: WorkerFx, after_s: Option<u64>) -> u32 needs { std.tasks.Tasks } {
+    fx.failures = bump32(fx.failures)
+    let delay: u64 = retry_delay_ns(fx.failures, after_s, spec.retry)
+    wait_tokens(ctl_stop, shared, spec.epoch, delay)
+}
+
+priv fn acquire_conn(
+    spec: WorkerSpec,
+    shared: std.sync.Shared<std.sync.Mutex<RunShared>>,
+    ctl_stop: std.tasks.CancelToken,
+    mut fx: WorkerFx,
+) -> Result<Acquire, RunFail> needs { std.sys.Net, std.sys.Clock, std.sys.Dns, std.tasks.Tasks } {
+    loop {
+        if ctl_stop.is_cancelled() { return Result<Acquire, RunFail>.Ok { value: Acquire.Stopped } }
+        let snap: (u64, Option<Segment>, bool, Option<u64>) = std.sync.Shared.with_mutex<RunShared, (u64, Option<Segment>, bool, Option<u64>)>(shared, |mut st: RunShared| -> (u64, Option<Segment>, bool, Option<u64>) {
+            (st.epoch, find_segment(st.plan, spec.seg_id), st.plan.ranges_supported, st.plan.total)
+        })
+        if snap.0 != spec.epoch { return Result<Acquire, RunFail>.Ok { value: Acquire.Aborted } }
+        let seg: Segment = match snap.1 {
+            .Some(s) => s,
+            .None => return Result<Acquire, RunFail>.Ok { value: Acquire.Aborted },
+        }
+        let ranges_s: bool = snap.2
+        let plan_total: Option<u64> = snap.3
+        let next: u64 = seg.start + seg.done
+        let range_opt: Option<bloodidm.http.ByteRange> = if spec.no_range || !ranges_s {
+            .None
+        } else {
+            .Some(bloodidm.http.ByteRange { start: next, end: seg.end })
+        }
+        let skip: u64 = match range_opt {
+            .Some(_) => 0,
+            .None => seg.done,
+        }
+        let url_cur: bloodidm.url.Url = shared_url(shared)
+        let hdrs: Vec<bloodidm.job.Header> = shared_headers(shared)
+        let once: OpenOnce = open_once(shared, ctl_stop, spec.epoch, range_opt, skip, spec.retry.max_redirects, move url_cur, move hdrs, spec.retry)
+        match move once {
+            .Accepted { resp, skip } => {
+                fx.failures = 0
+                fx.bad416 = 0
+                let bloodidm.http.Response { conn, .. } = resp
+                return Result<Acquire, RunFail>.Ok { value: Acquire.Conn { conn, skip } }
+            }
+            .Terminal { fail } => return Result<Acquire, RunFail>.Err { error: fail },
+            .Stopped => return Result<Acquire, RunFail>.Ok { value: Acquire.Stopped },
+            .Aborted => return Result<Acquire, RunFail>.Ok { value: Acquire.Aborted },
+            .NeedFallback { total } => return Result<Acquire, RunFail>.Ok { value: Acquire.NeedFallback { total } },
+            .Unsatisfiable { total } => {
+                match total {
+                    .Some(t) => if plan_total != .Some(t) {
+                        return Result<Acquire, RunFail>.Ok { value: Acquire.Need416 { total: t } }
+                    },
+                    .None => (),
+                }
+                fx.bad416 = bump32(fx.bad416)
+                if fx.bad416 >= 3 {
+                    return Result<Acquire, RunFail>.Err {
+                        error: RunFail.Engine(EngineError.PermanentHttp { status: 416 }),
+                    }
+                }
+                let code: u32 = wait_retry(spec, shared, ctl_stop, mut fx, .None)
+                if code == 1 { return Result<Acquire, RunFail>.Ok { value: Acquire.Stopped } }
+                if code == 2 { return Result<Acquire, RunFail>.Ok { value: Acquire.Aborted } }
+            }
+            .Retry { after_s } => {
+                let code: u32 = wait_retry(spec, shared, ctl_stop, mut fx, after_s)
+                if code == 1 { return Result<Acquire, RunFail>.Ok { value: Acquire.Stopped } }
+                if code == 2 { return Result<Acquire, RunFail>.Ok { value: Acquire.Aborted } }
+            }
+        }
+    }
+}
+
+
+priv enum StreamEnd { Done, Stopped, Aborted, Retry }
+
+priv fn min_u64(a: u64, b: u64) -> u64 {
+    if a < b { a } else { b }
+}
+
+priv fn after_read_failure(
+    spec: WorkerSpec,
+    shared: std.sync.Shared<std.sync.Mutex<RunShared>>,
+    ctl_stop: std.tasks.CancelToken,
+    mut fx: WorkerFx,
+    f: RunFail,
+) -> u32 needs { std.tasks.Tasks } fails { RunFail } {
+    let terminal: bool = match f {
+        .Proto(pe) => proto_is_terminal(pe.clone()),
+        _ => false,
+    }
+    if terminal { fail f.clone() }
+    match f {
+        .Store(_) => fail f.clone(),
+        .Engine(_) => fail f.clone(),
+        _ => (),
+    }
+    fx.failures = bump32(fx.failures)
+    let delay: u64 = retry_delay_ns(fx.failures, .None, spec.retry)
+    wait_tokens(ctl_stop, shared, spec.epoch, delay)
+}
+
+priv fn stream_conn(
+    spec: WorkerSpec,
+    store: bloodidm.store.Store,
+    shared: std.sync.Shared<std.sync.Mutex<RunShared>>,
+    ctl_stop: std.tasks.CancelToken,
+    move conn: bloodidm.http.Conn,
+    skip: u64,
+    mut fx: WorkerFx,
+) -> StreamEnd needs { std.sys.Net, std.sys.Fs, std.sys.Clock, std.tasks.Tasks } fails { RunFail } {
+    let skipped: u64 = 0
+    while skipped < skip {
+        if ctl_stop.is_cancelled() {
+            bloodidm.http.close(move conn)
+            return StreamEnd.Stopped
+        }
+        if shared_epoch(shared) != spec.epoch {
+            bloodidm.http.close(move conn)
+            return StreamEnd.Aborted
+        }
+        let idle_ns: u64 = if fx.failures > spec.retry.failures_before_slow_idle {
+            spec.retry.slow_idle_timeout_ns
+        } else {
+            spec.retry.idle_timeout_ns
+        }
+        let want: u64 = min_u64(READ_CHUNK_BYTES, skip - skipped)
+        let sbuf: std.bytes.Bytes = std.bytes.Bytes.new()
+        let rr: Result<u64, RunFail> = try_read(mut conn, mut sbuf, want, idle_ns)
+        match move rr {
+            .Err(f) => {
+                bloodidm.http.close(move conn)
+                let code: u32 = after_read_failure(spec, shared, ctl_stop, mut fx, f)?
+                if code == 1 { return StreamEnd.Stopped }
+                if code == 2 { return StreamEnd.Aborted }
+                return StreamEnd.Retry
+            }
+            .Ok(0) => {
+                bloodidm.http.close(move conn)
+                let f: RunFail = RunFail.Proto(bloodidm.http.ProtoError.BodyTruncated { expected: skip, got: skipped })
+                let code: u32 = after_read_failure(spec, shared, ctl_stop, mut fx, f)?
+                if code == 1 { return StreamEnd.Stopped }
+                if code == 2 { return StreamEnd.Aborted }
+                return StreamEnd.Retry
+            }
+            .Ok(n) => skipped += n,
+        }
+    }
+    let buf: std.bytes.Bytes = std.bytes.Bytes.with_capacity(READ_CHUNK_BYTES)
+    loop {
+        if ctl_stop.is_cancelled() {
+            bloodidm.http.close(move conn)
+            return StreamEnd.Stopped
+        }
+        let snap: (u64, Option<Segment>) = std.sync.Shared.with_mutex<RunShared, (u64, Option<Segment>)>(shared, |mut st: RunShared| -> (u64, Option<Segment>) {
+            (st.epoch, find_segment(st.plan, spec.seg_id))
+        })
+        if snap.0 != spec.epoch {
+            bloodidm.http.close(move conn)
+            return StreamEnd.Aborted
+        }
+        let seg: Segment = match snap.1 {
+            .Some(s) => s,
+            .None => {
+                bloodidm.http.close(move conn)
+                return StreamEnd.Aborted
+            }
+        }
+        let len_opt: Option<u64> = Segment.len(seg)
+        match len_opt {
+            .Some(len) => if seg.done >= len {
+                bloodidm.http.close(move conn)
+                return StreamEnd.Done
+            },
+            .None => (),
+        }
+        let max_read: u64 = match len_opt {
+            .Some(len) => min_u64(READ_CHUNK_BYTES, len - seg.done),
+            .None => READ_CHUNK_BYTES,
+        }
+        if max_read == 0 {
+            bloodidm.http.close(move conn)
+            return StreamEnd.Done
+        }
+        let now_ns: u64 = std.sys.Clock.now()
+        let wait_ns: u64 = std.sync.Shared.with_mutex<RunShared, u64>(shared, |mut st: RunShared| -> u64 {
+            let lim: Limiter = st.limiter.clone()
+            let lw: u64 = Limiter.pace(mut lim, spec.job_id, spec.job_cap_bps, READ_CHUNK_BYTES, now_ns)
+            st.limiter = lim
+            lw
+        })
+        if wait_ns > 0 {
+            let code: u32 = wait_tokens(ctl_stop, shared, spec.epoch, wait_ns)
+            if code == 1 {
+                bloodidm.http.close(move conn)
+                return StreamEnd.Stopped
+            }
+            if code == 2 {
+                bloodidm.http.close(move conn)
+                return StreamEnd.Aborted
+            }
+        }
+        let idle_ns: u64 = if fx.failures > spec.retry.failures_before_slow_idle {
+            spec.retry.slow_idle_timeout_ns
+        } else {
+            spec.retry.idle_timeout_ns
+        }
+        buf.clear()
+        let rr: Result<u64, RunFail> = try_read(mut conn, mut buf, max_read, idle_ns)
+        match move rr {
+            .Err(f) => {
+                bloodidm.http.close(move conn)
+                let code: u32 = after_read_failure(spec, shared, ctl_stop, mut fx, f)?
+                if code == 1 { return StreamEnd.Stopped }
+                if code == 2 { return StreamEnd.Aborted }
+                return StreamEnd.Retry
+            }
+            .Ok(0) => {
+                bloodidm.http.close(move conn)
+                if shared_epoch(shared) != spec.epoch { return StreamEnd.Aborted }
+                match len_opt {
+                    .None => return StreamEnd.Done,
+                    .Some(len) => {
+                        if seg.done >= len { return StreamEnd.Done }
+                        let f: RunFail = RunFail.Proto(bloodidm.http.ProtoError.BodyTruncated { expected: len, got: seg.done })
+                        let code: u32 = after_read_failure(spec, shared, ctl_stop, mut fx, f)?
+                        if code == 1 { return StreamEnd.Stopped }
+                        if code == 2 { return StreamEnd.Aborted }
+                        return StreamEnd.Retry
+                    }
+                }
+            }
+            .Ok(n) => {
+                let prev: u64 = seg.done
+                let bytes_slice: [u8] = buf.view_of()[0..n]
+                let ar: Result<(), RunFail> = try_append(store, spec.job_id, spec.seg_id, bytes_slice)
+                match move ar {
+                    .Err(f) => {
+                        bloodidm.http.close(move conn)
+                        fail f
+                    }
+                    .Ok(_) => (),
+                }
+                let now_commit: u64 = std.sys.Clock.now()
+                let upd: (u64, bool) = std.sync.Shared.with_mutex<RunShared, (u64, bool)>(shared, |mut st: RunShared| -> (u64, bool) {
+                    if st.epoch != spec.epoch { return (0, false) }
+                    match find_segment_index(st.plan, spec.seg_id) {
+                        .None => (0, false),
+                        .Some(idx) => {
+                            let cur: Segment = st.plan.segments[idx]
+                            if cur.done != prev { return (0, false) }
+                            let keep: u64 = match cur.len() {
+                                .Some(len) => {
+                                    if prev >= len { 0 } else {
+                                        let room: u64 = len - prev
+                                        if n > room { room } else { n }
+                                    }
+                                }
+                                .None => n,
+                            }
+                            if keep > 0 {
+                                st.plan.segments[idx].done = prev + keep
+                                st.commits.push((now_commit, keep))
+                            }
+                            (keep, true)
+                        }
+                    }
+                })
+                if !upd.1 {
+                    let _ = try_truncate(store, spec.job_id, spec.seg_id, prev)
+                    bloodidm.http.close(move conn)
+                    return StreamEnd.Aborted
+                }
+                if upd.0 < n {
+                    let _ = try_truncate(store, spec.job_id, spec.seg_id, prev + upd.0)
+                }
+                buf.clear()
+            }
+        }
+    }
+}
+
+priv fn send_event(sink: std.sync.Sink<ConnEvent>, ev: ConnEvent) {
+    let _ = std.sync.Sink.send(sink, move ev)
+}
+
+priv fn worker_loop(
+    spec: WorkerSpec,
+    store: bloodidm.store.Store,
+    shared: std.sync.Shared<std.sync.Mutex<RunShared>>,
+    sink: std.sync.Sink<ConnEvent>,
+    ctl_stop: std.tasks.CancelToken,
+    rx: std.sync.Receiver<bloodidm.http.Conn>,
+) -> () needs { std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Dns, std.tasks.Tasks } fails { RunFail } {
+    let fx: WorkerFx = WorkerFx { failures: 0, bad416: 0 }
+    if spec.fresh0 {
+        let first_r: Result<bloodidm.http.Conn, std.sync.TryRecvError> = rx.try_recv()
+        match move first_r {
+            .Ok(first_conn) => {
+                if ctl_stop.is_cancelled() {
+                    bloodidm.http.close(move first_conn)
+                    send_event(sink, ConnEvent.Stopped { id: spec.seg_id })
+                    return
+                }
+                if shared_epoch(shared) != spec.epoch {
+                    bloodidm.http.close(move first_conn)
+                    send_event(sink, ConnEvent.Aborted { id: spec.seg_id })
+                    return
+                }
+                let seg_opt0: Option<Segment> = shared_segment(shared, spec.seg_id)
+                let seg0: Segment = match seg_opt0 {
+                    .Some(s) => s,
+                    .None => {
+                        bloodidm.http.close(move first_conn)
+                        send_event(sink, ConnEvent.Aborted { id: spec.seg_id })
+                        return
+                    }
+                }
+                let already_done: bool = match Segment.len(seg0) {
+                    .Some(len) => seg0.done >= len,
+                    .None => false,
+                }
+                if already_done {
+                    bloodidm.http.close(move first_conn)
+                    send_event(sink, ConnEvent.SegmentDone { id: spec.seg_id })
+                    return
+                }
+                let end_res: Result<StreamEnd, RunFail> = try {
+                    Result<StreamEnd, RunFail>.Ok { value: stream_conn(spec, store, shared, ctl_stop, move first_conn, 0, mut fx)? }
+                } catch {
+                    e => Result<StreamEnd, RunFail>.Err { error: e },
+                }
+                match move end_res {
+                    .Err(f) => {
+                        set_shared_fatal(shared, f.clone())
+                        send_event(sink, ConnEvent.Failed)
+                        return
+                    }
+                    .Ok(e) => match move e {
+                        .Done => {
+                            send_event(sink, ConnEvent.SegmentDone { id: spec.seg_id })
+                            return
+                        }
+                        .Stopped => {
+                            send_event(sink, ConnEvent.Stopped { id: spec.seg_id })
+                            return
+                        }
+                        .Aborted => {
+                            send_event(sink, ConnEvent.Aborted { id: spec.seg_id })
+                            return
+                        }
+                        .Retry => (),
+                    },
+                }
+            }
+            .Err(_) => (),
+        }
+    }
+    loop {
+        if ctl_stop.is_cancelled() {
+            send_event(sink, ConnEvent.Stopped { id: spec.seg_id })
+            return
+        }
+        if shared_epoch(shared) != spec.epoch {
+            send_event(sink, ConnEvent.Aborted { id: spec.seg_id })
+            return
+        }
+        let seg_opt: Option<Segment> = shared_segment(shared, spec.seg_id)
+        let seg: Segment = match seg_opt {
+            .Some(s) => s,
+            .None => {
+                send_event(sink, ConnEvent.Aborted { id: spec.seg_id })
+                return
+            }
+        }
+        match Segment.len(seg) {
+            .Some(len) => if seg.done >= len {
+                send_event(sink, ConnEvent.SegmentDone { id: spec.seg_id })
+                return
+            },
+            .None => (),
+        }
+        let acq_res: Result<Acquire, RunFail> = acquire_conn(spec, shared, ctl_stop, mut fx)
+        let acq: Acquire = match move acq_res {
+            .Ok(a) => a,
+            .Err(f) => {
+                set_shared_fatal(shared, f.clone())
+                send_event(sink, ConnEvent.Failed)
+                return
+            }
+        }
+        match move acq {
+            .Stopped => {
+                send_event(sink, ConnEvent.Stopped { id: spec.seg_id })
+                return
+            }
+            .Aborted => {
+                send_event(sink, ConnEvent.Aborted { id: spec.seg_id })
+                return
+            }
+            .NeedFallback { total } => {
+                send_event(sink, ConnEvent.NeedFallback { total })
+                return
+            }
+            .Need416 { total } => {
+                send_event(sink, ConnEvent.Need416 { id: spec.seg_id, total })
+                return
+            }
+            .Conn { conn, skip } => {
+                let end_res: Result<StreamEnd, RunFail> = try {
+                    Result<StreamEnd, RunFail>.Ok { value: stream_conn(spec, store, shared, ctl_stop, move conn, skip, mut fx)? }
+                } catch {
+                    e => Result<StreamEnd, RunFail>.Err { error: e },
+                }
+                let end: StreamEnd = match move end_res {
+                    .Ok(e) => e,
+                    .Err(f) => {
+                        set_shared_fatal(shared, f.clone())
+                        send_event(sink, ConnEvent.Failed)
+                        return
+                    }
+                }
+                match move end {
+                    .Done => {
+                        send_event(sink, ConnEvent.SegmentDone { id: spec.seg_id })
+                        return
+                    }
+                    .Stopped => {
+                        send_event(sink, ConnEvent.Stopped { id: spec.seg_id })
+                        return
+                    }
+                    .Aborted => {
+                        send_event(sink, ConnEvent.Aborted { id: spec.seg_id })
+                        return
+                    }
+                    .Retry => (),
+                }
+            }
+        }
+    }
+}
+
+// --- probe, preflight, progress helpers -------------------------------------
+
+priv enum ProbeStep {
+    Accepted { resp: bloodidm.http.Response }
+    Unsatisfiable { total: Option<u64> }
+    NeedFallback { total: Option<u64> }
+    Stopped
+}
+
+priv fn probe_request(
+    shared: std.sync.Shared<std.sync.Mutex<RunShared>>,
+    ctl_stop: std.tasks.CancelToken,
+    range_opt: Option<bloodidm.http.ByteRange>,
+    retry: RetryPolicy,
+) -> Result<ProbeStep, RunFail> needs { std.sys.Net, std.sys.Clock, std.sys.Dns, std.tasks.Tasks } {
+    let fx: WorkerFx = WorkerFx { failures: 0, bad416: 0 }
+    let epoch: u64 = shared_epoch(shared)
+    loop {
+        if ctl_stop.is_cancelled() { return Result<ProbeStep, RunFail>.Ok { value: ProbeStep.Stopped } }
+        let url_cur: bloodidm.url.Url = shared_url(shared)
+        let hdrs: Vec<bloodidm.job.Header> = shared_headers(shared)
+        let once: OpenOnce = open_once(shared, ctl_stop, epoch, range_opt.clone(), 0, retry.max_redirects, move url_cur, move hdrs, retry)
+        match move once {
+            .Accepted { resp, .. } => return Result<ProbeStep, RunFail>.Ok { value: ProbeStep.Accepted { resp } },
+            .Unsatisfiable { total } => return Result<ProbeStep, RunFail>.Ok { value: ProbeStep.Unsatisfiable { total } },
+            .Stopped => return Result<ProbeStep, RunFail>.Ok { value: ProbeStep.Stopped },
+            .Aborted => return Result<ProbeStep, RunFail>.Ok { value: ProbeStep.Stopped },
+            .NeedFallback { total } => return Result<ProbeStep, RunFail>.Ok { value: ProbeStep.NeedFallback { total } },
+            .Terminal { fail } => return Result<ProbeStep, RunFail>.Err { error: fail },
+            .Retry { after_s } => {
+                fx.failures = bump32(fx.failures)
+                let delay: u64 = retry_delay_ns(fx.failures, after_s, retry)
+                let code: u32 = wait_tokens(ctl_stop, shared, epoch, delay)
+                if code != 0 { return Result<ProbeStep, RunFail>.Ok { value: ProbeStep.Stopped } }
+            }
+        }
+    }
+}
+
+priv fn same_volume(a: str, b: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    let sa: std.sys.Stat = std.sys.Fs.stat(a)?
+    let sb: std.sys.Stat = std.sys.Fs.stat(b)?
+    sa.dev == sb.dev
+}
+
+priv fn twice_total_minus(total: u64, done: u64) -> u64 {
+    if total > std.u64.MAX / 2 { return std.u64.MAX }
+    let two: u64 = total * 2
+    if two > done { two - done } else { 0 }
+}
+
+priv fn preflight(store: bloodidm.store.Store, plan: Plan, dest_dir: str) -> () needs { std.sys.Fs, bloodidm.os } fails { std.sys.IoError, EngineError } {
+    let total: u64 = match plan.total {
+        .Some(t) => t,
+        .None => return,
+    }
+    let done: u64 = total_done(plan)
+    let remaining: u64 = if done >= total { 0 } else { total - done }
+    std.sys.Fs.make_dir_all(dest_dir)?
+    let same: bool = same_volume(store.temp_root, dest_dir)?
+    if same {
+        let single_seg: bool = plan.segments.len() == 1 && plan.segments[0].start == 0
+        let needed: u64 = if single_seg { remaining } else { twice_total_minus(total, done) }
+        let free: u64 = bloodidm.os.free_space(store.temp_root)?
+        if free < needed { fail EngineError.NoSpace { needed, free } }
+    } else {
+        let free_temp: u64 = bloodidm.os.free_space(store.temp_root)?
+        if free_temp < remaining { fail EngineError.NoSpace { needed: remaining, free: free_temp } }
+        let free_dest: u64 = bloodidm.os.free_space(dest_dir)?
+        if free_dest < total { fail EngineError.NoSpace { needed: total, free: free_dest } }
+    }
+}
+
+priv fn preflight_assemble(store: bloodidm.store.Store, plan: Plan, dest_dir: str) -> () needs { std.sys.Fs, bloodidm.os } fails { std.sys.IoError, EngineError } {
+    let total: u64 = match plan.total {
+        .Some(t) => t,
+        .None => return,
+    }
+    if total == 0 { return }
+    let same: bool = same_volume(store.temp_root, dest_dir)?
+    let single_seg: bool = plan.segments.len() == 1 && plan.segments[0].start == 0
+    if single_seg && same { return }
+    let free_dest: u64 = bloodidm.os.free_space(dest_dir)?
+    if free_dest < total { fail EngineError.NoSpace { needed: total, free: free_dest } }
+}
+
+priv fn close_progress(move s: std.sync.Sink<Progress>) {
+    std.sync.Sink.close(s)
+    std.sync.Sink.release(move s)
+}
+
+priv fn join_all(move tasks: Vec<std.tasks.Task<(), std.tasks.NoError>>) needs { std.tasks.Tasks } {
+    std.Vec.drain_with<std.tasks.Task<(), std.tasks.NoError>>(move tasks, |move t: std.tasks.Task<(), std.tasks.NoError>| {
+        let _ = std.tasks.Task.join_ok(move t)
+    })
+}
+
+priv fn set_state(mut j: bloodidm.job.Job, to: bloodidm.job.JobState, now: u64) {
+    if j.state == to { return }
+    if !bloodidm.job.can_transition(j.state, to) { return }
+    let r: Result<(), bloodidm.job.JobError> = try {
+        j.transition(to, now)?
+        Result<(), bloodidm.job.JobError>.Ok { value: () }
+    } catch {
+        e => Result<(), bloodidm.job.JobError>.Err { error: e },
+    }
+    let _ = r
+}
+
+priv fn build_record(
+    shared: std.sync.Shared<std.sync.Mutex<RunShared>>,
+    job: bloodidm.job.Job,
+    state: bloodidm.job.JobState,
+    saved_s: u64,
+) -> bloodidm.store.ResumeRecord {
+    std.sync.Shared.with_mutex<RunShared, bloodidm.store.ResumeRecord>(shared, |mut st: RunShared| -> bloodidm.store.ResumeRecord {
+        let segs: Vec<bloodidm.store.Segment> = Vec.with_capacity(st.plan.segments.len())
+        for s in st.plan.segments {
+            segs.push(bloodidm.store.Segment { id: s.id, start: s.start, end: s.end, done: s.done })
+        }
+        bloodidm.store.ResumeRecord {
+            job_id: job.id,
+            url: bloodidm.url.to_text(st.job_url),
+            dest_dir: job.dest_dir.clone(),
+            filename: st.filename.clone(),
+            method: "GET".clone(),
+            total_size: st.total_size,
+            ranges_supported: st.ranges_supported,
+            validator: bloodidm.job.Validator { etag: st.validator.etag.clone(), last_modified: st.validator.last_modified.clone() },
+            queue_id: job.queue_id.raw,
+            state,
+            headers: st.headers.clone(),
+            segments: segs,
+            saved_at_s: saved_s,
+        }
+    })
+}
+
+priv fn emit_progress(
+    sink: std.sync.Sink<Progress>,
+    shared: std.sync.Shared<std.sync.Mutex<RunShared>>,
+    job_id: bloodidm.job.JobId,
+    state: bloodidm.job.JobState,
+    connections: u32,
+) -> u64 needs { std.sys.Clock } {
+    let now: u64 = std.sys.Clock.now()
+    let snap: (u64, Option<u64>, u64) = std.sync.Shared.with_mutex<RunShared, (u64, Option<u64>, u64)>(shared, |mut st: RunShared| -> (u64, Option<u64>, u64) {
+        let cutoff: u64 = if now > 1_000_000_000 { now - 1_000_000_000 } else { 0 }
+        let kept: Vec<(u64, u64)> = Vec.with_capacity(st.commits.len())
+        let sum: u64 = 0
+        for c in st.commits {
+            if c.0 >= cutoff {
+                kept.push(c)
+                sum += c.1
+            }
+        }
+        st.commits = kept
+        (total_done(st.plan), st.total_size, sum)
+    })
+    let item: Progress = Progress {
+        job: job_id,
+        state,
+        downloaded: snap.0,
+        total: snap.1,
+        connections,
+        rate_bps: snap.2,
+    }
+    let _ = std.sync.Sink.send(sink, move item)
+    now
+}
+
+priv fn try_clear_parts(store: bloodidm.store.Store, id: bloodidm.job.JobId) -> Result<(), RunFail> needs { std.sys.Fs } {
+    try {
+        store.clear_parts(id)?
+        Result<(), RunFail>.Ok { value: () }
+    } catch {
+        std.sys.IoError { kind, path } => Result<(), RunFail>.Err { error: RunFail.Io(std.sys.io(kind, path)) },
+    }
+}
+
+priv enum DlResult {
+    AllDone
+    Stopped { committed: u64 }
+}
+
+priv fn download_loop(
+    shared: std.sync.Shared<std.sync.Mutex<RunShared>>,
+    store: bloodidm.store.Store,
+    ctl: Control,
+    cfg: RunConfig,
+    progress: std.sync.Sink<Progress>,
+    job: bloodidm.job.Job,
+    fresh_flag: bool,
+    next_id_in: u32,
+    probe_ch: std.sync.Channel<bloodidm.http.Conn>,
+) -> Result<DlResult, RunFail> needs { std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Dns, std.tasks.Tasks } {
+    let ev_ch: std.sync.Channel<ConnEvent> = std.sync.Channel.new<ConnEvent>(0)
+    defer std.sync.Channel.release(move ev_ch)
+    let ev_snk: std.sync.Sink<ConnEvent> = ev_ch.sink()
+    defer std.sync.Sink.release(move ev_snk)
+    let scope_max: u64 = if cfg.growth.max_connections == 0 {
+        1
+    } else if cfg.growth.max_connections > MAX_CONNECTIONS {
+        MAX_CONNECTIONS.to_u64()
+    } else {
+        cfg.growth.max_connections.to_u64()
+    }
+    let out: Result<DlResult, RunFail> = std.sync.Channel.with_receiver<bloodidm.http.Conn, Result<DlResult, RunFail>>(probe_ch, |rx: std.sync.Receiver<bloodidm.http.Conn>| -> Result<DlResult, RunFail> {
+        scope(max_concurrency = 16) {
+        let tasks: Vec<std.tasks.Task<(), std.tasks.NoError>> = Vec.new_linear<std.tasks.Task<(), std.tasks.NoError>>()
+        defer join_all(move tasks)
+        let active: u32 = 0
+        let next_id: u32 = next_id_in
+        let epoch: u64 = shared_epoch(shared)
+        let now0: u64 = std.sys.Clock.now()
+        let since_last_growth: u64 = now0
+        let last_progress: u64 = now0
+        let last_save: u64 = now0
+        let pending_action: u32 = 0
+        let pending_total: u64 = 0
+        let pending_fb_total: Option<u64> = .None
+        let pending_fail: Option<RunFail> = .None
+        let result: Result<DlResult, RunFail> = loop {
+            if ctl.stop.is_cancelled() && pending_action == 0 {
+                pending_action = 4
+                let _ = std.sync.Shared.with_mutex<RunShared, ()>(shared, |mut st: RunShared| {
+                    st.epoch = st.epoch + 1
+                })
+            }
+            if pending_action == 0 && active < shared_max_conn(shared) {
+                let plan_snap: Plan = shared_plan(shared)
+                let ranges_ok: bool = plan_snap.ranges_supported
+                let max_conn: u32 = shared_max_conn(shared)
+                for seg in plan_snap.segments {
+                    if seg.state == .Pending && active < max_conn {
+                        let marked: bool = std.sync.Shared.with_mutex<RunShared, bool>(shared, |mut st: RunShared| -> bool {
+                            if st.epoch != epoch { return false }
+                            match find_segment_index(st.plan, seg.id) {
+                                .Some(idx) => if st.plan.segments[idx].state == .Pending {
+                                    st.plan.segments[idx].state = .Active
+                                    true
+                                } else {
+                                    false
+                                },
+                                .None => false,
+                            }
+                        })
+                        if marked {
+                            active += 1
+                            let seg_id_c: u32 = seg.id
+                            let seg_start_c: u64 = seg.start
+                            let task: std.tasks.Task<(), std.tasks.NoError> = fork {
+                                let sp: WorkerSpec = WorkerSpec {
+                                    seg_id: seg_id_c,
+                                    job_id: job.id,
+                                    epoch,
+                                    job_cap_bps: job.speed_cap_bps,
+                                    retry: cfg.retry,
+                                    fresh0: fresh_flag && seg_id_c == 0 && seg_start_c == 0,
+                                    no_range: !ranges_ok,
+                                }
+                                let sh: std.sync.Shared<std.sync.Mutex<RunShared>> = shared.share()
+                                defer std.sync.Shared.release_mutex<RunShared>(move sh)
+                                let sk: std.sync.Sink<ConnEvent> = ev_snk.share()
+                                defer std.sync.Sink.release(move sk)
+                                let wrx: std.sync.Receiver<bloodidm.http.Conn> = rx.share()
+                                defer std.sync.Receiver.release<bloodidm.http.Conn>(move wrx)
+                                let r: Result<(), RunFail> = try {
+                                    Result<(), RunFail>.Ok { value: worker_loop(sp, store, sh, sk, ctl.stop, wrx)? }
+                                } catch {
+                                    e => Result<(), RunFail>.Err { error: e },
+                                }
+                                match move r {
+                                    .Ok(_) => (),
+                                    .Err(f) => {
+                                        set_shared_fatal(sh, f)
+                                        let _ = std.sync.Sink.send(sk, ConnEvent.Failed)
+                                    }
+                                }
+                            }
+                            tasks.push_linear(move task)
+                        }
+                    }
+                }
+            }
+            if pending_action == 0 && active == 0 {
+                let plan_now: Plan = shared_plan(shared)
+                let all_done: bool = true
+                for s in plan_now.segments {
+                    match s.state {
+                        .Done => (),
+                        _ => all_done = false,
+                    }
+                }
+                if all_done {
+                    break Result<DlResult, RunFail>.Ok { value: DlResult.AllDone }
+                }
+            }
+            let wait_ns: u64 = if pending_action != 0 { 10_000_000 } else { 250_000_000 }
+            let recv: Result<ConnEvent, std.sync.RecvTimeoutError> = ev_ch.recv_timeout(wait_ns)
+            match move recv {
+                .Ok(ev) => {
+                    if pending_action != 0 {
+                        if active > 0 { active -= 1 }
+                        if ev is .Failed {
+                            let f: Option<RunFail> = shared_fatal(shared)
+                            if f is .Some(fv) && pending_fail.is_none() { pending_fail = .Some(fv) }
+                            pending_action = 3
+                        }
+                    } else {
+                        match ev {
+                            .SegmentDone { id } => {
+                                if active > 0 { active -= 1 }
+                                let _ = std.sync.Shared.with_mutex<RunShared, ()>(shared, |mut st: RunShared| {
+                                    if st.epoch == epoch {
+                                        match find_segment_index(st.plan, id) {
+                                            .Some(idx) => st.plan.segments[idx].state = .Done,
+                                            .None => (),
+                                        }
+                                    }
+                                })
+                                let now: u64 = std.sys.Clock.now()
+                                let rec: bloodidm.store.ResumeRecord = build_record(shared, job, .Downloading, now_s())
+                                try_save_resume(store, rec)?
+                                last_save = now
+                                if now >= last_progress + PROGRESS_INTERVAL_NS {
+                                    last_progress = emit_progress(progress, shared, job.id, .Downloading, active)
+                                }
+                                if active < shared_max_conn(shared) {
+                                    let grew: Option<u32> = std.sync.Shared.with_mutex<RunShared, Option<u32>>(shared, |mut st: RunShared| -> Option<u32> {
+                                        if st.epoch != epoch { return .None }
+                                        match grow(st.plan, next_id, cfg.growth.min_split_remaining) {
+                                            .Some(pair) => {
+                                                st.plan = pair.0
+                                                .Some(pair.1)
+                                            }
+                                            .None => .None,
+                                        }
+                                    })
+                                    if grew is .Some(nid) {
+                                        next_id = nid + 1
+                                        since_last_growth = now
+                                    }
+                                }
+                            }
+                            .Aborted { id } => {
+                                if active > 0 { active -= 1 }
+                                let _ = id
+                            }
+                            .Stopped { id } => {
+                                if active > 0 { active -= 1 }
+                                let _ = id
+                            }
+                            .Failed => {
+                                if active > 0 { active -= 1 }
+                                pending_fail = shared_fatal(shared)
+                                pending_action = 3
+                                let _ = std.sync.Shared.with_mutex<RunShared, ()>(shared, |mut st: RunShared| {
+                                    st.epoch = st.epoch + 1
+                                })
+                            }
+                            .Need416 { id, total } => {
+                                if active > 0 { active -= 1 }
+                                let _ = id
+                                pending_action = 1
+                                pending_total = total
+                                let _ = std.sync.Shared.with_mutex<RunShared, ()>(shared, |mut st: RunShared| {
+                                    st.epoch = st.epoch + 1
+                                })
+                            }
+                            .NeedFallback { total } => {
+                                if active > 0 { active -= 1 }
+                                pending_action = 2
+                                pending_fb_total = total
+                                let _ = std.sync.Shared.with_mutex<RunShared, ()>(shared, |mut st: RunShared| {
+                                    st.epoch = st.epoch + 1
+                                })
+                            }
+                        }
+                    }
+                }
+                .Err(_) => (),
+            }
+            if pending_action != 0 && active == 0 {
+                if pending_action == 4 {
+                    let rec: bloodidm.store.ResumeRecord = build_record(shared, job, .Downloading, now_s())
+                    try_save_resume(store, rec)?
+                    let committed: u64 = total_done(shared_plan(shared))
+                    let _ = emit_progress(progress, shared, job.id, .Downloading, 0)
+                    break Result<DlResult, RunFail>.Ok { value: DlResult.Stopped { committed } }
+                }
+                if pending_action == 3 {
+                    match move pending_fail {
+                        .Some(f) => break Result<DlResult, RunFail>.Err { error: f },
+                        .None => break Result<DlResult, RunFail>.Err {
+                            error: RunFail.Proto(bloodidm.http.ProtoError.MalformedResponse),
+                        },
+                    }
+                }
+                if pending_action == 1 {
+                    let total: u64 = pending_total
+                    epoch = shared_epoch(shared)
+                    if total == 0 {
+                        try_clear_parts(store, job.id)?
+                        let _ = std.sync.Shared.with_mutex<RunShared, ()>(shared, |mut st: RunShared| {
+                            let rs: bool = st.plan.ranges_supported
+                            st.plan = Plan { total: .Some(0), ranges_supported: rs, segments: [] }
+                            st.total_size = .Some(0)
+                            st.commits = []
+                        })
+                    } else {
+                        let clipped: Option<Vec<(u32, u64)>> = std.sync.Shared.with_mutex<RunShared, Option<Vec<(u32, u64)>>>(shared, |mut st: RunShared| -> Option<Vec<(u32, u64)>> {
+                            let segs: Vec<Segment> = []
+                            let tr: Vec<(u32, u64)> = []
+                            for s in st.plan.segments {
+                                if s.start < total {
+                                    let new_end: Option<u64> = match s.end {
+                                        .Some(e) => if e >= total { .Some(total - 1) } else { .Some(e) },
+                                        .None => .None,
+                                    }
+                                    let mut_done: u64 = s.done
+                                    match new_end {
+                                        .Some(e) => {
+                                            let new_len: u64 = e - s.start + 1
+                                            if mut_done > new_len {
+                                                mut_done = new_len
+                                                tr.push((s.id, mut_done))
+                                            }
+                                        }
+                                        .None => (),
+                                    }
+                                    let ns: Segment = Segment { id: s.id, start: s.start, end: new_end, done: mut_done, state: .Pending }
+                                    let st_done: SegmentState = match ns.len() {
+                                        .Some(len) => if ns.done >= len { .Done } else { .Pending },
+                                        .None => .Pending,
+                                    }
+                                    segs.push(Segment { id: ns.id, start: ns.start, end: ns.end, done: ns.done, state: st_done })
+                                }
+                            }
+                            let np: Plan = Plan { total: .Some(total), ranges_supported: st.plan.ranges_supported, segments: segs }
+                            st.plan = np
+                            st.total_size = .Some(total)
+                            .Some(tr)
+                        })
+                        match move clipped {
+                            .Some(tr) => {
+                                for t in tr {
+                                    let _ = try_truncate(store, job.id, t.0, t.1)?
+                                }
+                            }
+                            .None => (),
+                        }
+                    }
+                    let rec: bloodidm.store.ResumeRecord = build_record(shared, job, .Downloading, now_s())
+                    try_save_resume(store, rec)?
+                    let now: u64 = std.sys.Clock.now()
+                    since_last_growth = now
+                    last_save = now
+                    pending_action = 0
+                }
+                if pending_action == 2 {
+                    epoch = shared_epoch(shared)
+                    try_clear_parts(store, job.id)?
+                    let fb_total: Option<u64> = pending_fb_total
+                    let np: Plan = plan_new(fb_total, false)
+                    let _ = std.sync.Shared.with_mutex<RunShared, ()>(shared, |mut st: RunShared| {
+                        st.plan = np.clone()
+                        st.ranges_supported = false
+                        st.total_size = fb_total
+                        st.max_connections = 1
+                    })
+                    let rec: bloodidm.store.ResumeRecord = build_record(shared, job, .Downloading, now_s())
+                    try_save_resume(store, rec)?
+                    let now: u64 = std.sys.Clock.now()
+                    since_last_growth = now
+                    last_save = now
+                    pending_action = 0
+                }
+            }
+            if pending_action == 0 {
+                let now: u64 = std.sys.Clock.now()
+                if active < shared_max_conn(shared) {
+                    let grew: Option<u32> = std.sync.Shared.with_mutex<RunShared, Option<u32>>(shared, |mut st: RunShared| -> Option<u32> {
+                        if st.epoch != epoch { return .None }
+                        let since: u64 = if now > since_last_growth { now - since_last_growth } else { 0 }
+                        if !can_grow(st.plan, active, since, cfg.growth) { return .None }
+                        match grow(st.plan, next_id, cfg.growth.min_split_remaining) {
+                            .Some(pair) => {
+                                st.plan = pair.0
+                                .Some(pair.1)
+                            }
+                            .None => .None,
+                        }
+                    })
+                    if grew is .Some(nid) {
+                        next_id = nid + 1
+                        since_last_growth = now
+                    }
+                }
+                if now >= last_progress + PROGRESS_INTERVAL_NS {
+                    last_progress = emit_progress(progress, shared, job.id, .Downloading, active)
+                }
+                if now >= last_save + STATE_SAVE_INTERVAL_NS {
+                    let rec: bloodidm.store.ResumeRecord = build_record(shared, job, .Downloading, now_s())
+                    try_save_resume(store, rec)?
+                    last_save = now
+                }
+            }
+        };
+        result
+        }
+    })
+    out
+}
+
+priv fn must_probe(move r: Result<ProbeStep, RunFail>) -> ProbeStep fails { bloodidm.http.ProtoError, bloodidm.store.StoreError, std.sys.IoError, EngineError } {
+    match move r {
+        .Ok(s) => s,
+        .Err(f) => match f {
+            .Proto(e) => fail e,
+            .Store(e) => fail e,
+            .Io(e) => fail e,
+            .Engine(e) => fail e,
+        },
+    }
+}
+
+priv fn must_dl(move r: Result<DlResult, RunFail>) -> DlResult fails { bloodidm.http.ProtoError, bloodidm.store.StoreError, std.sys.IoError, EngineError } {
+    match move r {
+        .Ok(s) => s,
+        .Err(f) => match f {
+            .Proto(e) => fail e,
+            .Store(e) => fail e,
+            .Io(e) => fail e,
+            .Engine(e) => fail e,
+        },
+    }
+}
+
+priv fn must_unit(move r: Result<(), RunFail>) -> () fails { bloodidm.http.ProtoError, bloodidm.store.StoreError, std.sys.IoError, EngineError } {
+    match move r {
+        .Ok(_) => (),
+        .Err(f) => match f {
+            .Proto(e) => fail e,
+            .Store(e) => fail e,
+            .Io(e) => fail e,
+            .Engine(e) => fail e,
+        },
+    }
+}
+
+priv fn parse_stored_url(s: str) -> bloodidm.url.Url fails { bloodidm.http.ProtoError } {
+    let r: Result<bloodidm.url.Url, bloodidm.url.UrlError> = try {
+        Result<bloodidm.url.Url, bloodidm.url.UrlError>.Ok { value: bloodidm.url.parse(s)? }
+    } catch {
+        e => Result<bloodidm.url.Url, bloodidm.url.UrlError>.Err { error: e },
+    }
+    match move r {
+        .Ok(u) => u,
+        .Err(_) => fail bloodidm.http.ProtoError.MalformedResponse,
+    }
+}
+
+priv fn clamp_max_conn(n: u32) -> u32 {
+    if n < MIN_CONNECTIONS { MIN_CONNECTIONS }
+    else if n > MAX_CONNECTIONS { MAX_CONNECTIONS }
+    else { n }
+}
+
+priv fn transfer_part_path(store: bloodidm.store.Store, id: bloodidm.job.JobId, seg: u32) -> str {
+    let dir: str = std.path.join(store.temp_root, bloodidm.job.JobId.to_wire(id))
+    let name: str = "part-"
+    std.text.push_u64(mut name, seg.to_u64())
+    std.path.join(dir, name)
+}
+
+priv fn read_part_prefix(path: str, n: u64) -> Option<Vec<u8>> needs { std.sys.Fs } fails { std.sys.IoError } {
+    if !(std.sys.Fs.exists(path)?) { return .None }
+    let fd: std.os.Fd = std.sys.Fs.open(path, std.sys.OpenHow.Read)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(n)
+    loop {
+        if out.len() >= n { break }
+        let want: u64 = n - out.len()
+        let got: u64 = std.sys.Fs.read_at(fd, out.len(), want, mut out)?
+        if got == 0 { break }
+    }
+    if out.len() < n { return .None }
+    let v: Vec<u8> = Vec.with_capacity(n)
+    for i in 0..n { v.push(out.byte(i)) }
+    .Some(v)
+}
+
+priv fn fetch_prefix(
+    shared: std.sync.Shared<std.sync.Mutex<RunShared>>,
+    ctl_stop: std.tasks.CancelToken,
+    retry: RetryPolicy,
+    n: u64,
+) -> Result<Vec<u8>, RunFail> needs { std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Dns, std.tasks.Tasks } {
+    let rng: bloodidm.http.ByteRange = bloodidm.http.ByteRange { start: 0, end: .Some(n - 1) }
+    let pr: Result<ProbeStep, RunFail> = probe_request(shared, ctl_stop, .Some(rng), retry)
+    let step: ProbeStep = match move pr {
+        .Ok(s) => s,
+        .Err(f) => return Result<Vec<u8>, RunFail>.Err { error: f },
+    }
+    let resp: bloodidm.http.Response = match move step {
+        .Accepted { resp } => resp,
+        .Unsatisfiable { .. } => return Result<Vec<u8>, RunFail>.Ok { value: [] },
+        .NeedFallback { .. } => return Result<Vec<u8>, RunFail>.Ok { value: [] },
+        .Stopped => return Result<Vec<u8>, RunFail>.Ok { value: [] },
+    }
+    let bloodidm.http.Response { conn, .. } = resp
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(n)
+    loop {
+        if out.len() >= n { break }
+        let want: u64 = min_u64(READ_CHUNK_BYTES, n - out.len())
+        let rr: Result<u64, RunFail> = try_read(mut conn, mut out, want, retry.idle_timeout_ns)
+        match move rr {
+            .Err(_) => {
+                bloodidm.http.close(move conn)
+                return Result<Vec<u8>, RunFail>.Ok { value: [] }
+            }
+            .Ok(0) => break,
+            .Ok(_) => (),
+        }
+    }
+    bloodidm.http.close(move conn)
+    let v: Vec<u8> = Vec.with_capacity(out.len())
+    for i in 0..out.len() { v.push(out.byte(i)) }
+    Result<Vec<u8>, RunFail>.Ok { value: v }
+}
+
+priv fn must_vec(move r: Result<Vec<u8>, RunFail>) -> Vec<u8> fails { bloodidm.http.ProtoError, bloodidm.store.StoreError, std.sys.IoError, EngineError } {
+    match move r {
+        .Ok(s) => s,
+        .Err(f) => match f {
+            .Proto(e) => fail e,
+            .Store(e) => fail e,
+            .Io(e) => fail e,
+            .Engine(e) => fail e,
+        },
+    }
+}
+// --- run -------------------------------------------------------------------
+
+pub fn run(
+    job: bloodidm.job.Job,
+    cfg: RunConfig,
+    ctl: Control,
+    store: bloodidm.store.Store,
+    move progress: std.sync.Sink<Progress>,
+) -> RunOutcome
+    needs { std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Dns, bloodidm.os, std.tasks.Tasks }
+    fails { bloodidm.http.ProtoError, bloodidm.store.StoreError, std.sys.IoError, EngineError } {
+    defer close_progress(move progress)
+    let my_job: bloodidm.job.Job = job.clone()
+    if my_job.state == .Queued { set_state(mut my_job, .Connecting, now_s()) }
+    let shared: std.sync.Shared<std.sync.Mutex<RunShared>> = std.sync.Shared.new_mutex<RunShared>(RunShared {
+        plan: plan_new(.None, false),
+        job_url: my_job.url.clone(),
+        headers: my_job.headers.clone(),
+        filename: my_job.filename.clone(),
+        validator: bloodidm.job.Validator { etag: my_job.validator.etag.clone(), last_modified: my_job.validator.last_modified.clone() },
+        total_size: my_job.total_size,
+        ranges_supported: false,
+        max_connections: clamp_max_conn(cfg.growth.max_connections),
+        limiter: Limiter.new(cfg.global_speed_cap_bps),
+        commits: [],
+        epoch: 0,
+        fatal: .None,
+    })
+    defer std.sync.Shared.release_mutex<RunShared>(move shared)
+    let _ = emit_progress(progress, shared, my_job.id, my_job.state, 0)
+    let rec_opt: Option<bloodidm.store.ResumeRecord> = store.load_resume(my_job.id)?
+    let have_stored: bool = rec_opt.is_some()
+    let stored: bloodidm.store.ResumeRecord = match move rec_opt {
+        .Some(r) => r,
+        .None => bloodidm.store.ResumeRecord {
+            job_id: my_job.id,
+            url: "http://127.0.0.1/".clone(),
+            dest_dir: "C:/".clone(),
+            filename: .None,
+            method: "GET".clone(),
+            total_size: .None,
+            ranges_supported: false,
+            validator: bloodidm.job.Validator { etag: .None, last_modified: .None },
+            queue_id: my_job.queue_id.raw,
+            state: .Connecting,
+            headers: [],
+            segments: [],
+            saved_at_s: 0,
+        },
+    }
+    if have_stored {
+        let u: bloodidm.url.Url = parse_stored_url(stored.url.clone())?
+        my_job.url = u.clone()
+        my_job.dest_dir = stored.dest_dir.clone()
+        my_job.filename = stored.filename.clone()
+        my_job.total_size = stored.total_size
+        my_job.ranges_supported = stored.ranges_supported
+        my_job.validator = bloodidm.job.Validator { etag: stored.validator.etag.clone(), last_modified: stored.validator.last_modified.clone() }
+        let merged: Vec<bloodidm.job.Header> = stored.headers.clone()
+        let secrets: Vec<bloodidm.job.Header> = store.load_secrets(bloodidm.url.site_key(u.clone()))?
+        for sh in secrets {
+            let exists_h: bool = false
+            for h in merged {
+                if std.text.eq_ignore_ascii_case(h.name, sh.name) { exists_h = true }
+            }
+            if !exists_h {
+                merged.push(bloodidm.job.Header { name: sh.name.clone(), value: sh.value.clone() })
+            }
+        }
+        my_job.headers = merged.clone()
+        let psegs: Vec<Segment> = []
+        for rs in stored.segments {
+            psegs.push(Segment { id: rs.id, start: rs.start, end: rs.end, done: rs.done, state: .Pending })
+        }
+        let p0: Plan = Plan { total: stored.total_size, ranges_supported: stored.ranges_supported, segments: psegs }
+        let _ = std.sync.Shared.with_mutex<RunShared, ()>(shared, |mut st: RunShared| {
+            st.plan = p0.clone()
+            st.job_url = u.clone()
+            st.headers = merged.clone()
+            st.filename = stored.filename.clone()
+            st.validator = bloodidm.job.Validator { etag: stored.validator.etag.clone(), last_modified: stored.validator.last_modified.clone() }
+            st.total_size = stored.total_size
+            st.ranges_supported = stored.ranges_supported
+        })
+    }
+    let phase: u32 = if have_stored { 1 } else { 0 }
+    let force_single: bool = false
+    let fresh_flag: bool = !have_stored
+    let next_id: u32 = 0
+    let probe_ch: std.sync.Channel<bloodidm.http.Conn> = std.sync.Channel.new<bloodidm.http.Conn>(1)
+    defer std.sync.Channel.close_drain<bloodidm.http.Conn>(move probe_ch, |move c| { bloodidm.http.close(move c) })
+    let outcome: RunOutcome = loop {
+        if phase == 1 {
+            let pr: Result<ProbeStep, RunFail> = probe_request(shared, ctl.stop, .Some(bloodidm.http.ByteRange { start: 0, end: .Some(0) }), cfg.retry)
+            let step: ProbeStep = must_probe(move pr)?
+            match move step {
+                .Stopped => {
+                    let committed: u64 = total_done(shared_plan(shared))
+                    let _ = emit_progress(progress, shared, my_job.id, my_job.state, 0)
+                    break RunOutcome.Stopped { committed }
+                }
+                .Unsatisfiable { total } => {
+                    store.clear_parts(my_job.id)?
+                    match total {
+                        .Some(0) => {
+                            let _ = std.sync.Shared.with_mutex<RunShared, ()>(shared, |mut st: RunShared| {
+                                let rs: bool = st.plan.ranges_supported
+                                st.plan = Plan { total: .Some(0), ranges_supported: rs, segments: [] }
+                                st.total_size = .Some(0)
+                                st.commits = []
+                            })
+                            my_job.total_size = .Some(0)
+                            phase = 2
+                        }
+                        _ => {
+                            if my_job.ranges_supported { force_single = false } else { force_single = true }
+                            phase = 0
+                        }
+                    }
+                }
+                .NeedFallback { .. } => {
+                    store.clear_parts(my_job.id)?
+                    force_single = true
+                    phase = 0
+                }
+                .Accepted { resp } => {
+                    let bloodidm.http.Response { head, conn } = resp
+                    let cls_res: Result<bloodidm.http.Outcome, bloodidm.http.ProtoError> = try {
+                        Result<bloodidm.http.Outcome, bloodidm.http.ProtoError>.Ok { value: bloodidm.http.classify(head)? }
+                    } catch {
+                        e => Result<bloodidm.http.Outcome, bloodidm.http.ProtoError>.Err { error: e },
+                    }
+                    let outcome_http: bloodidm.http.Outcome = match move cls_res {
+                        .Ok(o) => o,
+                        .Err(e) => {
+                            bloodidm.http.close(move conn)
+                            fail e
+                        }
+                    }
+                    match outcome_http {
+                        .Partial { range } => {
+                            bloodidm.http.close(move conn)
+                            let _ = range
+                            let prefix: Option<bool> = .None
+                            let needs_prefix: bool = my_job.validator.etag.is_none()
+                                && my_job.validator.last_modified.is_none()
+                                && head.etag.is_none()
+                                && head.last_modified.is_none()
+                            if needs_prefix {
+                                let plan_snap: Plan = shared_plan(shared)
+                                let seg0: Option<Segment> = .None
+                                for sg in plan_snap.segments {
+                                    if sg.start == 0 { seg0 = .Some(sg) }
+                                }
+                                match seg0 {
+                                    .Some(sg) => {
+                                        if sg.done >= PREFIX_FINGERPRINT_BYTES {
+                                            let fp_res: Result<Vec<u8>, RunFail> = fetch_prefix(shared, ctl.stop, cfg.retry, PREFIX_FINGERPRINT_BYTES)
+                                            let bytes: Vec<u8> = must_vec(move fp_res)?
+                                            let pp: str = transfer_part_path(store, my_job.id, sg.id)
+                                            let part_opt: Option<Vec<u8>> = read_part_prefix(pp, PREFIX_FINGERPRINT_BYTES)?
+                                            if bytes.len() == PREFIX_FINGERPRINT_BYTES {
+                                                match part_opt {
+                                                    .Some(pb) => prefix = .Some(std.slice.eq(bytes.view_of(), pb.view_of())),
+                                                    .None => prefix = .Some(false),
+                                                }
+                                            } else {
+                                                prefix = .Some(false)
+                                            }
+                                        }
+                                    }
+                                    .None => (),
+                                }
+                            }
+                            let verdict: ResumeVerdict = resume_verdict(my_job, head, prefix)
+                            match verdict {
+                                .Restart => {
+                                    store.clear_parts(my_job.id)?
+                                    force_single = false
+                                    phase = 0
+                                }
+                                .RestartSingle => {
+                                    store.clear_parts(my_job.id)?
+                                    force_single = true
+                                    phase = 0
+                                }
+                                .Resume => {
+                                    if my_job.filename.is_none() {
+                                        let parsed_disp: Option<str> = match head.content_disposition {
+                                            .Some(d) => bloodidm.http.parse_content_disposition(d),
+                                            .None => .None,
+                                        }
+                                        let fname: str = bloodidm.job.response_filename(parsed_disp, my_job.suggested_filename.clone(), my_job.url.clone())
+                                        my_job.filename = .Some(fname.clone())
+                                        let _ = std.sync.Shared.with_mutex<RunShared, ()>(shared, |mut st: RunShared| {
+                                            st.filename = .Some(fname.clone())
+                                        })
+                                    }
+                                    let plan_now: Plan = std.sync.Shared.with_mutex<RunShared, Plan>(shared, |mut st: RunShared| -> Plan {
+                                        for i in 0..st.plan.segments.len() {
+                                            let sg: Segment = st.plan.segments[i]
+                                            let st_done: SegmentState = match sg.len() {
+                                                .Some(len) => if sg.done >= len { .Done } else { .Pending },
+                                                .None => .Pending,
+                                            }
+                                            st.plan.segments[i].state = st_done
+                                        }
+                                        st.plan.clone()
+                                    })
+                                    let max_id: u32 = 0
+                                    for sg in plan_now.segments {
+                                        if sg.id > max_id { max_id = sg.id }
+                                    }
+                                    next_id = max_id + 1
+                                    my_job.next_segment_id = next_id
+                                    set_state(mut my_job, .Assembling, now_s())
+                                    set_state(mut my_job, .Downloading, now_s())
+                                    let all_done: bool = true
+                                    for sg in plan_now.segments {
+                                        match sg.state {
+                                            .Done => (),
+                                            _ => all_done = false,
+                                        }
+                                    }
+                                    if !all_done {
+                                        preflight(store, plan_now, my_job.dest_dir)?
+                                        let rec: bloodidm.store.ResumeRecord = build_record(shared, my_job, .Downloading, now_s())
+                                        store.save_resume(rec)?
+                                        let _ = emit_progress(progress, shared, my_job.id, my_job.state, 0)
+                                    }
+                                    phase = 2
+                                }
+                            }
+                        }
+                        .Full { .. } => {
+                            bloodidm.http.close(move conn)
+                            store.clear_parts(my_job.id)?
+                            force_single = true
+                            phase = 0
+                        }
+                        _ => {
+                            bloodidm.http.close(move conn)
+                            store.clear_parts(my_job.id)?
+                            force_single = true
+                            phase = 0
+                        }
+                    }
+                }
+            }
+        } else if phase == 0 {
+            let pr: Result<ProbeStep, RunFail> = probe_request(shared, ctl.stop, .None, cfg.retry)
+            let step: ProbeStep = must_probe(move pr)?
+            match move step {
+                .Stopped => {
+                    let committed: u64 = total_done(shared_plan(shared))
+                    let _ = emit_progress(progress, shared, my_job.id, my_job.state, 0)
+                    break RunOutcome.Stopped { committed }
+                }
+                .Unsatisfiable { .. } => {
+                    fail EngineError.PermanentHttp { status: 416 }
+                }
+                .NeedFallback { .. } => {
+                    fail EngineError.PermanentHttp { status: 416 }
+                }
+                .Accepted { resp } => {
+                    let bloodidm.http.Response { head, conn } = resp
+                    my_job.url = shared_url(shared)
+                    my_job.headers = shared_headers(shared)
+                    let cls_res: Result<bloodidm.http.Outcome, bloodidm.http.ProtoError> = try {
+                        Result<bloodidm.http.Outcome, bloodidm.http.ProtoError>.Ok { value: bloodidm.http.classify(head)? }
+                    } catch {
+                        e => Result<bloodidm.http.Outcome, bloodidm.http.ProtoError>.Err { error: e },
+                    }
+                    let outcome_http: bloodidm.http.Outcome = match move cls_res {
+                        .Ok(o) => o,
+                        .Err(e) => {
+                            bloodidm.http.close(move conn)
+                            fail e
+                        }
+                    }
+                    let total_opt: Option<u64> = .None
+                    let ranges_base: bool = false
+                    match outcome_http {
+                        .Full { length } => {
+                            total_opt = length
+                            let positive: bool = match length { .Some(n) => n > 0, .None => false }
+                            let len_framed: bool = match head.framing { .Length(_) => true, _ => false }
+                            ranges_base = positive && head.range_support == .Yes && head.content_encoding == .Identity && len_framed
+                        }
+                        .Partial { range } => {
+                            let tr: Option<u64> = match range {
+                                .Bytes { total, .. } => total,
+                                _ => .None,
+                            }
+                            total_opt = tr
+                            let positive: bool = match tr { .Some(n) => n > 0, .None => false }
+                            let len_framed: bool = match head.framing { .Length(_) => true, _ => false }
+                            ranges_base = positive && head.range_support == .Yes && head.content_encoding == .Identity && len_framed
+                        }
+                        _ => {
+                            bloodidm.http.close(move conn)
+                            fail bloodidm.http.ProtoError.MalformedResponse
+                        }
+                    }
+                    let ranges_ok: bool = if force_single || head.content_encoding != .Identity { false } else { ranges_base }
+                    let plan: Plan = plan_new(total_opt, ranges_ok)
+                    if my_job.filename.is_none() {
+                        let parsed_disp: Option<str> = match head.content_disposition {
+                            .Some(d) => bloodidm.http.parse_content_disposition(d),
+                            .None => .None,
+                        }
+                        let fname: str = bloodidm.job.response_filename(parsed_disp, my_job.suggested_filename.clone(), my_job.url.clone())
+                        my_job.filename = .Some(fname)
+                    }
+                    my_job.validator = bloodidm.job.Validator { etag: head.etag.clone(), last_modified: head.last_modified.clone() }
+                    my_job.total_size = total_opt
+                    my_job.ranges_supported = ranges_ok
+                    let max_conn_eff: u32 = if ranges_ok { clamp_max_conn(cfg.growth.max_connections) } else { 1 }
+                    let _ = std.sync.Shared.with_mutex<RunShared, ()>(shared, |mut st: RunShared| {
+                        st.plan = plan.clone()
+                        st.filename = my_job.filename.clone()
+                        st.validator = bloodidm.job.Validator { etag: my_job.validator.etag.clone(), last_modified: my_job.validator.last_modified.clone() }
+                        st.total_size = total_opt
+                        st.ranges_supported = ranges_ok
+                        st.max_connections = max_conn_eff
+                    })
+                    next_id = 1
+                    if plan.segments.len() == 0 {
+                        bloodidm.http.close(move conn)
+                        fresh_flag = true
+                        phase = 2
+                    } else {
+                        let pr: Result<(), RunFail> = try {
+                            Result<(), RunFail>.Ok { value: preflight(store, plan.clone(), my_job.dest_dir.clone())? }
+                        } catch {
+                            std.sys.IoError { kind, path } => Result<(), RunFail>.Err { error: RunFail.Io(std.sys.io(kind, path)) },
+                            e => Result<(), RunFail>.Err { error: RunFail.Engine(e.clone()) },
+                        }
+                        match move pr {
+                            .Err(f) => {
+                                bloodidm.http.close(move conn)
+                                match f {
+                                    .Proto(e) => fail e,
+                                    .Store(e) => fail e,
+                                    .Io(e) => fail e,
+                                    .Engine(e) => fail e,
+                                }
+                            }
+                            .Ok(_) => (),
+                        }
+                        set_state(mut my_job, .Downloading, now_s())
+                        let rec: bloodidm.store.ResumeRecord = build_record(shared, my_job, .Downloading, now_s())
+                        let sr: Result<(), RunFail> = try {
+                            Result<(), RunFail>.Ok { value: store.save_resume(rec)? }
+                        } catch {
+                            std.sys.IoError { kind, path } => Result<(), RunFail>.Err { error: RunFail.Io(std.sys.io(kind, path)) },
+                            e => Result<(), RunFail>.Err { error: RunFail.Store(e.clone()) },
+                        }
+                        match move sr {
+                            .Err(f) => {
+                                bloodidm.http.close(move conn)
+                                match f {
+                                    .Proto(e) => fail e,
+                                    .Store(e) => fail e,
+                                    .Io(e) => fail e,
+                                    .Engine(e) => fail e,
+                                }
+                            }
+                            .Ok(_) => (),
+                        }
+                        let _ = emit_progress(progress, shared, my_job.id, my_job.state, 0)
+                        let p_sent: Result<(), std.sync.SendError<bloodidm.http.Conn>> = std.sync.Channel.send<bloodidm.http.Conn>(probe_ch, move conn)
+                        match move p_sent {
+                            .Ok(_) => (),
+                            .Err(err) => match move err {
+                                .Full { item } => bloodidm.http.close(move item),
+                                .Closed { item } => bloodidm.http.close(move item),
+                            },
+                        }
+                        fresh_flag = true
+                        phase = 2
+                    }
+                }
+            }
+        } else {
+            let dl_res: Result<DlResult, RunFail> = download_loop(shared, store, ctl, cfg, progress, my_job, fresh_flag, next_id, probe_ch)
+            let dl: DlResult = must_dl(move dl_res)?
+            match move dl {
+                .Stopped { committed } => break RunOutcome.Stopped { committed },
+                .AllDone => {
+                    let plan_now: Plan = shared_plan(shared)
+                    match plan_now.total {
+                        .Some(n) => {
+                            let actual: u64 = total_done(plan_now)
+                            if actual != n {
+                                fail EngineError.FinalSizeMismatch { expected: n, actual }
+                            }
+                        }
+                        .None => (),
+                    }
+                    let zero_fresh: bool = my_job.state == .Connecting && match plan_now.total {
+                        .Some(0) => true,
+                        _ => false,
+                    }
+                    if !zero_fresh {
+                        set_state(mut my_job, .Assembling, now_s())
+                        preflight_assemble(store, plan_now, my_job.dest_dir)?
+                        let _ = emit_progress(progress, shared, my_job.id, .Assembling, 0)
+                    }
+                    if my_job.filename.is_none() {
+                        let fname: str = bloodidm.job.response_filename(.None, my_job.suggested_filename.clone(), my_job.url.clone())
+                        my_job.filename = .Some(fname.clone())
+                        let _ = std.sync.Shared.with_mutex<RunShared, ()>(shared, |mut st: RunShared| {
+                            st.filename = .Some(fname.clone())
+                        })
+                    }
+                    let rec: bloodidm.store.ResumeRecord = build_record(shared, my_job, .Assembling, now_s())
+                    store.assemble(rec)?
+                    set_state(mut my_job, .Complete, now_s())
+                    let _ = emit_progress(progress, shared, my_job.id, .Complete, 0)
+                    break RunOutcome.Complete { total: plan_now.total }
+                }
+            }
+        }
+    };
+    outcome
+}

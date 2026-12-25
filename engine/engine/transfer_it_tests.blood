@@ -1,0 +1,899 @@
+// Loopback integration tests for §3.3: real sockets, real part files, real assembly.
+namespace bloodidm.transfer
+
+priv struct ItCfg {
+    port: u16
+    total: u64
+    alt_total: u64
+    redirect_port: u16
+    chunk: u64
+    sleep_ms: i64
+}
+
+priv struct ItLog {
+    path: str
+    range: Option<str>
+    auth: Option<str>
+    cookie: Option<str>
+}
+
+priv struct ItState {
+    logs: Vec<ItLog>
+    count: u64
+    shrunk: bool
+}
+
+priv fn it_data_byte(i: u64) -> u8 {
+    ((i * 31 + (i >> 8) * 7 + 13) % 256).to_u8()
+}
+
+priv fn it_parse_u64_opt(s: str) -> Option<u64> {
+    let n: u64 = try {
+        std.num.parse_u64(s)?
+    } catch {
+        std.Malformed { .. } => return .None,
+        std.Overflow { .. } => return .None,
+    }
+    .Some(n)
+}
+
+priv fn it_header(text: str, name_lower: str) -> Option<str> {
+    let lines: Vec<str> = std.text.split(text, "\r\n")
+    for i in 1..lines.len() {
+        let line: str = lines[i]
+        match std.text.find_sub_in(line, 0, line.len(), ":") {
+            .Some(ci) => {
+                if std.text.eq_ignore_ascii_case(line[0..ci].clone(), name_lower) {
+                    return .Some(std.text.trim(line[ci + 1..].clone()))
+                }
+            }
+            .None => (),
+        }
+    }
+    .None
+}
+
+priv fn it_parse_range(v: str, total: u64) -> Option<(u64, u64)> {
+    if !std.text.starts_with(v, "bytes=") { return .None }
+    let body: str = v[6..].clone()
+    let dash: u64 = match std.text.find_sub_in(body, 0, body.len(), "-") {
+        .Some(d) => d,
+        .None => return .None,
+    }
+    if dash == 0 || dash + 1 >= body.len() { return .None }
+    let a: u64 = match it_parse_u64_opt(body[0..dash].clone()) {
+        .Some(x) => x,
+        .None => return .None,
+    }
+    let b: u64 = match it_parse_u64_opt(body[dash + 1..].clone()) {
+        .Some(x) => x,
+        .None => return .None,
+    }
+    if b < a { return .None }
+    if a >= total { return .None }
+    let e: u64 = if b >= total { total - 1 } else { b }
+    .Some((a, e))
+}
+
+priv fn it_send_head(fd: std.os.Fd, status: str, len: u64, extra: str) needs { std.sys.Net } fails { std.sys.IoError } {
+    let h: str = "HTTP/1.1 "
+    h.push(status)
+    h.push("\r\nContent-Length: ")
+    std.text.push_u64(mut h, len)
+    h.push("\r\n")
+    if extra.len() > 0 {
+        h.push(extra)
+        h.push("\r\n")
+    }
+    h.push("Connection: close\r\n\r\n")
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_str(h)
+    std.sys.Net.send(fd, b.view_of())?
+}
+
+priv fn it_send_body(fd: std.os.Fd, start: u64, len: u64, chunk: u64, sleep_ms: i64) needs { std.sys.Net, std.sys.Clock } fails { std.sys.IoError } {
+    let buf: std.bytes.Bytes = std.bytes.Bytes.new()
+    let sent: u64 = 0
+    while sent < len {
+        let n: u64 = if len - sent < chunk { len - sent } else { chunk }
+        buf.clear()
+        for i in 0..n {
+            buf.push_byte(it_data_byte(start + sent + i))
+        }
+        std.sys.Net.send(fd, buf.view_of())?
+        sent += n
+        if sleep_ms > 0 {
+            std.sys.Clock.sleep(std.time.millis(sleep_ms))
+        }
+    }
+}
+
+priv fn it_normal_range(fd: std.os.Fd, cfg: ItCfg, range_opt: Option<str>, total: u64) needs { std.sys.Net, std.sys.Clock } fails { std.sys.IoError } {
+    match range_opt {
+        .Some(rv) => match it_parse_range(rv, total) {
+            .Some(ab) => {
+                let a: u64 = ab.0
+                let b: u64 = ab.1
+                let len: u64 = b - a + 1
+                let extra: str = "Accept-Ranges: bytes\r\nETag: v1\r\nContent-Range: bytes "
+                std.text.push_u64(mut extra, a)
+                extra.push("-")
+                std.text.push_u64(mut extra, b)
+                extra.push("/")
+                std.text.push_u64(mut extra, total)
+                it_send_head(fd, "206 Partial Content", len, extra)?
+                it_send_body(fd, a, len, cfg.chunk, cfg.sleep_ms)?
+            }
+            .None => {
+                let extra: str = "Accept-Ranges: bytes\r\nETag: v1\r\nContent-Range: bytes */"
+                std.text.push_u64(mut extra, total)
+                it_send_head(fd, "416 Range Not Satisfiable", 0, extra)?
+            }
+        },
+        .None => {
+            it_send_head(fd, "200 OK", total, "Accept-Ranges: bytes\r\nETag: v1")?
+            it_send_body(fd, 0, total, cfg.chunk, cfg.sleep_ms)?
+        }
+    }
+}
+
+priv fn it_handle_conn(move fd: std.os.Fd, cfg: ItCfg, shared: std.sync.Shared<std.sync.Mutex<ItState>>) needs { std.sys.Net, std.sys.Clock } fails { std.sys.IoError } {
+    defer std.sys.Net.close_quiet(move fd)
+    let raw: std.bytes.Bytes = std.bytes.Bytes.new()
+    let text: str = ""
+    loop {
+        let n: u64 = std.sys.Net.recv_upto(fd, mut raw, 4096)?
+        if n == 0 { return }
+        if raw.len() > 65536 { return }
+        text = std.text.from_utf8_lossy(raw.view_of())
+        if std.text.find_sub_in(text, 0, text.len(), "\r\n\r\n").is_some() { break }
+    }
+    let eol: u64 = match std.text.find_sub_in(text, 0, text.len(), "\r\n") {
+        .Some(i) => i,
+        .None => return,
+    }
+    let line: str = text[0..eol].clone()
+    let sp1: u64 = match std.text.find_sub_in(line, 0, line.len(), " ") {
+        .Some(i) => i,
+        .None => return,
+    }
+    let sp2: u64 = match std.text.find_sub_in(line, sp1 + 1, line.len(), " ") {
+        .Some(i) => i,
+        .None => return,
+    }
+    let full_path: str = line[sp1 + 1..sp2].clone()
+    let path: str = match std.text.find_sub_in(full_path, 0, full_path.len(), "?") {
+        .Some(q) => full_path[0..q].clone(),
+        .None => full_path.clone(),
+    }
+    let range_opt: Option<str> = it_header(text.clone(), "range")
+    let auth_opt: Option<str> = it_header(text.clone(), "authorization")
+    let cookie_opt: Option<str> = it_header(text.clone(), "cookie")
+    let _ = std.sync.Shared.with_mutex<ItState, ()>(shared, |mut st: ItState| {
+        st.logs.push(ItLog { path: path.clone(), range: range_opt.clone(), auth: auth_opt.clone(), cookie: cookie_opt.clone() })
+        st.count = st.count + 1
+    })
+    if path == "/missing" {
+        it_send_head(fd, "404 Not Found", 0, "")?
+        return
+    }
+    if path == "/old" {
+        let loc: str = "Location: http://127.0.0.1:"
+        std.text.push_u64(mut loc, cfg.redirect_port.to_u64())
+        loc.push("/file.bin")
+        it_send_head(fd, "302 Found", 0, loc)?
+        return
+    }
+    if path == "/flaky" {
+        let seen: u64 = std.sync.Shared.with_mutex<ItState, u64>(shared, |mut st: ItState| -> u64 { st.count })
+        if seen == 1 {
+            it_send_head(fd, "503 Service Unavailable", 0, "Retry-After: 1")?
+            return
+        }
+        it_normal_range(fd, cfg, range_opt, cfg.total)?
+        return
+    }
+    if path == "/fallback" {
+        let probe: bool = match range_opt {
+            .Some(r) => r == "bytes=0-0",
+            .None => false,
+        }
+        if probe {
+            let extra: str = "Accept-Ranges: bytes\r\nETag: v1\r\nContent-Range: bytes 0-0/"
+            std.text.push_u64(mut extra, cfg.total)
+            it_send_head(fd, "206 Partial Content", 1, extra)?
+            it_send_body(fd, 0, 1, 1, 0)?
+            return
+        }
+        // Ignore every Range and send a full 200 from byte 0.
+        it_send_head(fd, "200 OK", cfg.total, "Accept-Ranges: bytes\r\nETag: v1")?
+        it_send_body(fd, 0, cfg.total, cfg.chunk, cfg.sleep_ms)?
+        return
+    }
+    if path == "/shrink" {
+        let start_pos: u64 = match range_opt {
+            .Some(r) => match it_parse_range(r, cfg.total) {
+                .Some(ab) => ab.0,
+                .None => 0,
+            },
+            .None => 0,
+        }
+        let already: bool = std.sync.Shared.with_mutex<ItState, bool>(shared, |mut st: ItState| -> bool { st.shrunk })
+        if !already && start_pos > 0 {
+            let _ = std.sync.Shared.with_mutex<ItState, ()>(shared, |mut st: ItState| {
+                st.shrunk = true
+            })
+            let extra: str = "Accept-Ranges: bytes\r\nETag: v1\r\nContent-Range: bytes */"
+            std.text.push_u64(mut extra, cfg.alt_total)
+            it_send_head(fd, "416 Range Not Satisfiable", 0, extra)?
+            return
+        }
+        let total_now: u64 = if already { cfg.alt_total } else { cfg.total }
+        it_normal_range(fd, cfg, range_opt, total_now)?
+        return
+    }
+    it_normal_range(fd, cfg, range_opt, cfg.total)?
+}
+
+priv fn it_serve(listener: std.os.Fd, cfg: ItCfg, stop: std.tasks.CancelToken, shared: std.sync.Shared<std.sync.Mutex<ItState>>) needs { std.sys.Net, std.sys.Clock, std.tasks.Tasks } {
+    loop {
+        if stop.is_cancelled() { break }
+        let acc: Result<std.os.Fd, std.sys.IoError> = try {
+            Result<std.os.Fd, std.sys.IoError>.Ok { value: std.sys.Net.accept_nonblocking(listener)? }
+        } catch {
+            e => Result<std.os.Fd, std.sys.IoError>.Err { error: e },
+        }
+        match move acc {
+            .Ok(fd) => {
+                let opened: Result<(), std.sys.IoError> = try {
+                    Result<(), std.sys.IoError>.Ok { value: std.sys.Net.set_nonblocking(fd, false)? }
+                } catch {
+                    e => Result<(), std.sys.IoError>.Err { error: e },
+                }
+                match move opened {
+                    .Ok(_) => {
+                        let r: Result<(), std.sys.IoError> = try {
+                            Result<(), std.sys.IoError>.Ok { value: it_handle_conn(move fd, cfg, shared)? }
+                        } catch {
+                            e => Result<(), std.sys.IoError>.Err { error: e },
+                        }
+                        match move r {
+                            .Ok(_) => (),
+                            .Err(_) => (),
+                        }
+                    }
+                    .Err(_) => std.sys.Net.close_quiet(move fd),
+                }
+            }
+            .Err(e) => {
+                if e.kind != std.sys.IoKind.WouldBlock && stop.is_cancelled() { break }
+                std.sys.Clock.sleep(std.time.millis(2))
+            }
+        }
+    }
+}
+
+priv fn it_listen() -> (std.os.Fd, u16) needs { std.sys.Net } fails { std.sys.IoError } {
+    let listener: std.os.Fd = std.sys.Net.listen(std.sys.SocketAddr.V4 { ip: std.sys.Ipv4Addr.UNSPECIFIED, port: 0 }, std.sys.ListenOptions { backlog: 64 })?
+    let pr: Result<u16, std.sys.IoError> = try {
+        Result<u16, std.sys.IoError>.Ok { value: std.sys.Net.local_port(listener)? }
+    } catch {
+        e => Result<u16, std.sys.IoError>.Err { error: e },
+    }
+    let p: u16 = match move pr {
+        .Ok(v) => v,
+        .Err(e) => {
+            std.sys.Net.close_quiet(move listener)
+            fail e
+        }
+    }
+    let nr: Result<(), std.sys.IoError> = try {
+        Result<(), std.sys.IoError>.Ok { value: std.sys.Net.set_nonblocking(listener, true)? }
+    } catch {
+        e => Result<(), std.sys.IoError>.Err { error: e },
+    }
+    match move nr {
+        .Ok(_) => (listener, p),
+        .Err(e) => {
+            std.sys.Net.close_quiet(move listener)
+            fail e
+        }
+    }
+}
+
+priv fn it_retry() -> RetryPolicy {
+    RetryPolicy {
+        connect_timeout_ns: 5_000_000_000,
+        write_timeout_ns: 5_000_000_000,
+        head_timeout_ns: 5_000_000_000,
+        idle_timeout_ns: 5_000_000_000,
+        slow_idle_timeout_ns: 5_000_000_000,
+        failures_before_slow_idle: 2,
+        base_delay_ns: 20_000_000,
+        max_delay_ns: 200_000_000,
+        max_retry_after_ns: 300_000_000_000,
+        max_redirects: 5,
+    }
+}
+
+priv fn it_run_cfg(max_conn: u32, interval_ns: u64) -> RunConfig {
+    RunConfig {
+        growth: GrowthPolicy { max_connections: max_conn, interval_ns, min_split_remaining: 1_048_576 },
+        retry: it_retry(),
+        global_speed_cap_bps: .None,
+    }
+}
+
+priv fn it_job(id: u64, port: u16, path: str, dest_dir: str, headers: Vec<bloodidm.job.Header>, cap: Option<u64>, max_conn: u32) -> bloodidm.job.Job fails { bloodidm.url.UrlError } {
+    let url_text: str = "http://127.0.0.1:"
+    std.text.push_u64(mut url_text, port.to_u64())
+    url_text.push(path)
+    let u: bloodidm.url.Url = bloodidm.url.parse(url_text)?
+    bloodidm.job.Job {
+        id: bloodidm.job.JobId { raw: id },
+        url: u.clone(),
+        origin_url: u.clone(),
+        category: "Other".clone(),
+        dest_dir: dest_dir.clone(),
+        suggested_filename: .None,
+        filename: .None,
+        state: .Connecting,
+        total_size: .None,
+        downloaded: 0,
+        ranges_supported: false,
+        validator: bloodidm.job.Validator { etag: .None, last_modified: .None },
+        connections: 0,
+        speed_bps: 0,
+        max_connections: max_conn,
+        speed_cap_bps: cap,
+        queue_id: bloodidm.job.QueueId { raw: 1 },
+        headers: headers.clone(),
+        attempts: 0,
+        retry_at_s: 0,
+        stop_requested: .None,
+        pause_origin: .None,
+        fail: .None,
+        created_at_s: 0,
+        updated_at_s: 0,
+        next_segment_id: 0,
+    }
+}
+
+priv fn it_state() -> std.sync.Shared<std.sync.Mutex<ItState>> {
+    std.sync.Shared.new_mutex<ItState>(ItState { logs: [], count: 0, shrunk: false })
+}
+
+priv fn it_logs(shared: std.sync.Shared<std.sync.Mutex<ItState>>) -> Vec<ItLog> {
+    std.sync.Shared.with_mutex<ItState, Vec<ItLog>>(shared, |mut st: ItState| -> Vec<ItLog> {
+        let out: Vec<ItLog> = []
+        for l in st.logs {
+            out.push(ItLog { path: l.path.clone(), range: l.range.clone(), auth: l.auth.clone(), cookie: l.cookie.clone() })
+        }
+        out
+    })
+}
+
+priv fn it_sink() -> (std.sync.Channel<Progress>, std.sync.Sink<Progress>) {
+    let ch: std.sync.Channel<Progress> = std.sync.Channel.new<Progress>(0)
+    let sk: std.sync.Sink<Progress> = ch.sink()
+    (ch, sk)
+}
+
+priv fn it_check_data_file(path: str, total: u64) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw: Vec<u8> = std.sys.Fs.read(path)?
+    assert raw.len() == total
+    for i in 0..total {
+        if raw[i] != it_data_byte(i) {
+            assert false
+        }
+    }
+}
+
+
+priv fn it_record(id: u64, port: u16, path: str, dest_dir: str, total: u64, etag: Option<str>, segs: Vec<bloodidm.store.Segment>) -> bloodidm.store.ResumeRecord {
+    let url_text: str = "http://127.0.0.1:"
+    std.text.push_u64(mut url_text, port.to_u64())
+    url_text.push(path)
+    bloodidm.store.ResumeRecord {
+        job_id: bloodidm.job.JobId { raw: id },
+        url: url_text,
+        dest_dir: dest_dir.clone(),
+        filename: .Some("file.bin".clone()),
+        method: "GET".clone(),
+        total_size: .Some(total),
+        ranges_supported: true,
+        validator: bloodidm.job.Validator { etag: etag.clone(), last_modified: .None },
+        queue_id: 1,
+        state: .Downloading,
+        headers: [],
+        segments: segs.clone(),
+        saved_at_s: 0,
+    }
+}
+
+priv fn it_pattern_vec(start: u64, n: u64) -> Vec<u8> {
+    let v: Vec<u8> = Vec.with_capacity(n)
+    for i in 0..n {
+        v.push(it_data_byte(start + i))
+    }
+    v
+}
+
+priv fn it_seed_part(store: bloodidm.store.Store, id: bloodidm.job.JobId, seg: u32, start: u64, n: u64) -> () needs { std.sys.Fs } fails { bloodidm.store.StoreError, std.sys.IoError } {
+    store.ensure_part(id, seg)?
+    let b: Vec<u8> = it_pattern_vec(start, n)
+    store.append_part(id, seg, b.view_of())?
+}
+
+priv fn it_has_range(logs: Vec<ItLog>, needle: str) -> bool {
+    let found: bool = false
+    for l in logs {
+        match l.range {
+            .Some(r) => if std.text.contains(r, needle) { found = true },
+            .None => (),
+        }
+    }
+    found
+}
+
+test "fresh 200 with ranges splits, grows and assembles the file" {
+    provide {
+        std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Live, std.sys.Dns.Live,
+        std.tasks.Tasks = std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32
+    } {
+        let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("transfer-fresh")?
+        defer { std.r#test.TempDir.close_quiet(move td) }
+        let store: bloodidm.store.Store = bloodidm.store.Store.open(bloodidm.store.StoreConfig { data_dir: td.join("data")?, temp_dir: td.join("tmp")? })?
+        let out_dir: str = td.join("out")?
+        let total: u64 = 4 * 1_048_576
+        let (listener, port): (std.os.Fd, u16) = it_listen()?
+        defer std.sys.Net.close_quiet(move listener)
+        let icfg: ItCfg = ItCfg { port, total, alt_total: 0, redirect_port: port, chunk: 65_536, sleep_ms: 10 }
+        let shared: std.sync.Shared<std.sync.Mutex<ItState>> = it_state()
+        defer std.sync.Shared.release_mutex<ItState>(move shared)
+        let srv_cs: std.tasks.CancelSource = std.tasks.CancelSource.new()
+        defer std.tasks.CancelSource.close(move srv_cs)
+        let srv_tok: std.tasks.CancelToken = srv_cs.token()
+        let ctl_cs: std.tasks.CancelSource = std.tasks.CancelSource.new()
+        defer std.tasks.CancelSource.close(move ctl_cs)
+        let ctl: Control = Control { stop: ctl_cs.token() }
+        let job: bloodidm.job.Job = it_job(1, port, "/file.bin", out_dir.clone(), [], .None, 4)?
+        let (pch, sink): (std.sync.Channel<Progress>, std.sync.Sink<Progress>) = it_sink()
+        defer { let _ = std.sync.Channel.into_vec<Progress>(move pch) }
+        let out: RunOutcome = scope(max_concurrency = 8) {
+            let srv = fork {
+                let sh = shared.share()
+                defer std.sync.Shared.release_mutex<ItState>(move sh)
+                it_serve(listener, icfg, srv_tok, sh)
+            }
+            defer {
+                srv_tok.cancel()
+                std.tasks.Task.join_ok(move srv)
+            }
+            run(job, it_run_cfg(4, 50_000_000), ctl, store, move sink)?
+        }
+        match out {
+            .Complete { total: t } => assert t == .Some(total),
+            _ => assert false,
+        }
+        let logs: Vec<ItLog> = it_logs(shared)
+        let saw_range: bool = false
+        for l in logs {
+            match l.range {
+                .Some(_) => saw_range = true,
+                .None => (),
+            }
+        }
+        assert saw_range
+        it_check_data_file(std.path.join(out_dir, "file.bin"), total)?
+    }
+}
+
+test "resume from part files continues offsets and assembles" {
+    provide {
+        std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Live, std.sys.Dns.Live,
+        std.tasks.Tasks = std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32
+    } {
+        let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("transfer-resume")?
+        defer { std.r#test.TempDir.close_quiet(move td) }
+        let store: bloodidm.store.Store = bloodidm.store.Store.open(bloodidm.store.StoreConfig { data_dir: td.join("data")?, temp_dir: td.join("tmp")? })?
+        let out_dir: str = td.join("out")?
+        let total: u64 = 1_048_576
+        let half: u64 = 524_288
+        let done0: u64 = 262_144
+        let (listener, port): (std.os.Fd, u16) = it_listen()?
+        defer std.sys.Net.close_quiet(move listener)
+        let icfg: ItCfg = ItCfg { port, total, alt_total: 0, redirect_port: port, chunk: 65_536, sleep_ms: 0 }
+        let shared: std.sync.Shared<std.sync.Mutex<ItState>> = it_state()
+        defer std.sync.Shared.release_mutex<ItState>(move shared)
+        let srv_cs: std.tasks.CancelSource = std.tasks.CancelSource.new()
+        defer std.tasks.CancelSource.close(move srv_cs)
+        let srv_tok: std.tasks.CancelToken = srv_cs.token()
+        let ctl_cs: std.tasks.CancelSource = std.tasks.CancelSource.new()
+        defer std.tasks.CancelSource.close(move ctl_cs)
+        let ctl: Control = Control { stop: ctl_cs.token() }
+        let id: bloodidm.job.JobId = bloodidm.job.JobId { raw: 2 }
+        it_seed_part(store, id, 0, 0, done0)?
+        let segs: Vec<bloodidm.store.Segment> = []
+        segs.push(bloodidm.store.Segment { id: 0, start: 0, end: .Some(half - 1), done: done0 })
+        segs.push(bloodidm.store.Segment { id: 1, start: half, end: .Some(total - 1), done: 0 })
+        store.save_resume(it_record(2, port, "/file.bin", out_dir.clone(), total, .Some("v1".clone()), segs))?
+        let job: bloodidm.job.Job = it_job(2, port, "/file.bin", out_dir.clone(), [], .None, 4)?
+        let (pch, sink): (std.sync.Channel<Progress>, std.sync.Sink<Progress>) = it_sink()
+        defer { let _ = std.sync.Channel.into_vec<Progress>(move pch) }
+        let out: RunOutcome = scope(max_concurrency = 8) {
+            let srv = fork {
+                let sh = shared.share()
+                defer std.sync.Shared.release_mutex<ItState>(move sh)
+                it_serve(listener, icfg, srv_tok, sh)
+            }
+            defer {
+                srv_tok.cancel()
+                std.tasks.Task.join_ok(move srv)
+            }
+            run(job, it_run_cfg(4, 1_000_000_000), ctl, store, move sink)?
+        }
+        match out {
+            .Complete { total: t } => assert t == .Some(total),
+            _ => assert false,
+        }
+        let logs: Vec<ItLog> = it_logs(shared)
+        assert it_has_range(logs.clone(), "262144-")
+        it_check_data_file(std.path.join(out_dir, "file.bin"), total)?
+    }
+}
+
+test "200 on a ranged request falls back to one non-range connection" {
+    provide {
+        std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Live, std.sys.Dns.Live,
+        std.tasks.Tasks = std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32
+    } {
+        let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("transfer-fallback")?
+        defer { std.r#test.TempDir.close_quiet(move td) }
+        let store: bloodidm.store.Store = bloodidm.store.Store.open(bloodidm.store.StoreConfig { data_dir: td.join("data")?, temp_dir: td.join("tmp")? })?
+        let out_dir: str = td.join("out")?
+        let total: u64 = 1_048_576
+        let done0: u64 = 65_536
+        let (listener, port): (std.os.Fd, u16) = it_listen()?
+        defer std.sys.Net.close_quiet(move listener)
+        let icfg: ItCfg = ItCfg { port, total, alt_total: 0, redirect_port: port, chunk: 65_536, sleep_ms: 0 }
+        let shared: std.sync.Shared<std.sync.Mutex<ItState>> = it_state()
+        defer std.sync.Shared.release_mutex<ItState>(move shared)
+        let srv_cs: std.tasks.CancelSource = std.tasks.CancelSource.new()
+        defer std.tasks.CancelSource.close(move srv_cs)
+        let srv_tok: std.tasks.CancelToken = srv_cs.token()
+        let ctl_cs: std.tasks.CancelSource = std.tasks.CancelSource.new()
+        defer std.tasks.CancelSource.close(move ctl_cs)
+        let ctl: Control = Control { stop: ctl_cs.token() }
+        let id: bloodidm.job.JobId = bloodidm.job.JobId { raw: 3 }
+        it_seed_part(store, id, 0, 0, done0)?
+        let segs: Vec<bloodidm.store.Segment> = []
+        segs.push(bloodidm.store.Segment { id: 0, start: 0, end: .Some(total - 1), done: done0 })
+        store.save_resume(it_record(3, port, "/fallback", out_dir.clone(), total, .Some("v1".clone()), segs))?
+        let job: bloodidm.job.Job = it_job(3, port, "/fallback", out_dir.clone(), [], .None, 4)?
+        let (pch, sink): (std.sync.Channel<Progress>, std.sync.Sink<Progress>) = it_sink()
+        defer { let _ = std.sync.Channel.into_vec<Progress>(move pch) }
+        let out: RunOutcome = scope(max_concurrency = 8) {
+            let srv = fork {
+                let sh = shared.share()
+                defer std.sync.Shared.release_mutex<ItState>(move sh)
+                it_serve(listener, icfg, srv_tok, sh)
+            }
+            defer {
+                srv_tok.cancel()
+                std.tasks.Task.join_ok(move srv)
+            }
+            run(job, it_run_cfg(4, 1_000_000_000), ctl, store, move sink)?
+        }
+        match out {
+            .Complete { total: t } => assert t == .Some(total),
+            _ => assert false,
+        }
+        let logs: Vec<ItLog> = it_logs(shared)
+        assert it_has_range(logs.clone(), "65536-")
+        let last_none: bool = match logs[logs.len() - 1].range {
+            .None => true,
+            .Some(_) => false,
+        }
+        assert last_none
+        it_check_data_file(std.path.join(out_dir, "file.bin"), total)?
+    }
+}
+
+test "416 reconciliation clips the plan and finishes with the new size" {
+    provide {
+        std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Live, std.sys.Dns.Live,
+        std.tasks.Tasks = std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32
+    } {
+        let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("transfer-416")?
+        defer { std.r#test.TempDir.close_quiet(move td) }
+        let store: bloodidm.store.Store = bloodidm.store.Store.open(bloodidm.store.StoreConfig { data_dir: td.join("data")?, temp_dir: td.join("tmp")? })?
+        let out_dir: str = td.join("out")?
+        let total: u64 = 200_000
+        let small: u64 = 120_000
+        let done0: u64 = 30_000
+        let (listener, port): (std.os.Fd, u16) = it_listen()?
+        defer std.sys.Net.close_quiet(move listener)
+        let icfg: ItCfg = ItCfg { port, total, alt_total: small, redirect_port: port, chunk: 65_536, sleep_ms: 0 }
+        let shared: std.sync.Shared<std.sync.Mutex<ItState>> = it_state()
+        defer std.sync.Shared.release_mutex<ItState>(move shared)
+        let srv_cs: std.tasks.CancelSource = std.tasks.CancelSource.new()
+        defer std.tasks.CancelSource.close(move srv_cs)
+        let srv_tok: std.tasks.CancelToken = srv_cs.token()
+        let ctl_cs: std.tasks.CancelSource = std.tasks.CancelSource.new()
+        defer std.tasks.CancelSource.close(move ctl_cs)
+        let ctl: Control = Control { stop: ctl_cs.token() }
+        let id: bloodidm.job.JobId = bloodidm.job.JobId { raw: 4 }
+        it_seed_part(store, id, 0, 0, done0)?
+        let segs: Vec<bloodidm.store.Segment> = []
+        segs.push(bloodidm.store.Segment { id: 0, start: 0, end: .Some(total - 1), done: done0 })
+        store.save_resume(it_record(4, port, "/shrink", out_dir.clone(), total, .Some("v1".clone()), segs))?
+      
+        let job: bloodidm.job.Job = it_job(4, port, "/shrink", out_dir.clone(), [], .None, 4)?
+        let (pch, sink): (std.sync.Channel<Progress>, std.sync.Sink<Progress>) = it_sink()
+        defer { let _ = std.sync.Channel.into_vec<Progress>(move pch) }
+        let out: RunOutcome = scope(max_concurrency = 8) {
+            let srv = fork {
+                let sh = shared.share()
+                defer std.sync.Shared.release_mutex<ItState>(move sh)
+                it_serve(listener, icfg, srv_tok, sh)
+            }
+            defer {
+                srv_tok.cancel()
+                std.tasks.Task.join_ok(move srv)
+            }
+            run(job, it_run_cfg(4, 1_000_000_000), ctl, store, move sink)?
+        }
+        match out {
+            .Complete { total: t } => assert t == .Some(small),
+            _ => assert false,
+        }
+        let logs: Vec<ItLog> = it_logs(shared)
+        assert it_has_range(logs.clone(), "30000-199999")
+        assert it_has_range(logs.clone(), "30000-119999")
+        it_check_data_file(std.path.join(out_dir, "file.bin"), small)?
+    }
+}
+
+test "redirect drops Authorization and Cookie on origin change" {
+    provide {
+        std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Live, std.sys.Dns.Live,
+        std.tasks.Tasks = std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32
+    } {
+        let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("transfer-redirect")?
+        defer { std.r#test.TempDir.close_quiet(move td) }
+        let store: bloodidm.store.Store = bloodidm.store.Store.open(bloodidm.store.StoreConfig { data_dir: td.join("data")?, temp_dir: td.join("tmp")? })?
+        let out_dir: str = td.join("out")?
+        let total: u64 = 262_144
+        let (listener, port): (std.os.Fd, u16) = it_listen()?
+        defer std.sys.Net.close_quiet(move listener)
+        let (listener2, port2): (std.os.Fd, u16) = it_listen()?
+        defer std.sys.Net.close_quiet(move listener2)
+        let icfg: ItCfg = ItCfg { port, total, alt_total: 0, redirect_port: port2, chunk: 65_536, sleep_ms: 0 }
+        let icfg2: ItCfg = ItCfg { port: port2, total, alt_total: 0, redirect_port: port2, chunk: 65_536, sleep_ms: 0 }
+        let shared: std.sync.Shared<std.sync.Mutex<ItState>> = it_state()
+        defer std.sync.Shared.release_mutex<ItState>(move shared)
+        let srv_cs: std.tasks.CancelSource = std.tasks.CancelSource.new()
+        defer std.tasks.CancelSource.close(move srv_cs)
+        let srv_tok: std.tasks.CancelToken = srv_cs.token()
+        let ctl_cs: std.tasks.CancelSource = std.tasks.CancelSource.new()
+        defer std.tasks.CancelSource.close(move ctl_cs)
+        let ctl: Control = Control { stop: ctl_cs.token() }
+        let hs: Vec<bloodidm.job.Header> = []
+        hs.push(bloodidm.job.Header { name: "Authorization".clone(), value: "Bearer fixture-value".clone() })
+        hs.push(bloodidm.job.Header { name: "Cookie".clone(), value: "sid=fixture-value".clone() })
+        let job: bloodidm.job.Job = it_job(5, port, "/old", out_dir.clone(), hs, .None, 4)?
+        let (pch, sink): (std.sync.Channel<Progress>, std.sync.Sink<Progress>) = it_sink()
+        defer { let _ = std.sync.Channel.into_vec<Progress>(move pch) }
+        let out: RunOutcome = scope(max_concurrency = 8) {
+            let srv1 = fork {
+                let sh = shared.share()
+                defer std.sync.Shared.release_mutex<ItState>(move sh)
+                it_serve(listener, icfg, srv_tok, sh)
+            }
+            let srv2 = fork {
+                let sh = shared.share()
+                defer std.sync.Shared.release_mutex<ItState>(move sh)
+                it_serve(listener2, icfg2, srv_tok, sh)
+            }
+            defer {
+                srv_tok.cancel()
+                std.tasks.Task.join_ok(move srv1)
+                std.tasks.Task.join_ok(move srv2)
+            }
+            run(job, it_run_cfg(4, 1_000_000_000), ctl, store, move sink)?
+        }
+        match out {
+            .Complete { total: t } => assert t == .Some(total),
+            _ => assert false,
+        }
+        let logs: Vec<ItLog> = it_logs(shared)
+        assert logs.len() >= 2
+        let old_seen: bool = false
+        let leaked: bool = false
+        for l in logs {
+            if l.path == "/old" {
+                old_seen = true
+                assert l.auth.is_some()
+                assert l.cookie.is_some()
+            } else {
+                if l.auth.is_some() || l.cookie.is_some() { leaked = true }
+            }
+        }
+        assert old_seen
+        assert !leaked
+        it_check_data_file(std.path.join(out_dir, "file.bin"), total)?
+    }
+}
+
+test "404 fails with EngineError.PermanentHttp" {
+    provide {
+        std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Live, std.sys.Dns.Live,
+        std.tasks.Tasks = std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32
+    } {
+        let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("transfer-404")?
+        defer { std.r#test.TempDir.close_quiet(move td) }
+        let store: bloodidm.store.Store = bloodidm.store.Store.open(bloodidm.store.StoreConfig { data_dir: td.join("data")?, temp_dir: td.join("tmp")? })?
+        let out_dir: str = td.join("out")?
+        let (listener, port): (std.os.Fd, u16) = it_listen()?
+        defer std.sys.Net.close_quiet(move listener)
+        let icfg: ItCfg = ItCfg { port, total: 1024, alt_total: 0, redirect_port: port, chunk: 1024, sleep_ms: 0 }
+        let shared: std.sync.Shared<std.sync.Mutex<ItState>> = it_state()
+        defer std.sync.Shared.release_mutex<ItState>(move shared)
+        let srv_cs: std.tasks.CancelSource = std.tasks.CancelSource.new()
+        defer std.tasks.CancelSource.close(move srv_cs)
+        let srv_tok: std.tasks.CancelToken = srv_cs.token()
+        let ctl_cs: std.tasks.CancelSource = std.tasks.CancelSource.new()
+        defer std.tasks.CancelSource.close(move ctl_cs)
+        let ctl: Control = Control { stop: ctl_cs.token() }
+        let job: bloodidm.job.Job = it_job(6, port, "/missing", out_dir.clone(), [], .None, 4)?
+        let (pch, sink): (std.sync.Channel<Progress>, std.sync.Sink<Progress>) = it_sink()
+        defer { let _ = std.sync.Channel.into_vec<Progress>(move pch) }
+        let status: u16 = try {
+            let _out: RunOutcome = scope(max_concurrency = 8) {
+                let srv = fork {
+                    let sh = shared.share()
+                    defer std.sync.Shared.release_mutex<ItState>(move sh)
+                    it_serve(listener, icfg, srv_tok, sh)
+                }
+                defer {
+                    srv_tok.cancel()
+                    std.tasks.Task.join_ok(move srv)
+                }
+                run(job, it_run_cfg(4, 1_000_000_000), ctl, store, move sink)?
+            }
+            0u16
+        } catch {
+            EngineError.PermanentHttp { status } => status,
+            _ => 0u16,
+        }
+        assert status == 404
+    }
+}
+
+test "503 Retry-After delays the retry by about one second" {
+    provide {
+        std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Live, std.sys.Dns.Live,
+        std.tasks.Tasks = std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32
+    } {
+        let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("transfer-retry")?
+        defer { std.r#test.TempDir.close_quiet(move td) }
+        let store: bloodidm.store.Store = bloodidm.store.Store.open(bloodidm.store.StoreConfig { data_dir: td.join("data")?, temp_dir: td.join("tmp")? })?
+        let out_dir: str = td.join("out")?
+        let total: u64 = 262_144
+        let (listener, port): (std.os.Fd, u16) = it_listen()?
+        defer std.sys.Net.close_quiet(move listener)
+        let icfg: ItCfg = ItCfg { port, total, alt_total: 0, redirect_port: port, chunk: 65_536, sleep_ms: 0 }
+        let shared: std.sync.Shared<std.sync.Mutex<ItState>> = it_state()
+        defer std.sync.Shared.release_mutex<ItState>(move shared)
+        let srv_cs: std.tasks.CancelSource = std.tasks.CancelSource.new()
+        defer std.tasks.CancelSource.close(move srv_cs)
+        let srv_tok: std.tasks.CancelToken = srv_cs.token()
+        let ctl_cs: std.tasks.CancelSource = std.tasks.CancelSource.new()
+        defer std.tasks.CancelSource.close(move ctl_cs)
+        let ctl: Control = Control { stop: ctl_cs.token() }
+        let job: bloodidm.job.Job = it_job(7, port, "/flaky", out_dir.clone(), [], .None, 4)?
+        let (pch, sink): (std.sync.Channel<Progress>, std.sync.Sink<Progress>) = it_sink()
+        defer { let _ = std.sync.Channel.into_vec<Progress>(move pch) }
+        let t0: u64 = std.sys.Clock.now()
+        let out: RunOutcome = scope(max_concurrency = 8) {
+            let srv = fork {
+                let sh = shared.share()
+                defer std.sync.Shared.release_mutex<ItState>(move sh)
+                it_serve(listener, icfg, srv_tok, sh)
+            }
+            defer {
+                srv_tok.cancel()
+                std.tasks.Task.join_ok(move srv)
+            }
+            run(job, it_run_cfg(4, 1_000_000_000), ctl, store, move sink)?
+        }
+        let elapsed: u64 = std.sys.Clock.now() - t0
+        match out {
+            .Complete { total: t } => assert t == .Some(total),
+            _ => assert false,
+        }
+        assert elapsed >= 900_000_000
+        assert it_logs(shared).len() >= 2
+        it_check_data_file(std.path.join(out_dir, "flaky"), total)?
+    }
+}
+
+test "stop cancels mid-transfer and keeps committed bytes" {
+    provide {
+        std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Live, std.sys.Dns.Live,
+        std.tasks.Tasks = std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32
+    } {
+        let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("transfer-stop")?
+        defer { std.r#test.TempDir.close_quiet(move td) }
+        let store: bloodidm.store.Store = bloodidm.store.Store.open(bloodidm.store.StoreConfig { data_dir: td.join("data")?, temp_dir: td.join("tmp")? })?
+        let out_dir: str = td.join("out")?
+        let total: u64 = 1_048_576
+        let (listener, port): (std.os.Fd, u16) = it_listen()?
+        defer std.sys.Net.close_quiet(move listener)
+        let icfg: ItCfg = ItCfg { port, total, alt_total: 0, redirect_port: port, chunk: 65_536, sleep_ms: 20 }
+        let shared: std.sync.Shared<std.sync.Mutex<ItState>> = it_state()
+        defer std.sync.Shared.release_mutex<ItState>(move shared)
+        let srv_cs: std.tasks.CancelSource = std.tasks.CancelSource.new()
+        defer std.tasks.CancelSource.close(move srv_cs)
+        let srv_tok: std.tasks.CancelToken = srv_cs.token()
+        let ctl_cs: std.tasks.CancelSource = std.tasks.CancelSource.new()
+        defer std.tasks.CancelSource.close(move ctl_cs)
+        let stop_tok: std.tasks.CancelToken = ctl_cs.token()
+        let ctl: Control = Control { stop: stop_tok }
+        let job: bloodidm.job.Job = it_job(8, port, "/file.bin", out_dir.clone(), [], .Some(500_000), 4)?
+        let (pch, sink): (std.sync.Channel<Progress>, std.sync.Sink<Progress>) = it_sink()
+        defer { let _ = std.sync.Channel.into_vec<Progress>(move pch) }
+        let out: RunOutcome = scope(max_concurrency = 8) {
+            let srv = fork {
+                let sh = shared.share()
+                defer std.sync.Shared.release_mutex<ItState>(move sh)
+                it_serve(listener, icfg, srv_tok, sh)
+            }
+            let timer = fork {
+                std.sys.Clock.sleep(std.time.millis(120))
+                stop_tok.cancel()
+            }
+            defer {
+                srv_tok.cancel()
+                std.tasks.Task.join_ok(move srv)
+                std.tasks.Task.join_ok(move timer)
+            }
+            run(job, it_run_cfg(4, 1_000_000_000), ctl, store, move sink)?
+        }
+        let committed: u64 = match out {
+            .Stopped { committed } => committed,
+            _ => 0u64,
+        }
+        assert committed > 0
+        let id: bloodidm.job.JobId = bloodidm.job.JobId { raw: 8 }
+        assert store.part_len(id, 0)? == committed
+        assert !(std.sys.Fs.exists(std.path.join(out_dir, "file.bin"))?)
+        let rec_opt: Option<bloodidm.store.ResumeRecord> = store.load_resume(id)?
+        let rec: bloodidm.store.ResumeRecord = match rec_opt {
+            .Some(r) => r,
+            .None => {
+                assert false
+                bloodidm.store.ResumeRecord {
+                    job_id: id,
+                    url: "http://127.0.0.1/".clone(),
+                    dest_dir: out_dir.clone(),
+                    filename: .None,
+                    method: "GET".clone(),
+                    total_size: .Some(total),
+                    ranges_supported: true,
+                    validator: bloodidm.job.Validator { etag: .None, last_modified: .None },
+                    queue_id: 1,
+                    state: .Downloading,
+                    headers: [],
+                    segments: [],
+                    saved_at_s: 0,
+                }
+            }
+        }
+        let sum: u64 = 0
+        for sg in rec.segments { sum += sg.done }
+        assert sum == committed
+        assert rec.total_size == .Some(total)
+    }
+}
