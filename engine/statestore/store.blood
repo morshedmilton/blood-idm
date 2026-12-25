@@ -1,0 +1,1100 @@
+// Resume state (.bloodpart + part files), engine index, credentials and log (§5).
+namespace bloodidm.store
+
+pub const STATE_SCHEMA_VERSION: u64 = 1
+
+priv const ASSEMBLY_BUF_BYTES: u64 = 1_048_576
+
+priv const MAX_FILE_LEN: u64 = 9_223_372_036_854_775_807
+
+pub struct StoreConfig {
+    pub data_dir: str
+    pub temp_dir: str
+}
+
+pub struct Store {
+    pub data_dir: str
+    pub temp_root: str
+}
+
+/// One segment of the resume record (the transfer layer's Segment, §3.2).
+@derive(Copy, Eq, Show)
+pub struct Segment {
+    pub id: u32
+    pub start: u64
+    pub end: Option<u64>
+    pub done: u64
+}
+
+/// In-memory shape of one `job.bloodpart` document.
+pub struct ResumeRecord {
+    pub job_id: bloodidm.job.JobId
+    pub url: str
+    pub dest_dir: str
+    pub filename: Option<str>
+    pub method: str
+    pub total_size: Option<u64>
+    pub ranges_supported: bool
+    pub validator: bloodidm.job.Validator
+    pub queue_id: u32
+    pub state: bloodidm.job.JobState
+    pub headers: Vec<bloodidm.job.Header>
+    pub segments: Vec<Segment>
+    pub saved_at_s: u64
+}
+
+pub enum StoreError {
+    Corrupt { path: str, reason: str }
+    UnsupportedVersion { found: u32, expected: u32 }
+    NotComplete { job: bloodidm.job.JobId }
+    SizeMismatch { expected: u64, actual: u64 }
+    PartMissing { job: bloodidm.job.JobId, id: u32 }
+    BadPath { path: str }
+}
+
+// --- path + naming helpers --------------------------------------------------
+
+priv fn job_dir(s: Store, id: bloodidm.job.JobId) -> str {
+    std.path.join(s.temp_root, bloodidm.job.JobId.to_wire(id))
+}
+
+priv fn part_path(s: Store, id: bloodidm.job.JobId, seg_id: u32) -> str {
+    let name: str = "part-"
+    std.text.push_u64(mut name, seg_id.to_u64())
+    std.path.join(job_dir(s, id), name)
+}
+
+priv fn resume_path(s: Store, id: bloodidm.job.JobId) -> str {
+    std.path.join(job_dir(s, id), "job.bloodpart")
+}
+
+priv fn state_path(s: Store) -> str {
+    std.path.join(s.data_dir, "state.json")
+}
+
+priv fn creds_path(s: Store) -> str {
+    std.path.join(s.data_dir, "credentials.json")
+}
+
+priv fn log_path(s: Store) -> str {
+    std.path.join(s.data_dir, "engine.log")
+}
+
+priv fn is_abs_path(p: str) -> bool {
+    if p.len() == 0 { return false }
+    let slash: u8 = 47
+    let bs: u8 = 92
+    if p.byte(0) == slash { return true }
+    if p.len() >= 2 && p.byte(0) == bs && p.byte(1) == bs { return true }
+    if p.len() >= 3 && p.byte(1) == ':' && (p.byte(2) == bs || p.byte(2) == slash) {
+        let c: u8 = p.byte(0)
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+    }
+    false
+}
+
+priv fn is_secret_header_name(name: str) -> bool {
+    std.text.eq_ignore_ascii_case(name, "authorization")
+        || std.text.eq_ignore_ascii_case(name, "proxy-authorization")
+        || std.text.eq_ignore_ascii_case(name, "cookie")
+}
+
+priv fn state_from_wire(s: str) -> Option<bloodidm.job.JobState> {
+    if s == "queued" { return .Some(.Queued) }
+    if s == "connecting" { return .Some(.Connecting) }
+    if s == "downloading" { return .Some(.Downloading) }
+    if s == "paused" { return .Some(.Paused) }
+    if s == "assembling" { return .Some(.Assembling) }
+    if s == "complete" { return .Some(.Complete) }
+    if s == "error" { return .Some(.Error) }
+    if s == "cancelled" { return .Some(.Cancelled) }
+    .None
+}
+
+// --- JSON wire shapes -------------------------------------------------------
+
+@derive(std.Json)
+priv struct WireSegment {
+    id: u32
+    start: u64
+    end: Option<u64>
+    done: u64
+}
+
+@derive(std.Json)
+priv struct WireHeader {
+    name: str
+    value: str
+}
+
+@derive(std.Json)
+priv struct WireResume {
+    version: u64
+    jobId: str
+    url: str
+    destDir: str
+    filename: Option<str>
+    method: str
+    totalSize: Option<u64>
+    rangesSupported: bool
+    etag: Option<str>
+    lastModified: Option<str>
+    queueId: u32
+    state: str
+    headers: Vec<WireHeader>
+    segments: Vec<WireSegment>
+    savedAt: u64
+}
+
+priv fn hex_digit_char(n: u8) -> u8 {
+    if n < 10 { ('0' + n) } else { ('a' + (n - 10)) }
+}
+
+/// Minimal RFC 8259 string literal encoder for the dynamic credentials map.
+priv fn json_str(s: str) -> str {
+    let bs: u8 = 92
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_byte('"')
+    for i in 0..s.len() {
+        let c: u8 = s.byte(i)
+        if c == '"' {
+            b.push_byte(bs)
+            b.push_byte('"')
+        } else if c == bs {
+            b.push_byte(bs)
+            b.push_byte(bs)
+        } else if c == 10 {
+            b.push_byte(bs)
+            b.push_byte('n')
+        } else if c == 13 {
+            b.push_byte(bs)
+            b.push_byte('r')
+        } else if c == 9 {
+            b.push_byte(bs)
+            b.push_byte('t')
+        } else if c == 8 {
+            b.push_byte(bs)
+            b.push_byte('b')
+        } else if c == 12 {
+            b.push_byte(bs)
+            b.push_byte('f')
+        } else if c < 32 {
+            b.push_byte(bs)
+            b.push_byte('u')
+            b.push_byte('0')
+            b.push_byte('0')
+            b.push_byte(hex_digit_char(c >> 4))
+            b.push_byte(hex_digit_char(c & 15))
+        } else {
+            b.push_byte(c)
+        }
+    }
+    b.push_byte('"')
+    std.text.from_utf8_lossy(b.view_of())
+}
+
+
+// --- resume JSON encode / decode -------------------------------------------
+
+priv fn encode_resume(rec: ResumeRecord) -> str {
+    let headers: Vec<WireHeader> = Vec.with_capacity(rec.headers.len())
+    for h in rec.headers {
+        if !is_secret_header_name(h.name) {
+            headers.push(WireHeader { name: h.name.clone(), value: h.value.clone() })
+        }
+    }
+    let segments: Vec<WireSegment> = Vec.with_capacity(rec.segments.len())
+    for sg in rec.segments {
+        segments.push(WireSegment { id: sg.id, start: sg.start, end: sg.end, done: sg.done })
+    }
+    let w: WireResume = WireResume {
+        version: STATE_SCHEMA_VERSION,
+        jobId: bloodidm.job.JobId.to_wire(rec.job_id),
+        url: rec.url.clone(),
+        destDir: rec.dest_dir.clone(),
+        filename: rec.filename.clone(),
+        method: rec.method.clone(),
+        totalSize: rec.total_size,
+        rangesSupported: rec.ranges_supported,
+        etag: rec.validator.etag.clone(),
+        lastModified: rec.validator.last_modified.clone(),
+        queueId: rec.queue_id,
+        state: bloodidm.job.JobState.wire(rec.state),
+        headers,
+        segments,
+        savedAt: rec.saved_at_s,
+    }
+    std.json.encode<WireResume>(w)
+}
+
+priv enum CheckErr {
+    Malformed
+    Reason { text: str }
+}
+
+priv fn validate_segments(segs: Vec<Segment>, total: Option<u64>) -> str {
+    let n_seg: u64 = segs.len()
+    match total {
+        .Some(n) => {
+            if n == 0 {
+                if n_seg != 0 { return "invalid field segments" }
+                return ""
+            }
+            if n_seg == 0 { return "segment table does not tile" }
+            let i: u64 = 0
+            while i < n_seg {
+                let sg: Segment = segs[i]
+                match sg.end {
+                    .None => return "segment table does not tile",
+                    .Some(e) => {
+                        if e < sg.start { return "invalid field segments" }
+                        if e == std.u64.MAX { return "segment table does not tile" }
+                        let len: u64 = e - sg.start + 1
+                        if sg.done > len { return "invalid field segments" }
+                        if i == 0 {
+                            if sg.start != 0 { return "segment table does not tile" }
+                        } else {
+                            let prev: Segment = segs[i - 1]
+                            let pe: u64 = match prev.end {
+                                .Some(v) => v,
+                                .None => return "segment table does not tile",
+                            }
+                            if pe == std.u64.MAX || sg.start != pe + 1 {
+                                return "segment table does not tile"
+                            }
+                        }
+                    }
+                }
+                let j: u64 = 0
+                while j < i {
+                    if segs[j].id == sg.id { return "invalid field segments" }
+                    j += 1
+                }
+                i += 1
+            }
+            let last: Segment = segs[n_seg - 1]
+            let le: u64 = match last.end {
+                .Some(v) => v,
+                .None => return "segment table does not tile",
+            }
+            if le != n - 1 { return "segment table does not tile" }
+            ""
+        }
+        .None => {
+            if n_seg != 1 { return "segment table does not tile" }
+            let sg: Segment = segs[0]
+            if sg.start != 0 { return "segment table does not tile" }
+            match sg.end {
+                .Some(_) => "segment table does not tile",
+                .None => "",
+            }
+        }
+    }
+}
+
+priv fn field_is(doc: std.json.Cursor, key: str, want: std.json.Kind) -> bool fails { std.json.Bad } {
+    match doc.get_field(key)? {
+        .None => false,
+        .Some(c) => c.kind()? == want,
+    }
+}
+
+priv fn field_is_nullable(doc: std.json.Cursor, key: str, want: std.json.Kind) -> bool fails { std.json.Bad } {
+    match doc.get_field(key)? {
+        .None => false,
+        .Some(c) => {
+            let k: std.json.Kind = c.kind()?
+            k == want || k == .Null
+        }
+    }
+}
+
+priv fn headers_shape_ok(doc: std.json.Cursor) -> bool fails { std.json.Bad } {
+    let hc: std.json.Cursor = match doc.get_field("headers")? {
+        .Some(c) => c,
+        .None => return false,
+    }
+    if hc.kind()? != .Array { return false }
+    let it: std.json.Cursor = hc
+    loop {
+        match it.next_elem()? {
+            .None => break,
+            .Some(e) => {
+                if e.kind()? != .Object { return false }
+                let n_ok: bool = field_is(e, "name", .Str)?
+                let v_ok: bool = field_is(e, "value", .Str)?
+                if !n_ok || !v_ok { return false }
+            }
+        }
+    }
+    true
+}
+
+priv fn segments_shape_ok(doc: std.json.Cursor) -> bool fails { std.json.Bad } {
+    let sc: std.json.Cursor = match doc.get_field("segments")? {
+        .Some(c) => c,
+        .None => return false,
+    }
+    if sc.kind()? != .Array { return false }
+    let it: std.json.Cursor = sc
+    loop {
+        match it.next_elem()? {
+            .None => break,
+            .Some(e) => {
+                if e.kind()? != .Object { return false }
+                let id_ok: bool = field_is(e, "id", .Number)?
+                let st_ok: bool = field_is(e, "start", .Number)?
+                let en_ok: bool = field_is_nullable(e, "end", .Number)?
+                let dn_ok: bool = field_is(e, "done", .Number)?
+                if !id_ok || !st_ok || !en_ok || !dn_ok { return false }
+            }
+        }
+    }
+    true
+}
+
+priv fn diagnose_resume(doc: std.json.Cursor) -> str fails { std.json.Bad } {
+    if !field_is(doc, "jobId", .Str)? { return "invalid field jobId" }
+    if !field_is(doc, "url", .Str)? { return "invalid field url" }
+    if !field_is(doc, "destDir", .Str)? { return "invalid field destDir" }
+    if !field_is_nullable(doc, "filename", .Str)? { return "invalid field filename" }
+    if !field_is(doc, "method", .Str)? { return "invalid field method" }
+    if !field_is_nullable(doc, "totalSize", .Number)? { return "invalid field totalSize" }
+    if !field_is(doc, "rangesSupported", .Bool)? { return "invalid field rangesSupported" }
+    if !field_is_nullable(doc, "etag", .Str)? { return "invalid field etag" }
+    if !field_is_nullable(doc, "lastModified", .Str)? { return "invalid field lastModified" }
+    if !field_is(doc, "queueId", .Number)? { return "invalid field queueId" }
+    if !field_is(doc, "state", .Str)? { return "invalid field state" }
+    if !field_is(doc, "headers", .Array)? { return "invalid field headers" }
+    if !field_is(doc, "segments", .Array)? { return "invalid field segments" }
+    if !field_is(doc, "savedAt", .Number)? { return "invalid field savedAt" }
+    if !headers_shape_ok(doc)? { return "invalid field headers" }
+    if !segments_shape_ok(doc)? { return "invalid field segments" }
+    ""
+}
+
+priv fn decode_resume_inner(text: str, expected: bloodidm.job.JobId) -> ResumeRecord fails { std.json.Bad, CheckErr } {
+    let doc: std.json.Cursor = std.json.Cursor.new(text)
+    if doc.kind()? != .Object { fail CheckErr.Malformed }
+    let ver_c: std.json.Cursor = match doc.get_field("version")? {
+        .Some(v) => v,
+        .None => fail CheckErr.Reason { text: "invalid field version" },
+    }
+    if ver_c.kind()? != .Number { fail CheckErr.Reason { text: "invalid field version" } }
+    let ver_opt: Option<u64> = try {
+        .Some(ver_c.as_u64()?)
+    } catch {
+        std.json.Bad { .. } => .None,
+    }
+    let ver: u64 = match ver_opt {
+        .Some(v) => v,
+        .None => fail CheckErr.Reason { text: "invalid field version" },
+    }
+    if ver != STATE_SCHEMA_VERSION {
+        fail CheckErr.Reason { text: "unsupported version $ver" }
+    }
+    let dec: Result<WireResume, std.json.Bad> = try {
+        Result<WireResume, std.json.Bad>.Ok { value: std.json.decode<WireResume>(text)? }
+    } catch {
+        e => Result<WireResume, std.json.Bad>.Err { error: e },
+    }
+    let w: WireResume = match move dec {
+        .Ok(v) => v,
+        .Err(_) => {
+            let reason: str = diagnose_resume(doc)?
+            if reason.len() == 0 { fail CheckErr.Reason { text: "malformed json" } }
+            fail CheckErr.Reason { text: reason }
+        }
+    }
+    let jid: bloodidm.job.JobId = match bloodidm.job.JobId.from_wire(w.jobId) {
+        .Some(j) => j,
+        .None => fail CheckErr.Reason { text: "invalid field jobId" },
+    }
+    if jid != expected { fail CheckErr.Reason { text: "jobId mismatch" } }
+    let url_ok: bool = try {
+        let _ = bloodidm.url.parse(w.url)?
+        true
+    } catch {
+        _ => false,
+    }
+    if !url_ok { fail CheckErr.Reason { text: "invalid field url" } }
+    if w.method != "GET" { fail CheckErr.Reason { text: "invalid field method" } }
+    if !is_abs_path(w.destDir) { fail CheckErr.Reason { text: "invalid field destDir" } }
+    let state: bloodidm.job.JobState = match state_from_wire(w.state) {
+        .Some(v) => v,
+        .None => fail CheckErr.Reason { text: "invalid field state" },
+    }
+    let headers: Vec<bloodidm.job.Header> = Vec.with_capacity(w.headers.len())
+    for h in w.headers {
+        if !is_secret_header_name(h.name) {
+            headers.push(bloodidm.job.Header { name: h.name.clone(), value: h.value.clone() })
+        }
+    }
+    let segs: Vec<Segment> = Vec.with_capacity(w.segments.len())
+    for ws in w.segments {
+        segs.push(Segment { id: ws.id, start: ws.start, end: ws.end, done: ws.done })
+    }
+    let seg_err: str = validate_segments(segs, w.totalSize)
+    if seg_err.len() > 0 { fail CheckErr.Reason { text: seg_err } }
+    ResumeRecord {
+        job_id: jid,
+        url: w.url,
+        dest_dir: w.destDir,
+        filename: w.filename,
+        method: w.method,
+        total_size: w.totalSize,
+        ranges_supported: w.rangesSupported,
+        validator: bloodidm.job.Validator { etag: w.etag, last_modified: w.lastModified },
+        queue_id: w.queueId,
+        state,
+        headers,
+        segments: segs,
+        saved_at_s: w.savedAt,
+    }
+}
+
+priv fn decode_resume_core(text: str, expected: bloodidm.job.JobId) -> ResumeRecord fails { CheckErr } {
+    try {
+        decode_resume_inner(text, expected)?
+    } catch {
+        std.json.Bad { .. } => fail CheckErr.Malformed,
+        e => fail e,
+    }
+}
+
+// --- state.json validation --------------------------------------------------
+
+priv fn check_state_inner(text: str) -> () fails { std.json.Bad, CheckErr } {
+    let doc: std.json.Cursor = std.json.Cursor.new(text)
+    if doc.kind()? != .Object { fail CheckErr.Malformed }
+    let ver_c: std.json.Cursor = match doc.get_field("version")? {
+        .Some(v) => v,
+        .None => fail CheckErr.Reason { text: "invalid field version" },
+    }
+    if ver_c.kind()? != .Number { fail CheckErr.Reason { text: "invalid field version" } }
+    let ver_opt: Option<u64> = try {
+        .Some(ver_c.as_u64()?)
+    } catch {
+        std.json.Bad { .. } => .None,
+    }
+    let ver: u64 = match ver_opt {
+        .Some(v) => v,
+        .None => fail CheckErr.Reason { text: "invalid field version" },
+    }
+    if ver != STATE_SCHEMA_VERSION {
+        fail CheckErr.Reason { text: "unsupported version $ver" }
+    }
+}
+
+priv fn check_state_core(text: str) -> () fails { CheckErr } {
+    try {
+        check_state_inner(text)?
+    } catch {
+        std.json.Bad { .. } => fail CheckErr.Malformed,
+        e => fail e,
+    }
+}
+
+// --- credentials.json -------------------------------------------------------
+
+priv fn parse_creds_inner(text: str) -> Vec<(str, Vec<bloodidm.job.Header>)> fails { std.json.Bad, CheckErr } {
+    let doc: std.json.Cursor = std.json.Cursor.new(text)
+    if doc.kind()? != .Object { fail CheckErr.Malformed }
+    let ver_c: std.json.Cursor = match doc.get_field("version")? {
+        .Some(v) => v,
+        .None => fail CheckErr.Malformed,
+    }
+    if ver_c.kind()? != .Number || ver_c.as_u64()? != 1u64 { fail CheckErr.Malformed }
+    let hosts_c: std.json.Cursor = match doc.get_field("hosts")? {
+        .Some(v) => v,
+        .None => fail CheckErr.Malformed,
+    }
+    if hosts_c.kind()? != .Object { fail CheckErr.Malformed }
+    let out: Vec<(str, Vec<bloodidm.job.Header>)> = []
+    let it: std.json.Cursor = hosts_c
+    loop {
+        match it.next_field()? {
+            .None => break,
+            .Some(f) => {
+                let host: str = f.key_str()?
+                let arr: std.json.Cursor = f.value
+                if arr.kind()? != .Array { fail CheckErr.Malformed }
+                let hs: Vec<bloodidm.job.Header> = []
+                let ait: std.json.Cursor = arr
+                loop {
+                    match ait.next_elem()? {
+                        .None => break,
+                        .Some(elem) => {
+                            if elem.kind()? != .Object { fail CheckErr.Malformed }
+                            let name: str = match elem.get_field("name")? {
+                                .Some(v) => v.as_str()?,
+                                .None => fail CheckErr.Malformed,
+                            }
+                            let value: str = match elem.get_field("value")? {
+                                .Some(v) => v.as_str()?,
+                                .None => fail CheckErr.Malformed,
+                            }
+                            hs.push(bloodidm.job.Header { name, value })
+                        }
+                    }
+                }
+                out.push((host, hs))
+            }
+        }
+    }
+    out
+}
+
+priv fn parse_creds_core(text: str) -> Vec<(str, Vec<bloodidm.job.Header>)> fails { CheckErr } {
+    try {
+        parse_creds_inner(text)?
+    } catch {
+        std.json.Bad { .. } => fail CheckErr.Malformed,
+        e => fail e,
+    }
+}
+
+priv fn parse_creds(text: str) -> Vec<(str, Vec<bloodidm.job.Header>)> {
+    let r: Result<Vec<(str, Vec<bloodidm.job.Header>)>, CheckErr> = try {
+        Result<Vec<(str, Vec<bloodidm.job.Header>)>, CheckErr>.Ok { value: parse_creds_core(text)? }
+    } catch {
+        e => Result<Vec<(str, Vec<bloodidm.job.Header>)>, CheckErr>.Err { error: e },
+    }
+    match move r {
+        .Ok(v) => v,
+        .Err(_) => Vec.new(),
+    }
+}
+
+priv fn encode_creds(entries: Vec<(str, Vec<bloodidm.job.Header>)>) -> str {
+    let out: str = "{\"version\":1,\"hosts\":{"
+    let first_host: bool = true
+    for e in entries {
+        if !first_host { out.push(",") }
+        out.push(json_str(e.0))
+        out.push(":[")
+        let first_h: bool = true
+        for h in e.1 {
+            if !first_h { out.push(",") }
+            out.push("{\"name\":")
+            out.push(json_str(h.name))
+            out.push(",\"value\":")
+            out.push(json_str(h.value))
+            out.push("}")
+            first_h = false
+        }
+        out.push("]")
+        first_host = false
+    }
+    out.push("}}")
+    out
+}
+
+// --- store open / log / state ----------------------------------------------
+
+pub fn Store.open(cfg: StoreConfig) -> Store needs { std.sys.Fs } fails { StoreError, std.sys.IoError } {
+    if cfg.data_dir.len() == 0 { fail StoreError.BadPath { path: cfg.data_dir.clone() } }
+    if cfg.temp_dir.len() == 0 { fail StoreError.BadPath { path: cfg.temp_dir.clone() } }
+    std.sys.Fs.make_dir_all(cfg.data_dir)?
+    std.sys.Fs.make_dir_all(cfg.temp_dir)?
+    Store { data_dir: cfg.data_dir.clone(), temp_root: cfg.temp_dir.clone() }
+}
+
+pub fn Store.append_log(s: Store, line: str) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    let p: str = log_path(s)
+    let fd: std.os.Fd = std.sys.Fs.open(p, std.sys.OpenHow.Append)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let text: str = line.clone()
+    text.push("\n")
+    std.sys.Fs.write_all(fd, text)?
+    std.sys.Fs.sync(fd, std.os.SyncMode.Ordered)?
+}
+
+priv fn state_check_reason(text: str) -> Option<str> {
+    let r: Result<(), CheckErr> = try {
+        Result<(), CheckErr>.Ok { value: check_state_core(text)? }
+    } catch {
+        e => Result<(), CheckErr>.Err { error: e },
+    }
+    match move r {
+        .Ok(_) => .None,
+        .Err(err) => {
+            let reason: str = match err {
+                CheckErr.Malformed => "malformed json".clone(),
+                CheckErr.Reason { text: t } => t.clone(),
+            }
+            .Some(reason)
+        }
+    }
+}
+
+pub fn Store.read_state(s: Store) -> Option<str> needs { std.sys.Fs } fails { StoreError, std.sys.IoError } {
+    let p: str = state_path(s)
+    if !(std.sys.Fs.exists(p)?) { return .None }
+    let raw: Vec<u8> = std.sys.Fs.read(p)?
+    let text_opt: Option<str> = try {
+        .Some(std.text.from_utf8_slice(raw.view_of())?)
+    } catch {
+        std.Malformed { .. } => .None,
+    }
+    let text: str = match text_opt {
+        .Some(t) => t,
+        .None => fail StoreError.Corrupt { path: p.clone(), reason: "malformed json" },
+    }
+    match state_check_reason(text) {
+        .None => .Some(text),
+        .Some(reason) => fail StoreError.Corrupt { path: p, reason },
+    }
+}
+
+pub fn Store.write_state(s: Store, json: str) -> () needs { std.sys.Fs } fails { StoreError, std.sys.IoError } {
+    let p: str = state_path(s)
+    std.sys.Fs.write_atomic(p, json)?
+}
+
+pub fn Store.free_bytes(s: Store, path: str) -> u64 needs { bloodidm.os } fails { std.sys.IoError } {
+    bloodidm.os.free_space(path)?
+}
+
+// --- part files -------------------------------------------------------------
+
+pub fn Store.ensure_part(s: Store, id: bloodidm.job.JobId, seg_id: u32) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    let dir: str = job_dir(s, id)
+    std.sys.Fs.make_dir_all(dir)?
+    let p: str = part_path(s, id, seg_id)
+    if !(std.sys.Fs.exists(p)?) {
+        let fd: std.os.Fd = std.sys.Fs.open(p, std.sys.OpenHow.Append)?
+        std.sys.Fs.close_quiet(move fd)
+    }
+}
+
+pub fn Store.part_len(s: Store, id: bloodidm.job.JobId, seg_id: u32) -> u64 needs { std.sys.Fs } fails { std.sys.IoError } {
+    let p: str = part_path(s, id, seg_id)
+    if !(std.sys.Fs.exists(p)?) { return 0 }
+    let fd: std.os.Fd = std.sys.Fs.open(p, std.sys.OpenHow.Read)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.size(fd)?
+}
+
+pub fn Store.append_part(s: Store, id: bloodidm.job.JobId, seg_id: u32, bytes: [u8]) -> () needs { std.sys.Fs } fails { StoreError, std.sys.IoError } {
+    let p: str = part_path(s, id, seg_id)
+    let fd: std.os.Fd = std.sys.Fs.open(p, std.sys.OpenHow.Append)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let cur: u64 = std.sys.Fs.size(fd)?
+    if bytes.len() > MAX_FILE_LEN - cur {
+        fail StoreError.SizeMismatch { expected: MAX_FILE_LEN, actual: bytes.len() }
+    }
+    std.sys.Fs.write_all(fd, bytes)?
+}
+
+pub fn Store.truncate_part(s: Store, id: bloodidm.job.JobId, seg_id: u32, len: u64) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    let p: str = part_path(s, id, seg_id)
+    if !(std.sys.Fs.exists(p)?) { return }
+    let cur: u64 = Store.part_len(s, id, seg_id)?
+    if cur <= len { return }
+    let fd: std.os.Fd = std.sys.Fs.open(p, std.sys.OpenHow.ReadWrite)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.truncate(fd, len)?
+}
+
+pub fn Store.clear_parts(s: Store, id: bloodidm.job.JobId) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    let dir: str = job_dir(s, id)
+    if !(std.sys.Fs.exists(dir)?) { return }
+    let entries: Vec<std.sys.DirEntry> = std.sys.Fs.list(dir)?
+    for e in entries {
+        if e.name.starts_with("part-") {
+            std.sys.Fs.remove(std.path.join(dir, e.name.clone()))?
+        }
+    }
+}
+
+pub fn Store.remove_job_data(s: Store, id: bloodidm.job.JobId) -> () needs { std.sys.Fs } fails { StoreError, std.sys.IoError } {
+    std.sys.Fs.remove_tree(job_dir(s, id))?
+}
+
+pub fn Store.sweep_orphans(s: Store, live: Vec<bloodidm.job.JobId>) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out: Vec<str> = []
+    if !(std.sys.Fs.exists(s.temp_root)?) { return out }
+    let entries: Vec<std.sys.DirEntry> = std.sys.Fs.list(s.temp_root)?
+    for e in entries {
+        if e.kind == .Dir {
+            match bloodidm.job.JobId.from_wire(e.name) {
+                .Some(jid) => {
+                    let found: bool = false
+                    for l in live {
+                        if l == jid { found = true }
+                    }
+                    if !found {
+                        out.push(std.path.join(s.temp_root, e.name.clone()))
+                    }
+                }
+                .None => (),
+            }
+        }
+    }
+    out
+}
+
+// --- resume state -----------------------------------------------------------
+
+pub fn Store.save_resume(s: Store, rec: ResumeRecord) -> () needs { std.sys.Fs } fails { StoreError, std.sys.IoError } {
+    if rec.job_id.raw < 1 { fail StoreError.BadPath { path: resume_path(s, rec.job_id) } }
+    let dir: str = job_dir(s, rec.job_id)
+    std.sys.Fs.make_dir_all(dir)?
+    let p: str = resume_path(s, rec.job_id)
+    let json: str = encode_resume(rec)
+    std.sys.Fs.write_atomic(p, json)?
+}
+
+priv fn recover_resume(s: Store, id: bloodidm.job.JobId, path: str, reason: str) -> Option<ResumeRecord> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let line: str = "refused "
+    line.push(path)
+    line.push(" ")
+    line.push(reason)
+    let _ = Store.append_log(s, line) ?? ()
+    Store.clear_parts(s, id)?
+    let _ = std.sys.Fs.remove(path) ?? ()
+    .None
+}
+
+priv fn decode_or_reason(text: str, expected: bloodidm.job.JobId) -> Result<ResumeRecord, str> {
+    let r: Result<ResumeRecord, CheckErr> = try {
+        Result<ResumeRecord, CheckErr>.Ok { value: decode_resume_core(text, expected)? }
+    } catch {
+        e => Result<ResumeRecord, CheckErr>.Err { error: e },
+    }
+    match move r {
+        .Ok(rec) => Result<ResumeRecord, str>.Ok { value: rec },
+        .Err(err) => {
+            let reason: str = match err {
+                CheckErr.Malformed => "malformed json".clone(),
+                CheckErr.Reason { text: t } => t.clone(),
+            }
+            Result<ResumeRecord, str>.Err { error: reason }
+        }
+    }
+}
+
+pub fn Store.load_resume(s: Store, id: bloodidm.job.JobId) -> Option<ResumeRecord> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let rp: str = resume_path(s, id)
+    if !(std.sys.Fs.exists(rp)?) { return .None }
+    let raw: Vec<u8> = std.sys.Fs.read(rp)?
+    let text_opt: Option<str> = try {
+        .Some(std.text.from_utf8_slice(raw.view_of())?)
+    } catch {
+        std.Malformed { .. } => .None,
+    }
+    let text: str = match text_opt {
+        .Some(t) => t,
+        .None => return recover_resume(s, id, rp, "malformed json")?,
+    }
+    let decoded: Result<ResumeRecord, str> = decode_or_reason(text, id)
+    let rec: ResumeRecord = match move decoded {
+        .Ok(r) => r,
+        .Err(reason) => return recover_resume(s, id, rp, reason)?,
+    }
+    // Reconcile recorded progress with the part files (§5.3.3 step 4).
+    let i: u64 = 0
+    while i < rec.segments.len() {
+        let sg: Segment = rec.segments[i]
+        let pp: str = part_path(s, id, sg.id)
+        let exists: bool = std.sys.Fs.exists(pp)?
+        if !exists && sg.done > 0 {
+            return recover_resume(s, id, rp, "part missing")?
+        }
+        let plen: u64 = if exists { Store.part_len(s, id, sg.id)? } else { 0 }
+        if exists && plen > sg.done {
+            Store.truncate_part(s, id, sg.id, sg.done)?
+        }
+        let committed: u64 = if plen < sg.done { plen } else { sg.done }
+        rec.segments[i].done = committed
+        i += 1
+    }
+    .Some(rec)
+}
+
+// --- credentials.json -------------------------------------------------------
+
+pub fn Store.load_secrets(s: Store, host: str) -> Vec<bloodidm.job.Header> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let p: str = creds_path(s)
+    if !(std.sys.Fs.exists(p)?) { return [] }
+    let raw: Vec<u8> = std.sys.Fs.read(p)?
+    let text_opt: Option<str> = try {
+        .Some(std.text.from_utf8_slice(raw.view_of())?)
+    } catch {
+        std.Malformed { .. } => .None,
+    }
+    let text: str = match text_opt {
+        .Some(t) => t,
+        .None => return [],
+    }
+    let entries: Vec<(str, Vec<bloodidm.job.Header>)> = parse_creds(text)
+    for e in entries {
+        if e.0 == host { return e.1.clone() }
+    }
+    []
+}
+
+pub fn Store.save_secrets(s: Store, host: str, hs: Vec<bloodidm.job.Header>) -> () needs { std.sys.Fs, bloodidm.os } fails { StoreError, std.sys.IoError } {
+    let p: str = creds_path(s)
+    let existing: Vec<(str, Vec<bloodidm.job.Header>)> = if (std.sys.Fs.exists(p)?) {
+        let raw: Vec<u8> = std.sys.Fs.read(p)?
+        let text_opt: Option<str> = try {
+            .Some(std.text.from_utf8_slice(raw.view_of())?)
+        } catch {
+            std.Malformed { .. } => .None,
+        }
+        match text_opt {
+            .Some(t) => parse_creds(t),
+            .None => [],
+        }
+    } else {
+        []
+    }
+    let filtered: Vec<bloodidm.job.Header> = []
+    for h in hs {
+        if is_secret_header_name(h.name) {
+            filtered.push(bloodidm.job.Header { name: h.name.clone(), value: h.value.clone() })
+        }
+    }
+    let updated: Vec<(str, Vec<bloodidm.job.Header>)> = []
+    let replaced: bool = false
+    for e in existing {
+        if e.0 == host {
+            updated.push((e.0.clone(), filtered.clone()))
+            replaced = true
+        } else {
+            updated.push(e.clone())
+        }
+    }
+    if !replaced {
+        updated.push((host.clone(), filtered))
+    }
+    let json: str = encode_creds(updated)
+    bloodidm.os.write_owner_only(p, json)?
+}
+
+// --- assemble ---------------------------------------------------------------
+
+priv fn is_cross_device_error(e: std.sys.IoError) -> bool {
+    match e.kind {
+        .Other { code } => code == std.os.EXDEV || code == 17,
+        _ => false,
+    }
+}
+
+priv fn copy_fd(src: std.os.Fd, dst: std.os.Fd) -> Result<(), std.sys.IoError> needs { std.sys.Fs } {
+    let buf: std.bytes.Bytes = std.bytes.Bytes.with_capacity(ASSEMBLY_BUF_BYTES)
+    loop {
+        let rd: Result<u64, std.sys.IoError> = try {
+            Result<u64, std.sys.IoError>.Ok { value: std.sys.Fs.read_some(src, mut buf)? }
+        } catch {
+            e => Result<u64, std.sys.IoError>.Err { error: e },
+        }
+        let n: u64 = match move rd {
+            .Err(e) => return Result<(), std.sys.IoError>.Err { error: e },
+            .Ok(v) => v,
+        }
+        if n == 0 { return Result<(), std.sys.IoError>.Ok { value: () } }
+        let wr: Result<(), std.sys.IoError> = try {
+            std.sys.Fs.write_all(dst, buf.view_of())?
+            Result<(), std.sys.IoError>.Ok { value: () }
+        } catch {
+            e => Result<(), std.sys.IoError>.Err { error: e },
+        }
+        match move wr {
+            .Err(e) => return Result<(), std.sys.IoError>.Err { error: e },
+            .Ok(_) => (),
+        }
+        buf.clear()
+    }
+}
+
+priv fn copy_part_into(part: str, dst: std.os.Fd) -> Result<(), std.sys.IoError> needs { std.sys.Fs } {
+    let open_res: Result<std.os.Fd, std.sys.IoError> = try {
+        Result<std.os.Fd, std.sys.IoError>.Ok { value: std.sys.Fs.open(part, std.sys.OpenHow.Read)? }
+    } catch {
+        e => Result<std.os.Fd, std.sys.IoError>.Err { error: e },
+    }
+    let src: std.os.Fd = match move open_res {
+        .Err(e) => return Result<(), std.sys.IoError>.Err { error: e },
+        .Ok(f) => f,
+    }
+    let copied: Result<(), std.sys.IoError> = copy_fd(src, dst)
+    std.sys.Fs.close_quiet(move src)
+    copied
+}
+
+priv fn sort_segments_by_start(mut segs: Vec<Segment>) {
+    let n: u64 = segs.len()
+    let i: u64 = 1
+    while i < n {
+        let key: Segment = segs[i]
+        let j: u64 = i
+        while j > 0 && segs[j - 1].start > key.start {
+            segs[j] = segs[j - 1]
+            j -= 1
+        }
+        segs[j] = key
+        i += 1
+    }
+}
+
+priv fn write_staging(s: Store, rec: ResumeRecord, staging: str) -> Result<(), std.sys.IoError> needs { std.sys.Fs } {
+    let open_res: Result<std.os.Fd, std.sys.IoError> = try {
+        Result<std.os.Fd, std.sys.IoError>.Ok { value: std.sys.Fs.open(staging, std.sys.OpenHow.Truncate)? }
+    } catch {
+        e => Result<std.os.Fd, std.sys.IoError>.Err { error: e },
+    }
+    let dst: std.os.Fd = match move open_res {
+        .Err(e) => return Result<(), std.sys.IoError>.Err { error: e },
+        .Ok(f) => f,
+    }
+    defer std.sys.Fs.close_quiet(move dst)
+    let segs: Vec<Segment> = rec.segments.clone()
+    sort_segments_by_start(mut segs)
+    for sg in segs {
+        let pp: str = part_path(s, rec.job_id, sg.id)
+        let cr: Result<(), std.sys.IoError> = copy_part_into(pp, dst)
+        match move cr {
+            .Err(e) => return Result<(), std.sys.IoError>.Err { error: e },
+            .Ok(_) => (),
+        }
+    }
+    let sync_res: Result<(), std.sys.IoError> = try {
+        std.sys.Fs.sync(dst, std.os.SyncMode.Stable)?
+        Result<(), std.sys.IoError>.Ok { value: () }
+    } catch {
+        e => Result<(), std.sys.IoError>.Err { error: e },
+    }
+    sync_res
+}
+
+priv fn cleanup_job_dir(s: Store, id: bloodidm.job.JobId) -> () needs { std.sys.Fs } {
+    let rp: str = resume_path(s, id)
+    let _ = std.sys.Fs.remove(rp) ?? ()
+    let _ = try {
+        Store.clear_parts(s, id)?
+    } catch {
+        std.sys.IoError { .. } => (),
+    }
+    let _ = std.sys.Fs.remove(job_dir(s, id)) ?? ()
+}
+
+pub fn Store.assemble(s: Store, rec: ResumeRecord) -> () needs { std.sys.Fs, bloodidm.os } fails { StoreError, std.sys.IoError } {
+    let job: bloodidm.job.JobId = rec.job_id
+    // 1. Preconditions: every segment Done, lengths tile total, parts match.
+    match rec.total_size {
+        .Some(total) => {
+            if total == 0u64 {
+                if rec.segments.len() != 0 {
+                    fail StoreError.SizeMismatch { expected: 0, actual: rec.segments.len() }
+                }
+            } else {
+                let sum: u64 = 0
+                for sg in rec.segments {
+                    let e: u64 = match sg.end {
+                        .Some(v) => v,
+                        .None => fail StoreError.NotComplete { job },
+                    }
+                    if e < sg.start || e == std.u64.MAX {
+                        fail StoreError.SizeMismatch { expected: total, actual: sum }
+                    }
+                    let len: u64 = e - sg.start + 1
+                    if sg.done != len { fail StoreError.NotComplete { job } }
+                    if len > std.u64.MAX - sum {
+                        fail StoreError.SizeMismatch { expected: total, actual: sum }
+                    }
+                    sum += len
+                }
+                if sum != total { fail StoreError.SizeMismatch { expected: total, actual: sum } }
+                for sg in rec.segments {
+                    let e: u64 = match sg.end {
+                        .Some(v) => v,
+                        .None => fail StoreError.NotComplete { job },
+                    }
+                    let len: u64 = e - sg.start + 1
+                    let pp: str = part_path(s, job, sg.id)
+                    if !(std.sys.Fs.exists(pp)?) { fail StoreError.PartMissing { job, id: sg.id } }
+                    let plen: u64 = Store.part_len(s, job, sg.id)?
+                    if plen != len { fail StoreError.SizeMismatch { expected: len, actual: plen } }
+                }
+            }
+        }
+        .None => {
+            if rec.segments.len() != 1 {
+                fail StoreError.SizeMismatch { expected: 1, actual: rec.segments.len() }
+            }
+            let sg: Segment = rec.segments[0]
+            if sg.start != 0 { fail StoreError.SizeMismatch { expected: 0, actual: sg.start } }
+            match sg.end {
+                .Some(_) => fail StoreError.SizeMismatch { expected: 0, actual: 0 },
+                .None => (),
+            }
+            let pp: str = part_path(s, job, sg.id)
+            if !(std.sys.Fs.exists(pp)?) { fail StoreError.PartMissing { job, id: sg.id } }
+            let plen: u64 = Store.part_len(s, job, sg.id)?
+            if plen != sg.done { fail StoreError.SizeMismatch { expected: sg.done, actual: plen } }
+        }
+    }
+    // 2. dest_dir must be absolute and is created if missing.
+    if !is_abs_path(rec.dest_dir) { fail StoreError.BadPath { path: rec.dest_dir.clone() } }
+    // 3. filename present and sanitize_filename-clean.
+    let fname: str = match rec.filename {
+        .Some(f) => {
+            if f.len() == 0 || bloodidm.job.sanitize_filename(f) != f {
+                fail StoreError.BadPath { path: std.path.join(rec.dest_dir.clone(), f.clone()) }
+            }
+            f.clone()
+        }
+        .None => fail StoreError.BadPath { path: rec.dest_dir.clone() },
+    }
+    std.sys.Fs.make_dir_all(rec.dest_dir)?
+    let dest: str = std.path.join(rec.dest_dir.clone(), fname.clone())
+    // 5. Single-segment fast path: rename the part file onto the destination.
+    if rec.segments.len() == 1 && rec.segments[0].start == 0 {
+        let seg: Segment = rec.segments[0]
+        let pp: str = part_path(s, job, seg.id)
+        let ren: Result<(), std.sys.IoError> = try {
+            std.sys.Fs.rename(pp, dest)?
+            Result<(), std.sys.IoError>.Ok { value: () }
+        } catch {
+            e => Result<(), std.sys.IoError>.Err { error: e },
+        }
+        match move ren {
+            .Ok(_) => {
+                cleanup_job_dir(s, job)
+                return
+            }
+            .Err(e) => {
+                if !is_cross_device_error(e) { fail e }
+            }
+        }
+    }
+    // 6. Copy path: staging = <dest_dir>\.<filename>.bloodpart-tmp.
+    let staging_name: str = "."
+    staging_name.push(fname.clone())
+    staging_name.push(".bloodpart-tmp")
+    let staging: str = std.path.join(rec.dest_dir.clone(), staging_name)
+    let wr: Result<(), std.sys.IoError> = write_staging(s, rec, staging)
+    match move wr {
+        .Err(e) => {
+            let _ = std.sys.Fs.remove(staging) ?? ()
+            fail e
+        }
+        .Ok(_) => (),
+    }
+    let ren: Result<(), std.sys.IoError> = try {
+        std.sys.Fs.rename(staging, dest)?
+        Result<(), std.sys.IoError>.Ok { value: () }
+    } catch {
+        e => Result<(), std.sys.IoError>.Err { error: e },
+    }
+    match move ren {
+        .Err(e) => {
+            let _ = std.sys.Fs.remove(staging) ?? ()
+            fail e
+        }
+        .Ok(_) => cleanup_job_dir(s, job),
+    }
+}

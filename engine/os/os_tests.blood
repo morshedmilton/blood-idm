@@ -1,0 +1,31 @@
+namespace bloodidm.os
+
+test "current_pid is positive" {
+    provide { std.sys.SystemFs, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32 } {
+        assert bloodidm.os.current_pid() > 0
+    }
+}
+
+test "known_downloads_dir is a Downloads path" {
+    provide { std.sys.SystemFs, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32 } {
+        let dir: str = bloodidm.os.known_downloads_dir()
+        assert dir.len() > 0
+        assert dir.ends_with("Downloads")
+    }
+}
+
+test "free_space returns bytes on the temp drive and write_owner_only writes owner-only file" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32 } {
+        let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("blood-os")?
+        defer { std.r#test.TempDir.close_quiet(move td) }
+        let free: u64 = bloodidm.os.free_space(td.path())?
+        assert free > 0
+        let path: str = td.join("owner.txt")?
+        let msg: str = "secret-bytes"
+        let raw: [u8] = msg
+        bloodidm.os.write_owner_only(path, raw)?
+        assert std.sys.Fs.exists(path)?
+        let back: str = std.sys.Fs.read_text(path)?
+        assert back == "secret-bytes"
+    }
+}

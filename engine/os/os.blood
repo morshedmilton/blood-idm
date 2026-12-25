@@ -1,0 +1,118 @@
+// OS seam: the only FFI wrapper in the engine (§0.4).
+namespace bloodidm.os
+
+pub shareable service bloodidm.os {
+    fn free_space(path: str) -> u64 fails { std.sys.IoError };
+    fn write_owner_only(path: str, bytes: [u8]) -> () fails { std.sys.IoError };
+    fn current_pid() -> u32;
+    fn known_downloads_dir() -> str;
+}
+
+pub shareable extern service Kernel32 {
+    fn GetCurrentProcessId() -> u32 = "GetCurrentProcessId";
+    fn GetLastError() -> u32 = "GetLastError";
+    fn GetDiskFreeSpaceExA(path: std.ffi.CStr, @ptr mut avail: [u64], @ptr mut total: [u64], @ptr mut total_free: [u64]) -> i32 = "GetDiskFreeSpaceExA";
+    fn GetEnvironmentVariableA(name: std.ffi.CStr, @ptr mut buf: [u8], size: u32) -> u32 = "GetEnvironmentVariableA";
+    fn LocalFree(h: u64) -> u64 = "LocalFree";
+}
+
+pub shareable extern service Advapi32 {
+    fn ConvertStringSecurityDescriptorToSecurityDescriptorA(sddl: std.ffi.CStr, rev: u32, @ptr mut sd: [u64], @ptr mut size: [u32]) -> i32 = "ConvertStringSecurityDescriptorToSecurityDescriptorA";
+    fn SetFileSecurityA(path: std.ffi.CStr, info: u32, sd: u64) -> i32 = "SetFileSecurityA";
+}
+
+priv fn cstr_or_invalid(path: str) -> std.ffi.CStr needs { std.mem.Arena } fails { std.sys.IoError } {
+    try {
+        std.ffi.CStr.from_str(path)?
+    } catch {
+        std.Malformed { .. } => fail std.sys.io(std.sys.IoKind.Invalid, path),
+    }
+}
+
+pub layer bloodidm.os.Live: bloodidm.os needs { std.sys.Fs, bloodidm.os.Kernel32, bloodidm.os.Advapi32 } {
+    fn free_space(path: str) -> u64 fails { std.sys.IoError } {
+        let avail: [u64; 1] = [0u64; 1]
+        let total: [u64; 1] = [0u64; 1]
+        let total_free: [u64; 1] = [0u64; 1]
+        let result: Result<u64, std.sys.IoError> = provide { std.mem.Arena } {
+            let cp: Result<std.ffi.CStr, std.sys.IoError> = try {
+                Result<std.ffi.CStr, std.sys.IoError>.Ok { value: cstr_or_invalid(path)? }
+            } catch {
+                e => Result<std.ffi.CStr, std.sys.IoError>.Err { error: e },
+            }
+            match move cp {
+                .Err(e) => Result<u64, std.sys.IoError>.Err { error: e },
+                .Ok(cpath) => {
+                    let ok: i32 = Kernel32.GetDiskFreeSpaceExA(cpath, mut avail, mut total, mut total_free)
+                    if ok == 0 {
+                        let code: u32 = Kernel32.GetLastError()
+                        Result<u64, std.sys.IoError>.Err {
+                            error: std.sys.io(std.sys.IoKind.Other { code: code.to_i32() }, path),
+                        }
+                    } else {
+                        Result<u64, std.sys.IoError>.Ok { value: avail[0] }
+                    }
+                }
+            }
+        }
+        match move result {
+            .Ok(v) => v,
+            .Err(e) => fail e,
+        }
+    }
+
+    fn write_owner_only(path: str, bytes: [u8]) -> () fails { std.sys.IoError } {
+        std.sys.Fs.write_atomic(path, bytes)?
+        let outcome: Result<(), std.sys.IoError> = provide { std.mem.Arena } {
+            let cp: Result<std.ffi.CStr, std.sys.IoError> = try {
+                Result<std.ffi.CStr, std.sys.IoError>.Ok { value: cstr_or_invalid(path)? }
+            } catch {
+                e => Result<std.ffi.CStr, std.sys.IoError>.Err { error: e },
+            }
+            match move cp {
+                .Err(e) => Result<(), std.sys.IoError>.Err { error: e },
+                .Ok(cpath) => {
+                    let sd_out: [u64; 1] = [0u64; 1]
+                    let sd_size: [u32; 1] = [0u32; 1]
+                    let ok: i32 = Advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorA(c"D:P(A;;GA;;;OW)", 1u32, mut sd_out, mut sd_size)
+                    if ok == 0 {
+                        let code: u32 = Kernel32.GetLastError()
+                        Result<(), std.sys.IoError>.Err {
+                            error: std.sys.io(std.sys.IoKind.Other { code: code.to_i32() }, path),
+                        }
+                    } else {
+                        let sd: u64 = sd_out[0]
+                        let set_ok: i32 = Advapi32.SetFileSecurityA(cpath, 4u32, sd)
+                        let set_err: u32 = if set_ok == 0 { Kernel32.GetLastError() } else { 0u32 }
+                        let _ = Kernel32.LocalFree(sd)
+                        if set_ok == 0 {
+                            Result<(), std.sys.IoError>.Err {
+                                error: std.sys.io(std.sys.IoKind.Other { code: set_err.to_i32() }, path),
+                            }
+                        } else {
+                            Result<(), std.sys.IoError>.Ok { value: () }
+                        }
+                    }
+                }
+            }
+        }
+        match move outcome {
+            .Ok(_) => (),
+            .Err(e) => fail e,
+        }
+    }
+
+    fn current_pid() -> u32 {
+        Kernel32.GetCurrentProcessId()
+    }
+
+    fn known_downloads_dir() -> str {
+        let buf: [u8; 512] = [0u8; 512]
+        let n: u32 = Kernel32.GetEnvironmentVariableA(c"USERPROFILE", mut buf, 512u32)
+        if n == 0 || n >= 512u32 { return "Downloads".clone() }
+        let raw: [u8] = buf[0..n.to_u64()]
+        let p: str = std.text.from_utf8_lossy(raw)
+        if p.len() == 0 { return "Downloads".clone() }
+        std.path.join(p, "Downloads")
+    }
+}

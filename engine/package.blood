@@ -1,3 +1,15 @@
 Package {
     name: "engine"
+    ffi: Ffi {
+        symbols: [
+            "GetCurrentProcessId",
+            "GetLastError",
+            "GetDiskFreeSpaceExA",
+            "GetEnvironmentVariableA",
+            "LocalFree",
+            "ConvertStringSecurityDescriptorToSecurityDescriptorA",
+            "SetFileSecurityA",
+        ]
+        windows: Link { libs: ["kernel32", "advapi32"] }
+    }
 }
