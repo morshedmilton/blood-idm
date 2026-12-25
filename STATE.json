@@ -1,7 +1,7 @@
 {
   "project": "blood-idm",
-  "phase": "PF",
-  "currentTask": "extensions done",
+  "phase": "PG",
+  "currentTask": "ui done",
   "gates": {
     "P0": "blocked",
     "PA": "done",
@@ -9,8 +9,9 @@
     "PC": "done",
     "PD": "done",
     "PE": "done",
-    "PF": "done"
+    "PF": "done",
+    "PG": "done"
   },
-  "lastGreenCommit": "495465fab0a4399a5a70195c67664d79bb4e78ad",
+  "lastGreenCommit": "5d3679347fdd047e17163d2771e50c6c37f496dd",
   "updated": ""
 }
