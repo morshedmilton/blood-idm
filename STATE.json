@@ -1,10 +1,13 @@
 {
   "project": "blood-idm",
-  "phase": "P0",
+  "phase": "PC",
   "currentTask": "setup",
   "gates": {
-    "P0": "blocked"
+    "P0": "blocked",
+    "PA": "blocked",
+    "PB": "blocked",
+    "PC": "done"
   },
-  "lastGreenCommit": "",
+  "lastGreenCommit": "08c1036e03c2ce1918ceef0deb2871e98d0c67a2",
   "updated": ""
 }
