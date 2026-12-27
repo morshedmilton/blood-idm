@@ -1,0 +1,2 @@
+# Generated manifests are compared byte-wise against LF generators in tests.
+nmh/manifests/*.json text eol=lf

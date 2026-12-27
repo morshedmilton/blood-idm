@@ -1,6 +1,4 @@
-# CI skeleton (P0 placeholder).
-# Installs the Blood toolchain on Ubuntu, typechecks and runs tests in the VM engine.
-# TODO(P0): replace the placeholder install step with the real Blood install command once confirmed.
+# CI: Ubuntu VM checks + Windows cold native tests through the vendored CRT shim.
 name: ci
 
 on:
@@ -13,10 +11,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install Blood (placeholder)
+      - name: Install Blood 0.0.25 (upstream install.sh)
         run: |
-          echo "TODO: install Blood toolchain on Ubuntu runner"
-          exit 0
+          curl -fsSL 'https://raw.githubusercontent.com/anomalyco/blood/v0.0.25/tools/install/install.sh' -o /tmp/install-blood.sh
+          sh /tmp/install-blood.sh --version 0.0.25
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - name: Fetch Blood packages
+        run: blood pkg fetch
       - name: Typecheck
         run: blood check
       - name: Test (VM engine)
