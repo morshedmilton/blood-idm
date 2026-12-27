@@ -59,7 +59,7 @@
 ## Owner-only actions (not auto-done)
 
 See `docs/OWNER-ACTIONS.md`. Quick list:
-1. Publish draft release: https://github.com/morshedmilton/blood-idm/releases/tag/untagged-202ad2de89ed7935daf5 — `gh release edit v0.2.0 --draft=false`.
+1. Publish draft release: https://github.com/morshedmilton/blood-idm/releases/tag/v0.2.0 — `gh release edit v0.2.0 --draft=false`.
 2. Confirm/reject ADR 0003.
 3. `netsh advfirewall set allprofiles state on` (currently OFF).
 4. Submit AMO (`dist/BloodIDM-Extension-Firefox-v0.2.0.zip`) + Edge Add-ons (`dist/BloodIDM-Extension-Chrome-v0.2.0.zip`).
