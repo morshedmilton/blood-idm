@@ -1,0 +1,179 @@
+{
+  "exe": "E:\\! Don't Sleep\\Blood IDM\\build\\pd_gate-g4.exe",
+  "probes": {
+    "tls12_only": {
+      "url": "https://127.0.0.1:57623/tls12.bin",
+      "job_state_before_cancel": {
+        "job": {
+          "id": "1",
+          "state": "connecting",
+          "url": "https://127.0.0.1:57623/tls12.bin",
+          "filename": null,
+          "bytesTotal": null,
+          "bytesDone": 0,
+          "speedBps": 0,
+          "error": null
+        }
+      },
+      "job_marker": {
+        "jobId": "1",
+        "state": "cancelled",
+        "downloaded": 0,
+        "total": null
+      },
+      "driver_rc": 0,
+      "tls_errors": [
+        "SSLError: [SSL: UNSUPPORTED_PROTOCOL] unsupported protocol (_ssl.c:1148)",
+        "SSLError: [SSL: UNSUPPORTED_PROTOCOL] unsupported protocol (_ssl.c:1148)"
+      ],
+      "tls_records": [],
+      "fixture_before_cancel": {
+        "total_requests": 0,
+        "active": 0,
+        "max_active": 0,
+        "bytes_sent": 0,
+        "aborted": 0,
+        "requests": []
+      },
+      "fixture_after_cancel": {
+        "total_requests": 0,
+        "active": 0,
+        "max_active": 0,
+        "bytes_sent": 0,
+        "aborted": 0,
+        "requests": []
+      },
+      "cancel_response": {
+        "job": {
+          "id": "1",
+          "state": "connecting",
+          "url": "https://127.0.0.1:57623/tls12.bin",
+          "filename": null,
+          "bytesTotal": null,
+          "bytesDone": 0,
+          "speedBps": 0,
+          "error": null
+        }
+      }
+    },
+    "resumption_control": {
+      "client_first_has_session": true,
+      "client_second_has_session": true,
+      "bytes_recv": [
+        262352,
+        262352
+      ],
+      "server_tls_records": [
+        {
+          "reused": false,
+          "version": "TLSv1.2"
+        },
+        {
+          "reused": false,
+          "version": "TLSv1.2"
+        }
+      ]
+    },
+    "resumption_blood": {
+      "server_tls_records": [
+        {
+          "reused": false,
+          "version": "TLSv1.3"
+        },
+        {
+          "reused": false,
+          "version": "TLSv1.3"
+        }
+      ],
+      "jobs": [
+        {
+          "job": 1,
+          "job_id": "1",
+          "url": "https://127.0.0.1:57639/resume1.bin",
+          "marker": {
+            "jobId": "1",
+            "state": "complete",
+            "downloaded": 2097152,
+            "total": 2097152
+          },
+          "rc": 0,
+          "file": "C:\\Users\\morsh\\AppData\\Local\\Temp\\blood-g4-resume1-hwbsd__4\\downloads\\BloodIDM\\Other\\resume1.bin",
+          "size": 2097152,
+          "sha256": "39b1eb4640b23c8b99cb089b9fe6211906e33a8fc6e8b1b994a171ce3a1b4fc3",
+          "sha_ok": true
+        },
+        {
+          "job": 2,
+          "job_id": "1",
+          "url": "https://127.0.0.1:57639/resume2.bin",
+          "marker": {
+            "jobId": "1",
+            "state": "complete",
+            "downloaded": 2097152,
+            "total": 2097152
+          },
+          "rc": 0,
+          "file": "C:\\Users\\morsh\\AppData\\Local\\Temp\\blood-g4-resume2-73vaf3r_\\downloads\\BloodIDM\\Other\\resume2.bin",
+          "size": 2097152,
+          "sha256": "39b1eb4640b23c8b99cb089b9fe6211906e33a8fc6e8b1b994a171ce3a1b4fc3",
+          "sha_ok": true
+        }
+      ],
+      "fixture": {
+        "total_requests": 2,
+        "active": 0,
+        "max_active": 1,
+        "bytes_sent": 4194304,
+        "aborted": 0,
+        "requests": [
+          {
+            "path": "/resume1.bin",
+            "range": null,
+            "status": 200,
+            "sent": 2097152,
+            "aborted": false
+          },
+          {
+            "path": "/resume2.bin",
+            "range": null,
+            "status": 200,
+            "sent": 2097152,
+            "aborted": false
+          }
+        ]
+      }
+    },
+    "proxy_env": {
+      "proxy_url": "http://127.0.0.1:57650",
+      "target_port": 57651,
+      "url": "https://127.0.0.1:57651/proxy.bin",
+      "marker": {
+        "jobId": "1",
+        "state": "complete",
+        "downloaded": 1048576,
+        "total": 1048576
+      },
+      "rc": 0,
+      "file": "C:\\Users\\morsh\\AppData\\Local\\Temp\\blood-g4-proxy-0ti379id\\downloads\\BloodIDM\\Other\\proxy.bin",
+      "size": 1048576,
+      "sha_ok": true,
+      "proxy_connections": [],
+      "target_fixture": {
+        "total_requests": 1,
+        "active": 0,
+        "max_active": 1,
+        "bytes_sent": 1048576,
+        "aborted": 0,
+        "requests": [
+          {
+            "path": "/proxy.bin",
+            "range": null,
+            "status": 200,
+            "sent": 1048576,
+            "aborted": false
+          }
+        ]
+      }
+    }
+  }
+}

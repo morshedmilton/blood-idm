@@ -895,6 +895,7 @@ priv fn stream_conn(
         }
     }
     let buf: std.bytes.Bytes = std.bytes.Bytes.with_capacity(READ_CHUNK_BYTES)
+    let unpaced: u64 = 0
     loop {
         if ctl_stop.is_cancelled() {
             bloodidm.http.close(move conn)
@@ -929,24 +930,6 @@ priv fn stream_conn(
         if max_read == 0 {
             bloodidm.http.close(move conn)
             return StreamEnd.Done
-        }
-        let now_ns: u64 = std.sys.Clock.now()
-        let wait_ns: u64 = std.sync.Shared.with_mutex<RunShared, u64>(shared, |mut st: RunShared| -> u64 {
-            let lim: Limiter = st.limiter.clone()
-            let lw: u64 = Limiter.pace(mut lim, spec.job_id, spec.job_cap_bps, READ_CHUNK_BYTES, now_ns)
-            st.limiter = lim
-            lw
-        })
-        if wait_ns > 0 {
-            let code: u32 = wait_tokens(ctl_stop, shared, spec.epoch, wait_ns)
-            if code == 1 {
-                bloodidm.http.close(move conn)
-                return StreamEnd.Stopped
-            }
-            if code == 2 {
-                bloodidm.http.close(move conn)
-                return StreamEnd.Aborted
-            }
         }
         let idle_ns: u64 = if fx.failures > spec.retry.failures_before_slow_idle {
             spec.retry.slow_idle_timeout_ns
@@ -1023,6 +1006,32 @@ priv fn stream_conn(
                     let _ = try_truncate(store, spec.job_id, spec.seg_id, prev + upd.0)
                 }
                 buf.clear()
+                // Pace the bytes actually delivered, in 64 KiB quanta. TLS streams hand back one
+                // record (<=16 KiB) per read, so pacing each read as a full 64 KiB over-throttled
+                // TLS by ~4x; pacing every read by its own size made waits tiny and sleep jitter
+                // dominate. Batching restores the HTTP-paced wait size with the same 64 KiB burst.
+                unpaced += n
+                if unpaced >= READ_CHUNK_BYTES {
+                    let now_ns: u64 = std.sys.Clock.now()
+                    let wait_ns: u64 = std.sync.Shared.with_mutex<RunShared, u64>(shared, |mut st: RunShared| -> u64 {
+                        let lim: Limiter = st.limiter.clone()
+                        let lw: u64 = Limiter.pace(mut lim, spec.job_id, spec.job_cap_bps, unpaced, now_ns)
+                        st.limiter = lim
+                        lw
+                    })
+                    unpaced = 0
+                    if wait_ns > 0 {
+                        let code: u32 = wait_tokens(ctl_stop, shared, spec.epoch, wait_ns)
+                        if code == 1 {
+                            bloodidm.http.close(move conn)
+                            return StreamEnd.Stopped
+                        }
+                        if code == 2 {
+                            bloodidm.http.close(move conn)
+                            return StreamEnd.Aborted
+                        }
+                    }
+                }
             }
         }
     }
