@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>BloodIDM-Shell</AssemblyName>
+    <RootNamespace>BloodIdmShell</RootNamespace>
+    <ApplicationIcon>..\assets\icon.ico</ApplicationIcon>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
+    <EmbeddedResource Include="..\assets\icon.ico" LogicalName="BloodIDM.icon.ico" />
+  </ItemGroup>
+  <!-- WebView2 NuGet ships WebView2Loader.dll for x86/x64/arm64 with the same publish path; single-file publish
+       fails MSB3094 unless the two loaders we never load on win-x64 are removed. -->
+  <Target Name="DropForeignWebView2Loaders" BeforeTargets="ComputeFilesToPublish">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+        Condition="'%(Filename)%(Extension)' == 'WebView2Loader.dll' And !$([System.String]::Copy('%(FullPath)').Contains('win-x64'))" />
+    </ItemGroup>
+  </Target>
+</Project>

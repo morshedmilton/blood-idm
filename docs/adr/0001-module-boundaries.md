@@ -128,3 +128,7 @@ Lines above are unchanged in number, so existing `ADR 0001:<line>` citations sta
   `job.list` / `job.details`. It is not a wire event — there is no server push in v1.0, the UI
   polls at ≤ 10 Hz. The seam is `transfer.run`'s `progress: Sink<Progress>` with a fixed clock
   (`engine-spec §3.6`, "Progress seam"), captured in tests with `std.sync.Channel<Progress>.sink()`.
+
+## Amendments
+
+- **Amendment B — PL desktop shell host (2026-12-28).** The desktop shell host added in v0.2 lives in `ui/shell/` and is written in C# (.NET 10, WinForms) with the Microsoft.Web.WebView2 SDK. It is a thin host only: one window, WebView2 navigation to `http://127.0.0.1:<port>/ui/`, injection of `window.bloodShell` (apiBase, token, prefs, openPath, pickFolder, integrationStatus), tray icon, close-to-tray, single-instance activation, and child `BloodIDM.exe` lifecycle. No download, queue, protocol, persistence or listener logic; engine/nmh/api stay 100% Blood. This is an explicit exception to the Blood-only shell process rule above. Rationale: the Blood toolchain cannot pass `@c_fn` callbacks to Win32/WebView2 COM without a C thunk shim, and the owner directed nonstop completion of the v0.2 plan. Full decision record: ADR 0003. Revoke by removing `ui/shell/` and `build/BloodIDM-Shell.exe` and reverting installer shortcuts; a future Blood FFI port can replace the host without changing the engine contract.

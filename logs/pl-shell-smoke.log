@@ -1,0 +1,21 @@
+2026-12-28 00:59:07.735 engine-stdout Blood IDM ready at http://127.0.0.1:58537/ui/
+2026-12-28 00:59:07.812 engine-ready pid=61608 port=58537
+2026-12-28 00:59:07.915 tray-icon-created
+2026-12-28 00:59:08.240 webview-ready origin=http://127.0.0.1:58537
+2026-12-28 00:59:08.302 navigation-completed success=True
+2026-12-28 00:59:15.103 window-hidden-to-tray
+2026-12-28 00:59:16.021 second-instance focused probeExit=3
+2026-12-28 00:59:16.039 window-activated
+2026-12-28 00:59:16.039 activate-signal-received
+2026-12-28 00:59:18.320 engine-stdout Blood IDM ready at http://127.0.0.1:52779/ui/
+2026-12-28 00:59:18.396 engine-ready pid=52680 port=52779
+2026-12-28 00:59:18.498 tray-icon-created
+2026-12-28 00:59:18.736 webview-ready origin=http://127.0.0.1:52779
+2026-12-28 00:59:18.797 navigation-completed success=True
+2026-12-28 00:59:19.031 window-closing reason=TaskManagerClosing
+2026-12-28 00:59:19.052 webview-disposed
+2026-12-28 00:59:19.053 engine-stopping pid=52680
+2026-12-28 00:59:19.070 engine-exited code=-1
+2026-12-28 00:59:19.071 stale-descriptor-removed
+2026-12-28 00:59:19.071 shell-exit
+2026-12-28 00:59:19.081 application-run-returned

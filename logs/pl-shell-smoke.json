@@ -1,0 +1,172 @@
+{
+  "when": "2026-12-27T18:59:20.281Z",
+  "total": 33,
+  "failed": 0,
+  "results": [
+    {
+      "name": "shell launched + engine ready + WebView2 navigation completed",
+      "pass": true,
+      "detail": "2026-12-28 00:59:08.240 webview-ready origin=http://127.0.0.1:58537 | 2026-12-28 00:59:08.302 navigation-completed success=True"
+    },
+    {
+      "name": "engine child is alive and owned (pid in api.json matches engine-ready log)",
+      "pass": true,
+      "detail": "enginePid=61608 port=58537"
+    },
+    {
+      "name": "main window visible (Win32 MainWindowHandle)",
+      "pass": true,
+      "detail": "{\"alive\":true,\"hwnd\":919024}"
+    },
+    {
+      "name": "tray icon created (shell log)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "WebView2 page target reachable over CDP",
+      "pass": true,
+      "detail": "http://127.0.0.1:58537/ui/#/dashboard"
+    },
+    {
+      "name": "page origin is engine loopback origin (same origin as /rpc)",
+      "pass": true,
+      "detail": "http://127.0.0.1:58537 vs http://127.0.0.1:58537"
+    },
+    {
+      "name": "window.bloodShell injected with 64-hex token + apiBase",
+      "pass": true,
+      "detail": "{\"tokenLen\":64,\"apiBase\":\"http://127.0.0.1:58537\"}"
+    },
+    {
+      "name": "window.bloodShell.getPrefs() bridge works",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "setPref persists to %LOCALAPPDATA%\\BloodIDM\\ui-prefs.json",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "UI booted with rendered content",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "screen 1/6 dashboard renders",
+      "pass": true,
+      "detail": "{\"title\":\"Dashboard\",\"children\":5,\"text\":\"Blood IDM\\n\\nYour download  at a glance.\\n\\nACTIVE\\n0\\nTOTAL SPEED\\n0 B/ \\nQUEUED\\n0\\nCOMP\"}"
+    },
+    {
+      "name": "screenshot dashboard",
+      "pass": true,
+      "detail": "E:\\! Don't Sleep\\Blood IDM\\logs\\pl-shell-shots\\01-dashboard.png"
+    },
+    {
+      "name": "screen 2/6 active renders",
+      "pass": true,
+      "detail": "{\"title\":\"Active\",\"children\":4,\"text\":\"All\\nDownloading\\nQueued\\nPau ed\\nError\\nAll queue \\nMain\\nActive download  — 0 item \\nN\"}"
+    },
+    {
+      "name": "screenshot active",
+      "pass": true,
+      "detail": "E:\\! Don't Sleep\\Blood IDM\\logs\\pl-shell-shots\\02-active.png"
+    },
+    {
+      "name": "screen 3/6 completed renders",
+      "pass": true,
+      "detail": "{\"title\":\"Completed\",\"children\":3,\"text\":\"Delete all completed (1)\\nCompleted download  — 1 item\\nNAME\\tCATEGORY\\tSIZE\\tCOMPLET\"}"
+    },
+    {
+      "name": "screenshot completed",
+      "pass": true,
+      "detail": "E:\\! Don't Sleep\\Blood IDM\\logs\\pl-shell-shots\\03-completed.png"
+    },
+    {
+      "name": "screen 4/6 categories renders",
+      "pass": true,
+      "detail": "{\"title\":\"Categories\",\"children\":2,\"text\":\"Categorie \\nAdd category\\nCategorie  — 6 item \\nNAME\\tEXTENSIONS\\tFOLDER\\tSITE ALLOW L\"}"
+    },
+    {
+      "name": "screenshot categories",
+      "pass": true,
+      "detail": "E:\\! Don't Sleep\\Blood IDM\\logs\\pl-shell-shots\\04-categories.png"
+    },
+    {
+      "name": "screen 5/6 scheduler renders",
+      "pass": true,
+      "detail": "{\"title\":\"Scheduler\",\"children\":3,\"text\":\"Scheduler\\nNew queue\\nMain\\nActive\\n\\n0 item  · concurrency 1\\n\\nStart\\nStop\\nStart at (H\"}"
+    },
+    {
+      "name": "screenshot scheduler",
+      "pass": true,
+      "detail": "E:\\! Don't Sleep\\Blood IDM\\logs\\pl-shell-shots\\05-scheduler.png"
+    },
+    {
+      "name": "screen 6/6 settings renders",
+      "pass": true,
+      "detail": "{\"title\":\"Settings\",\"children\":1,\"text\":\"Download \\nNetwork\\nBrow er capture\\nAppearance\\nAbout\\nDownload \\nTemp folder\\n\\nAb olu\"}"
+    },
+    {
+      "name": "screenshot settings",
+      "pass": true,
+      "detail": "E:\\! Don't Sleep\\Blood IDM\\logs\\pl-shell-shots\\06-settings.png"
+    },
+    {
+      "name": "WM_CLOSE with close-to-tray=true hides window to tray (process alive, window hidden)",
+      "pass": true,
+      "detail": "{\"alive\":true,\"window\":true,\"visible\":false}"
+    },
+    {
+      "name": "engine child still alive while shell is in tray",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "second shell launch exits with code 3",
+      "pass": true,
+      "detail": "status=3 in 287 ms"
+    },
+    {
+      "name": "second launch signals existing shell window to focus (visible again)",
+      "pass": true,
+      "detail": "{\"alive\":true,\"window\":true,\"visible\":true}"
+    },
+    {
+      "name": "second launch reused engine exit-3 (probeExit=3 in log)",
+      "pass": true,
+      "detail": "2026-12-28 00:59:16.021 second-instance focused probeExit=3"
+    },
+    {
+      "name": "relaunch after tray exit works (engine + WebView2 ready)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "relaunched window visible",
+      "pass": true,
+      "detail": "{\"alive\":true,\"hwnd\":11212652}"
+    },
+    {
+      "name": "window close with close-to-tray=false exits shell cleanly (code 0)",
+      "pass": true,
+      "detail": "exitCode=0"
+    },
+    {
+      "name": "engine child stopped on shell exit",
+      "pass": true,
+      "detail": "engine pid 52680 alive=false"
+    },
+    {
+      "name": "stale api.json removed after clean exit",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "lifecycle log shows engine stop + descriptor cleanup + shell exit",
+      "pass": true,
+      "detail": "2026-12-28 00:59:07.735 engine-stdout Blood IDM ready at http://127.0.0.1:58537/ui/ | 2026-12-28 00:59:07.812 engine-ready pid=61608 port=58537 | 2026-12-28 00:59:18.320 engine-stdout Blood IDM ready at http://127.0.0.1:52779/ui/ | 2026-12-28 00:59:18.396 engine-ready pid=52680 port=52779 | 2026-12-28 00:59:19.031 window-closing reason=TaskManagerClosing | 2026-12-28 00:59:19.053 engine-stopping pid=52680 | 2026-12-28 00:59:19.070 engine-exited code=-1 | 2026-12-28 00:59:19.071 stale-descriptor-removed | 2026-12-28 00:59:19.071 shell-exit"
+    }
+  ]
+}

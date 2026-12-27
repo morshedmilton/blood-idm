@@ -112,11 +112,17 @@ Blood IDM ready at http://127.0.0.1:<port>/ui/
 
 ### 2. Glass UI
 
-Open the printed URL `http://127.0.0.1:<port>/ui/` in a browser (or the desktop shell). The engine
-serves the static page without a token; the API token is supplied to the page by the desktop shell
-(`window.bloodShell.config` / `window.BLOOD_CONFIG`). The WebView2 shell glue that injects it is not
-in this repository yet, so from a plain browser tab the page loads but `/rpc` calls report
-`engine token not provided by the shell`.
+- **Desktop shell (recommended):** `build\BloodIDM-Shell.exe` — a thin .NET 10 WinForms + Evergreen
+  WebView2 host (self-contained single file, built by `scripts\shell-build.cmd`). It starts the Blood
+  engine, hosts `http://127.0.0.1:<port>/ui/`, adds the tray icon, close-to-tray, single-instance
+  focus and stops its engine child cleanly on exit. The installer puts it in `{app}` and points the
+  Start Menu / Desktop shortcuts at it.
+  **ADR exception:** ADR 0001 says the shell process is Blood-only; this thin host is a documented
+  exception ([ADR 0003](docs/adr/0003-webview2-shell-host-exception.md), pending owner confirmation).
+- **Plain browser tab:** open the printed `http://127.0.0.1:<port>/ui/`. The engine serves the page
+  without a token, but the API token is injected by the desktop shell (`window.bloodShell.config` /
+  `window.BLOOD_CONFIG`); from a browser tab the page loads and `/rpc` calls report
+  `engine token not provided by the shell`.
 
 ### 3. Browser extension
 
@@ -162,6 +168,8 @@ cmd /c scripts\native.cmd test --fuzz 50 nmh  # NMH envelope fuzz
 node --test ui/tests                          # UI tests
 node --test ext/tests                         # extension tests
 node ext\scripts\lint.mjs                     # extension static security/build checks
+cmd /c scripts\shell-build.cmd                # build desktop shell -> build\BloodIDM-Shell.exe (needs .NET 10 SDK)
+node scripts\shell-smoke.mjs                  # shell smoke (6 screens, tray, single instance, clean exit)
 node scripts\full-matrix.mjs                  # whole PH matrix -> logs/full-matrix.md
 MSYS_NO_PATHCONV=1 cmd /c "scripts\pd-gate.cmd"  # 1 GiB @ 16 parts e2e driver (python tests\pd_gate.py)
 ```
@@ -177,7 +185,7 @@ engine/        Blood core: url/job, http, transfer, queue (boot, runner, schedul
                store (.bloodpart), api (JSON-RPC + static UI server), os seam; app.blood = production entry
 nmh/           Blood native messaging host + host manifests
 ext/           shared WebExtension source -> ext/dist/chrome and ext/dist/firefox
-ui/            glassmorphism frontend (HTML/CSS/JS) + brand assets
+ui/            glassmorphism frontend (HTML/CSS/JS) + brand assets; ui/shell = .NET WebView2 host (ADR 0003 exception)
 docs/          frozen specs (FRD, engine-spec, nmh-protocol, ui-spec), ADRs, behavioural evidence
 tests/         test plan, fixtures, 1 GiB gate driver
 scripts/       native.cmd build/test wrapper, full-matrix.mjs, gates
@@ -190,11 +198,12 @@ decisions: [`docs/adr/`](docs/adr).
 
 ## Known gaps
 
-- **HTTPS/TLS**: the HTTP protocol module is not wired to a TLS layer yet; HTTPS downloads stay in
-  `connecting` (the HTTPS leg of the 1 GiB gate is a documented gap in `logs/pd-gate.md`).
+- **TLS scope**: HTTPS over TLS 1.3 with the system trust store is wired (PJ); TLS 1.2-only servers, session resumption, 0-RTT and proxy CONNECT are untested/deferred. The TLS speed-cap scenario is slower than HTTP (documented in `logs/pj-realworld.md`).
 - **Signing**: the installer and binaries are not code-signed yet.
-- **Desktop shell**: the WebView2 shell glue that injects the API token into the UI is not in the
-  repository (see `logs/hardening-review.md`, H-08).
+- **Desktop shell**: thin .NET WinForms + WebView2 host in `ui/shell/` (ADR 0003 exception to the
+  Blood-only shell rule; owner confirmation pending). The engine has no graceful shutdown RPC, so the
+  shell terminates its own child engine tree and removes a stale `api.json`. Tray-menu clicks and the
+  Ctrl+C path are not automated; evidence in `logs/pl-shell.md`.
 - **Store assets**: extension icons are in the extension package; store screenshots are not produced
   yet (see [`docs/store-listing/`](docs/store-listing)).
 - **v1.1 scope**: FTP, HLS, DASH, proxy support, challenge-response auth, file conflict policy and
