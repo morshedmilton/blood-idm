@@ -14,3 +14,7 @@ ui/shell/obj/
 tests/fixtures/pk-tmp/
 .local/
 tests/fixtures/pk-matrix/run/
+tests/fixtures/pk-matrix/files/
+tests/fixtures/pk-matrix/run2.log
+tests/fixtures/pk-matrix/run3.log
+dist/*.zip

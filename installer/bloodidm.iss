@@ -1,14 +1,14 @@
 ; Blood IDM installer (Inno Setup 6).
-; Build: ISCC.exe installer\bloodidm.iss  -> dist\BloodIDM-Setup-0.1.0.exe
-; Installs per-machine (elevated) into {autopf}\Blood IDM, registers the native messaging
-; host for Chrome and Firefox under HKCU (64-bit view), and writes the two host manifests
-; with the real install path of blood-nmh.exe.
+; Build: ISCC.exe installer\bloodidm.iss  -> dist\BloodIDM-Setup-0.2.0.exe
+; Installs per-machine (elevated) into {autopf}\Blood IDM, ships the desktop shell
+; (BloodIDM-Shell.exe), the CLI engine, native messaging host, UI and extensions, and
+; registers the native messaging host for Chrome and Firefox under HKCU (64-bit view).
 
 [Setup]
 AppId={{33736BFC-484A-4C7C-9A26-8F67C83942F9}
 AppName=Blood IDM
-AppVersion=0.1.0
-AppVerName=Blood IDM 0.1.0
+AppVersion=0.2.0
+AppVerName=Blood IDM 0.2.0
 AppPublisher=Blood IDM
 AppPublisherURL=https://github.com/morshedmilton/blood-idm
 AppSupportURL=https://github.com/morshedmilton/blood-idm/issues
@@ -19,7 +19,7 @@ PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist
-OutputBaseFilename=BloodIDM-Setup-0.1.0
+OutputBaseFilename=BloodIDM-Setup-0.2.0
 SetupIconFile=..\ui\assets\icon.ico
 UninstallDisplayIcon={app}\ui\assets\icon.ico
 UninstallDisplayName=Blood IDM
@@ -29,8 +29,13 @@ WizardStyle=modern
 
 [Files]
 Source: "..\build\BloodIDM.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\build\BloodIDM-Shell.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\build\blood-nmh.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\ui\*"; DestDir: "{app}\ui"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\ui\index.html"; DestDir: "{app}\ui"; Flags: ignoreversion
+Source: "..\ui\assets\*"; DestDir: "{app}\ui\assets"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\ui\js\*"; DestDir: "{app}\ui\js"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\ui\styles\*"; DestDir: "{app}\ui\styles"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\ui\vendor\*"; DestDir: "{app}\ui\vendor"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\ext\dist\chrome\*"; DestDir: "{app}\ext\chrome"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\ext\dist\firefox\*"; DestDir: "{app}\ext\firefox"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\nmh\manifests\*.json"; DestDir: "{app}\nmh\manifests"; Flags: ignoreversion
@@ -38,8 +43,8 @@ Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\Blood IDM"; Filename: "{app}\BloodIDM.exe"; IconFilename: "{app}\ui\assets\icon.ico"; WorkingDir: "{app}"
-Name: "{autodesktop}\Blood IDM"; Filename: "{app}\BloodIDM.exe"; IconFilename: "{app}\ui\assets\icon.ico"; WorkingDir: "{app}"
+Name: "{autoprograms}\Blood IDM"; Filename: "{app}\BloodIDM-Shell.exe"; IconFilename: "{app}\ui\assets\icon.ico"; WorkingDir: "{app}"
+Name: "{autodesktop}\Blood IDM"; Filename: "{app}\BloodIDM-Shell.exe"; IconFilename: "{app}\ui\assets\icon.ico"; WorkingDir: "{app}"
 
 [Registry]
 Root: HKCU; Subkey: "Software\Google\Chrome\NativeMessagingHosts\com.bloodidm.nmh"; ValueType: string; ValueData: "{app}\nmh\manifests\com.bloodidm.nmh.chrome.json"; Flags: uninsdeletekey

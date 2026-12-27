@@ -29,3 +29,17 @@ Hourly summary cards from scripts/watchguard.mjs (heartbeat JSONL: logs/watchgua
 - Spend: $0 / $120
 - Caps: 12h wall clock, 3 consecutive gate failures
 
+## Watchguard card — 2026-12-27T19:15:06.904Z
+
+- Verdict: **ALIVE** — signal moved since last check
+- Phase: PK (status=running, stepRunning=true); run started 2026-12-27T13:45:30.261Z
+- Newest source mtime: 2026-12-27T19:11:55.942Z (scripts\bench.mjs)
+- Git: HEAD c008a4c (59 commits)
+- Hook-state: 2026-12-27T10:54:22.957Z (sess_0e64b2a4-9712-45b9-8e20-574e99adf352.json)
+- STATE.json: phase=v0.2, currentTask=PK real browser E2E + PL WebView2 shell + PM v0.2.0 release prep (parallel workstreams), lastGreenCommit=d04c2ba
+- Run-state: phase=PK, status=running, stepRunning=true, consecutiveFailures=0, backoffUntil=none
+- Movement: moved=true, idle=0m, lastMovementAt=2026-12-27T19:15:06.904Z
+- Recoveries: 0 total; 0 in PK (caps: 3/phase, 6 total)
+- Spend: $0 / $120
+- Caps: 12h wall clock, 3 consecutive gate failures
+

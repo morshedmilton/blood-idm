@@ -1,23 +1,3 @@
-REF 01-direct-1mb 200 1048576 30e14955ebf13522
-REF 02-direct-10mb-zip 200 10485760 d076d819249a9827
-REF 03-cdn-jsdelivr-json 200 3782 e0a7941d62e473ba
-REF 04-cdnjs-chunked 200 87533 fc9a93dd241f6b04
-REF 05-unpkg-chunked 200 87533 fc9a93dd241f6b04
-REF 06-github-jq-redirect 200 985088 7451fbbf37feffb9
-REF 07-github-cli-redirect 200 13149392 da7eaeb29cd9251c
-REF 08-bingo-disposition 200 118 f811856c225976d0
-REF 09-bingo-cookie 200 48 c561e0947b82bd76
-REF 10-cloudflare-speed 200 10000000 dd2881660e1039ab
-REF 11-alpine-iso 200 281018368 08283b76f95c0828
-REF 12-example-tiny 200 577 25ddf2c883e0d195
-REF 13-hls-mux 200 752 f6cd6ff83097063b
-REF 14-dash-akamai 200 3060 aec9278b5494bc2a
-REF 15-media-w3-video 200 788493 3bb938fb70049e3e
-REF 16-media-w3-audio 200 28915 228648cf11aedfac
-REF 17-media-hlsjs-demo 200 20963 9283e087b7622229
-REF 18-media-mdn-video 200 1128375 0cd83d944a6ca782
-REF 19-media-soundhelix 200 8945229 cadd2666c5571e12
-REF 20-dash-envivio 200 2726 202d93d712f1f79e
 ROW 01-direct-1mb PASS complete 1048576 {"created":true,"paused":true,"interrupted":true,"cancelError":"USER_CANCELED","states":["interrupted"]}  
 ROW 02-direct-10mb-zip PASS complete 10485760 {"created":true,"paused":true,"interrupted":true,"cancelError":"USER_CANCELED","states":["interrupted"]}  
 ROW 03-cdn-jsdelivr-json PASS complete 3782 {"created":true,"paused":true,"interrupted":true,"cancelError":"USER_CANCELED","states":["interrupted"]}  
@@ -35,6 +15,6 @@ ROW 14-dash-akamai PASS complete 3060 {"created":true,"paused":true,"interrupted
 ROW 15-media-w3-video PASS complete 788493 {"created":true,"paused":true,"interrupted":true,"cancelError":"USER_CANCELED","states":["interrupted"]} badge=1 
 ROW 16-media-w3-audio PASS complete 28915 {"created":true,"paused":true,"interrupted":true,"cancelError":"USER_CANCELED","states":["interrupted"]} badge=1 
 ROW 17-media-hlsjs-demo PASS complete 20963 {"created":true,"paused":true,"interrupted":true,"cancelError":"USER_CANCELED","states":["interrupted"]} badge=3 
-ROW 18-media-mdn-video PASS complete 1128375 {"created":true,"paused":true,"interrupted":true,"cancelError":"USER_CANCELED","states":["interrupted"]} badge=5 
+ROW 18-media-mdn-video PASS complete 1128375 {"created":true,"paused":true,"interrupted":true,"cancelError":"USER_CANCELED","states":["interrupted"]} badge=1 
 ROW 19-media-soundhelix PASS complete 8945229 {"created":true,"paused":true,"interrupted":true,"cancelError":"USER_CANCELED","states":["interrupted"]} badge=17 
 ROW 20-dash-envivio PASS complete 2726 {"created":true,"paused":true,"interrupted":true,"cancelError":"USER_CANCELED","states":["interrupted"]}  

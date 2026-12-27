@@ -10,7 +10,7 @@ Run isolated with `LOCALAPPDATA` and `USERPROFILE` pointed at a fresh temp folde
 
 Files landed under `<temp profile>\Downloads\BloodIDM\Other\` as `download` and `README.md`.
 
-Gaps: the local TLS 1.3 fixture and 1 GiB/16-part/resume/pause/speed-cap TLS run in `scripts/pd-gate.cmd` have not been executed yet; the old `pd-gate` covers plaintext HTTP only. TLS 1.2-only servers, session resumption, 0-RTT and proxy CONNECT remain unsupported.
+The local TLS 1.3 fixture and 1 GiB/16-part/resume/pause/speed-cap TLS run in `scripts/pd-gate.cmd` have since been executed and PASS (see `logs/pd-gate.md`, 315.3 s, 8 scenarios). TLS 1.2-only servers, session resumption, 0-RTT and proxy CONNECT remain unsupported.
 
 ### 3rd URL (deterministic, fixed commit) — 2026-12-27
 

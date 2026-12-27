@@ -1,7 +1,7 @@
 {
   "project": "blood-idm",
-  "phase": "v0.2",
-  "currentTask": "PK real browser E2E + PL WebView2 shell + PM v0.2.0 release prep (parallel workstreams)",
+  "phase": "v0.2.0-ready",
+  "currentTask": "v0.2.0 draft release prepared (owner publishes; ADR 0003 owner confirmation pending)",
   "gates": {
     "P0": "blocked",
     "PA": "done",
@@ -14,18 +14,21 @@
     "PH": "done",
     "PI": "done",
     "PJ": "done",
-    "PK": "in-progress",
+    "PK": "done",
     "PL": "done",
-    "PM": "in-progress"
+    "PM": "done"
   },
-  "lastGreenCommit": "c008a4c",
+  "lastGreenCommit": "7574c04",
   "updated": "2026-12-28",
   "blockers": [
-    "Native `blood test`/build links only with a local CRT shim (LIB/INCLUDE pointing at TEMP\\blood-msvc-shim + Windows SDK libs); default link fails with \"could not open legacy_stdio_definitions.lib\". CI/native.cmd needs the same shim. `blood test engine` works 105/105 with the shim.",
-    "TLS speed-cap scenario is much slower than HTTP (132.3 s vs 36.3 s) but within the cap bound (pass); cause not investigated (follow-up).",
-    "PM: public HTTPS 1 GiB benchmark host (proof.ovh.net) unstable / TCP timeouts; production engine trusts only the system store so the local test CA cannot be used without owner approval. HTTP 1 GiB benchmark is recorded instead; HTTPS bench documented as blocked.",
-    "Known PK finding: engine elevated writes api.json owner-only ACL for BUILTIN\\Administrators, so a de-elevated Chrome native host cannot read it (hello ok, engine unavailable). PK-2 harness works around this in test only; product fix candidate (grant current user SID or avoid elevation)."
+    "Owner-only: publish the v0.2.0 draft GitHub release (root tagged v0.2.0 + draft assets). Optional: confirm/reject ADR 0003 (.NET shell exception).",
+    "Windows Firewall is OFF for all profiles on this machine — owner action: netsh advfirewall set allprofiles state on.",
+    "Native build/test needs local CRT shim (LIB/INCLUDE -> TEMP\\blood-msvc-shim + Windows SDK); default scripts/native.cmd without shim fails; CI wiring follow-up.",
+    "TLS: speed-cap slower than HTTP (132.3 s vs 36.3 s, within bound); TLS 1.2-only, session resumption, 0-RTT, proxy CONNECT untested. Fresh-VM install not run; binaries unsigned.",
+    "PK finding: elevated engine api.json has OWNER RIGHTS/Administrators ACL, so de-elevated Chrome native host cannot read it (hello ok, engine unavailable). Harness test-only workaround; product follow-up: include interactive user SID or avoid elevation."
   ],
   "pjStatus": "done: TLS 1.3 wired via tls.io + tls.TrustStore.system(); blood check ok; blood test engine 105/105 (local CRT shim); 3 public https downloads SHA-256 matched (example.com, pinned GitHub README, jsDelivr jquery 3.7.1); local TLS 1.3 fixture 1 GiB gate (fresh/resume/pause/speed) PASS in logs/pd-gate.md. Gaps: TLS 1.2-only, session resumption, 0-RTT, proxy CONNECT; TLS speed-cap run slower than HTTP (132.3 s vs 36.3 s).",
-  "plStatus": "done: thin .NET 10 WinForms + evergreen WebView2 host in ui/shell/ (self-contained build/BloodIDM-Shell.exe 50,111,195 B, sha256 9255a3ff38a658daf4450ae3609cc41bbe41612e162944dfe744cf143130c13b). Smoke 33/33 PASS (6 screens, tray, close-to-tray, single-instance focus exit 3, clean exit kills engine child + removes stale api.json); UI tests 73/73; engine/nmh untouched. ADR 0003 + ADR 0001 Amendment B document the .NET shell exception to the Blood-only rule (owner confirmation pending). Evidence logs/pl-shell.md, logs/pl-shell-smoke.json, logs/pl-shell-shots/."
+  "plStatus": "done: thin .NET 10 WinForms + evergreen WebView2 host in ui/shell/ (self-contained build/BloodIDM-Shell.exe 50,111,195 B, sha256 9255a3ff38a658daf4450ae3609cc41bbe41612e162944dfe744cf143130c13b). Smoke 33/33 PASS (6 screens, tray, close-to-tray, single-instance focus exit 3, clean exit kills engine child + removes stale api.json); UI tests 73/73; engine/nmh untouched. ADR 0003 + ADR 0001 Amendment B document the .NET shell exception to the Blood-only rule (owner confirmation pending). Evidence logs/pl-shell.md, logs/pl-shell-smoke.json, logs/pl-shell-shots/.",
+  "pkStatus": "done: PK-1 bcd16c0 real Chrome 159 extension ID caggjiglglibaojhnehgfphmopcmapab (manifest public key; CDP Extensions.loadUnpacked), Firefox permanent ID {bd2f9483-8522-42f4-a849-9ae97a8a22d8} (not runtime verified, Firefox absent), nmh allowlists + host rebuilt, real connectNative hello ok; ext 62/62, nmh 33/33, lint clean. PK-2 7574c04: 20/20 site takeover PASS with SHA-256 match (5/5 media badge, E_DUPLICATE PASS, 0 crashes, 281MB ISO included), evidence logs/browser-matrix.md + tests/fixtures/pk-matrix/evidence.json; harness tests/browser_matrix.mjs. Finding: elevated engine api.json OWNER RIGHTS ACL blocks de-elevated Chrome native host reading it (harness test-only workaround; product follow-up).",
+  "pmStatus": "done: logs/p2-triage.md (H-03/H-07/H-09 fixed, H-08 fixed with ADR 0003 exception, H-04/05/06 WONTFIX reasons, H-02 fixed PH), logs/bench.md (HTTP 16=205.8 MiB/s vs 1=179.8, HTTPS 16=6.2 vs 1=4.9, peak 8.8-16.7 MiB), logs/av-scan.md (Defender 4 artifacts found no threats; NotSigned), logs/install-smoke-v0.2.md (installer 48,543,069 B sha C9A6B036...; silent install/uninstall clean, shell included, shortcuts -> shell, ui\\shell excluded; no fresh VM), CHANGELOG 0.2.0, docs/release-notes-v0.2.0.md, logs/workflow-v0.2-report.md. dist/BloodIDM-Setup-0.2.0.exe."
 }

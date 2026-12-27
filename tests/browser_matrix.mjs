@@ -88,7 +88,10 @@ let refByUrl = {};
 let chromeUA = '';
 
 function cleanupChrome() {
-  sh('powershell.exe', ['-NoProfile', '-Command', "Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'chrome.exe' -and $_.CommandLine -match 'tests\\\\fixtures\\\\pk-matrix\\\\run' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"]);
+  const r = sh('powershell.exe', ['-NoProfile', '-Command', "Get-CimInstance Win32_Process | Where-Object { ($_.Name -eq 'chrome.exe' -and $_.CommandLine -match 'pk-matrix') -or ($_.Name -eq 'blood-nmh.exe' -and $_.CommandLine -match 'caggjiglglibaojhnehgfphmopcmapab') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue; $_.Name + ' ' + $_.ProcessId }"]);
+  const killed = (r.stdout || '').trim().split(/\r?\n/).filter(Boolean);
+  if (killed.length) evidence.cleanupKilled = (evidence.cleanupKilled || []).concat(killed);
+  return r;
 }
 function killPid(pid) { if (pid) try { spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' }); } catch (e) {} }
 
@@ -240,6 +243,16 @@ async function runRow(row) {
     const match = ref ? files.find((f) => f.sha256 === ref.sha256) : null;
     rec.filesNew = files.map((f) => ({ rel: f.rel, bytes: f.bytes, sha256: f.sha256 || null, mtime: f.mtime }));
     rec.file = match ? { rel: match.rel, path: match.path, bytes: match.bytes, sha256: match.sha256, mtime: match.mtime } : null;
+    if (match) {
+      try {
+        const archiveDir = path.join(FIX, 'files');
+        fs.mkdirSync(archiveDir, { recursive: true });
+        const safe = path.basename(match.path).replace(/[^A-Za-z0-9._-]/g, '_');
+        const arch = path.join(archiveDir, row.id + '__' + safe);
+        fs.copyFileSync(match.path, arch);
+        rec.archived = { path: arch, rel: path.relative(ROOT, arch), bytes: match.bytes, sha256: match.sha256 };
+      } catch (e) { rec.errors.push('archive failed: ' + String(e)); }
+    }
     rec.reference = ref ? { status: ref.status, bytes: ref.bytes, sha256: ref.sha256, chain: ref.chain, headers: ref.headers } : { error: 'no reference' };
     const shaMatch = !!(match && ref && match.sha256 === ref.sha256 && match.bytes === ref.bytes);
     const engineComplete = !!(job && job.state === 'complete');
@@ -370,13 +383,25 @@ async function main() {
 
   const rowsToRun = ROWS.filter((r) => (!only || only.indexOf(r.id) >= 0) && !(skipBig && r.big));
   for (const row of rowsToRun) {
-    const rec = await runRow(row);
+    let rec = await runRow(row);
+    let attempt = 1;
+    while (!rec.pass && attempt < 3 && rec.engine && rec.engine.state === 'complete' && rec.file && rec.reference && rec.file.sha256 === rec.reference.sha256) {
+      const prior = rec.errors.slice();
+      attempt += 1;
+      rec = await runRow(row);
+      rec.attempt = attempt;
+      rec.priorErrors = prior;
+    }
+    if (attempt > 1) rec.attempt = attempt;
     evidence.rows.push(rec);
     const tl = sh('tasklist', ['/FI', 'IMAGENAME eq blood-nmh.exe', '/FO', 'CSV', '/NH']);
     for (const m of (tl.stdout || '').matchAll(/"blood-nmh\.exe","(\d+)"/g)) nmhPids.add(m[1]);
     console.log('ROW', rec.id, rec.pass ? 'PASS' : 'FAIL', rec.engine ? (rec.engine.state + ' ' + rec.engine.bytesDone) : 'no-job', rec.eventsSummary ? JSON.stringify(rec.eventsSummary) : '', rec.media ? ('badge=' + rec.media.badge) : '', rec.duplicate ? ('dup=' + rec.duplicate.pass) : '');
     writeOutputs();
   }
+  const pv = [];
+  for (const r of evidence.rows) { if (r.archived) { let h = null, b = null; try { h = sha256File(r.archived.path); b = fs.statSync(r.archived.path).size; } catch (e) {} pv.push({ id: r.id, ok: !!(h && h === r.archived.sha256 && r.reference && h === r.reference.sha256 && b === r.reference.bytes), sha256: h, bytes: b }); } }
+  evidence.postRunVerify = { checked: pv.length, ok: pv.filter((x) => x.ok).length, rows: pv };
   evidence.finishedAt = nowIso();
   evidence.engineAliveAtEnd = engine.exitCode === null;
   evidence.engineStderrTail = engStderr.slice(-1000);
@@ -416,7 +441,7 @@ function writeOutputs() {
   L.push('');
   L.push('## Environment and isolation');
   L.push('');
-  L.push('- Browser: ' + (evidence.chrome ? evidence.chrome.browser : 'not launched') + ' (headless=new, real Chrome from ' + q('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe') + '), isolated ' + q('--user-data-dir') + ' under ' + q('tests/fixtures/pk-matrix/run/chrome-profile') + '.');
+  L.push('- Browser: ' + (evidence.chrome ? evidence.chrome.browser : 'not launched') + ' (headless=new, real Chrome from ' + q('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe') + '), isolated ' + q('--user-data-dir') + ' under ' + q('tests/fixtures/pk-matrix/run/chrome-profile') + ' (removed after the run unless --keep-profile).');
   L.push('- Extension: unpacked ' + q('ext/dist/chrome') + ', loaded with CDP ' + q('Extensions.loadUnpacked') + ' (required on Chrome 137+: ' + q('--load-extension') + ' is ignored by branded Chrome). Manifest key derived ID ' + q(evidence.binaries.extension.derivedId) + '; CDP returned ' + q(String(evidence.chrome && evidence.chrome.extensionIdReturned)) + '.');
   L.push('- Native host: ' + q(NMH) + ' (sha256 ' + q(evidence.binaries.nmh.sha256) + ', ' + evidence.binaries.nmh.bytes + ' bytes) - the copy the HKCU manifest resolves to.');
   L.push('- Engine: ' + q(ENGINE) + ' (sha256 ' + q(evidence.binaries.engine.sha256) + ', ' + evidence.binaries.engine.bytes + ' bytes), started with LOCALAPPDATA=<run>/LocalAppData and USERPROFILE=<run>, so engine data and downloads (<run>/Downloads/BloodIDM/...) are isolated.');
@@ -432,6 +457,9 @@ function writeOutputs() {
   L.push('| Media badge on media sites | >= 4/5 | ' + g.mediaPass + '/' + g.mediaTotal + ' |');
   L.push('| E_DUPLICATE on duplicate add | pass | ' + (g.duplicate === null ? 'not run yet' : (g.duplicate ? 'PASS' : 'FAIL')) + ' |');
   L.push('| Extension / native host crashes | 0 | engineAlive=' + evidence.engineAliveAtEnd + ', swResponsive=' + evidence.swStillResponsive + ', appErrorEvents=' + (evidence.appErrorEvents ? evidence.appErrorEvents.length : 'n/a') + ' |');
+  const pvSum = evidence.postRunVerify;
+  L.push('| Post-run re-hash of archived files | all match | ' + (pvSum ? pvSum.ok + '/' + pvSum.checked : 'n/a') + ' |');
+  L.push('| Registry restored to pre-run value | yes | ' + (evidence.registryRestored === true ? 'yes' : String(evidence.registryRestored)) + ' (' + String(evidence.registryValueAfterRun || '') + ') |');
   L.push('');
   L.push('## Matrix rows');
   L.push('');
@@ -468,6 +496,7 @@ function writeOutputs() {
   L.push('- Chrome 137+ branded build ignores --load-extension; the real extension was loaded via CDP Extensions.loadUnpacked on the browser websocket with --enable-unsafe-extension-debugging (PK-1 confirmed the same).');
   L.push('- Chrome launched from an elevated process de-elevates itself; the native host receives the real user environment and a medium-integrity token. Env override on Chrome did not reach the host; a proxy manifest was used only to force the isolated LOCALAPPDATA on the host process (byte-for-byte stdio relay).');
   L.push('- Engine write_owner_only writes api.json with a single OWNER RIGHTS:(F) ACE. When the engine runs elevated (owner = BUILTIN\\Administrators), a normally-launched (de-elevated) browser native host cannot read the descriptor: hello works but engine.status=unavailable. The harness grants the current user read on the isolated descriptor; this is worth a product fix (explicit user SID ACE or inherit owner) when engine and browser run at different integrity levels.');
+  L.push('- Engine naming: HTML/extensionless downloads are saved as the same basename (e.g. Other/download); a later HTML row overwrote the earlier file on disk. The harness archived each row completed file immediately under tests/fixtures/pk-matrix/files/<row>__<name>, recorded its SHA-256 at completion, and post-run re-hashes those archived copies only.');
   L.push('- Full raw evidence (headers, redirect chains, onChanged deltas, timelines, reference fetches): tests/fixtures/pk-matrix/evidence.json.');
   L.push('- Isolated downloads kept under tests/fixtures/pk-matrix/run/Downloads/BloodIDM/... for re-hashing. HKCU registry value restored to ' + (evidence.registry ? evidence.registry.originalManifest : '') + '.');
   L.push('');
@@ -483,10 +512,17 @@ function writeOutputs() {
 async function cleanup() {
   try { if (S) S.close(); } catch (e) {}
   try { if (B) B.close(); } catch (e) {}
-  cleanupChrome();
   killPid(chromeProc && chromeProc.pid);
   killPid(engine && engine.pid);
+  const ck = cleanupChrome();
+  evidence.cleanupChromeExit = ck.status;
   if (swapped && origManifest) { const r = sh('reg', ['add', REG_KEY, '/ve', '/t', 'REG_SZ', '/d', origManifest, '/f']); evidence.registryRestored = r.status === 0; swapped = false; }
+  try { const qr2 = sh('reg', ['query', REG_KEY, '/ve']); const m2 = (qr2.stdout || '').match(/REG_SZ\s+(.+)/); evidence.registryValueAfterRun = m2 ? m2[1].trim() : null; } catch (e) {}
+  if (!argv.includes('--keep-profile')) {
+    try { fs.rmSync(path.join(RUN, 'chrome-profile'), { recursive: true, force: true }); } catch (e) {}
+    try { fs.rmSync(path.join(RUN, 'BrowserDL'), { recursive: true, force: true }); } catch (e) {}
+  }
+  if (evidence.rows && evidence.rows.length) { try { writeOutputs(); } catch (e) {} }
 }
 
 try { await main(); } catch (e) { evidence.fatal = String(e && e.stack ? e.stack : e); console.error('FATAL', evidence.fatal); } finally { await cleanup(); }

@@ -8,7 +8,7 @@
 
 - Repository: <https://github.com/morshedmilton/blood-idm>
 - License: [Apache License 2.0](LICENSE)
-- Platform: Windows 10 (22H2+) / 11 x64 · Chrome + Firefox · current release **v0.1.0**, v0.2.0 in preparation
+- Platform: Windows 10 (22H2+) / 11 x64 · Chrome + Firefox · current release **v0.2.0** (draft; owner publishes)
 
 Blood IDM is a segmented download manager. A small Blood engine downloads files over HTTP/HTTPS with
 multiple connections (up to 16), splits segments while a transfer runs, resumes after pause or
@@ -51,14 +51,15 @@ engine through a native messaging host (also written in Blood).
 
 ### Windows installer (unsigned)
 
-Run `dist\BloodIDM-Setup-0.1.0.exe` (built from `installer\bloodidm.iss` with Inno Setup 6). It installs
-to `C:\Program Files\Blood IDM` (per-machine, admin), adds Start Menu and Desktop shortcuts, and
-registers the native messaging host `com.bloodidm.nmh` for Chrome and Firefox under HKCU
+Run `dist\BloodIDM-Setup-0.2.0.exe` (built from `installer\bloodidm.iss` with Inno Setup 6). It installs
+to `C:\Program Files\Blood IDM` (per-machine, admin), ships the desktop shell (`BloodIDM-Shell.exe`),
+engine (`BloodIDM.exe`), native host, UI and extensions, adds Start Menu and Desktop shortcuts to the
+shell, and registers the native messaging host `com.bloodidm.nmh` for Chrome and Firefox under HKCU
 (`...\NativeMessagingHosts\com.bloodidm.nmh`) with manifests pointing at the installed
 `blood-nmh.exe`. Uninstalling removes the files, shortcuts and registry keys and asks whether to keep
 `%LOCALAPPDATA%\BloodIDM` user data (kept by default in a silent uninstall).
 
-The binaries are not code-signed yet, so Windows SmartScreen may warn. To build the installer:
+The binaries are not code-signed yet, so Windows SmartScreen may warn. Defender on-demand scan results and SHA-256 hashes are in `logs/av-scan.md`; release notes and known limitations are in [`docs/release-notes-v0.2.0.md`](docs/release-notes-v0.2.0.md) and `CHANGELOG.md`. To build the installer:
 ```bat
 "C:\Users\morsh\AppData\Local\Programs\Inno Setup 6\ISCC.exe" installer\bloodidm.iss
 ```

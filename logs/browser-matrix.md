@@ -1,12 +1,12 @@
 # PK-2 browser takeover matrix - 20 real sites
 
-Status: complete - updated 2026-12-27T19:28:12.240Z
+Status: complete - updated 2026-12-27T19:39:43.098Z
 
-Command: `node tests/browser_matrix.mjs`
+Command: `node tests/browser_matrix.mjs --skip-ref`
 
 ## Environment and isolation
 
-- Browser: Chrome/159.0.8154.113 (headless=new, real Chrome from `C:\Program Files\Google\Chrome\Application\chrome.exe`), isolated `--user-data-dir` under `tests/fixtures/pk-matrix/run/chrome-profile`.
+- Browser: Chrome/159.0.8154.113 (headless=new, real Chrome from `C:\Program Files\Google\Chrome\Application\chrome.exe`), isolated `--user-data-dir` under `tests/fixtures/pk-matrix/run/chrome-profile` (removed after the run unless `--keep-profile`).
 - Extension: unpacked `ext/dist/chrome`, loaded with CDP `Extensions.loadUnpacked` (required on Chrome 137+: `--load-extension` is ignored by branded Chrome). Manifest key derived ID `caggjiglglibaojhnehgfphmopcmapab`; CDP returned `caggjiglglibaojhnehgfphmopcmapab`.
 - Native host: `E:\! Don't Sleep\Blood IDM\nmh\manifests\blood-nmh.exe` (sha256 `aaa29db5b00a9c652b5b41930c7c7231101924546589be15ab887fa223b8d906`, 616448 bytes) - the copy the HKCU manifest resolves to.
 - Engine: `E:\! Don't Sleep\Blood IDM\build\BloodIDM.exe` (sha256 `a071b4ec6fee53bc64a7881115348ccaf7f806349047a769996ea837ab546ff8`, 2620416 bytes), started with LOCALAPPDATA=<run>/LocalAppData and USERPROFILE=<run>, so engine data and downloads (<run>/Downloads/BloodIDM/...) are isolated.
@@ -22,6 +22,8 @@ Command: `node tests/browser_matrix.mjs`
 | Media badge on media sites | >= 4/5 | 5/5 |
 | E_DUPLICATE on duplicate add | pass | PASS |
 | Extension / native host crashes | 0 | engineAlive=true, swResponsive=true, appErrorEvents=0 |
+| Post-run re-hash of archived files | all match | 20/20 |
+| Registry restored to pre-run value | yes | yes (C:\Program Files\Blood IDM\nmh\manifests\com.bloodidm.nmh.chrome.json) |
 
 ## Matrix rows
 
@@ -52,18 +54,18 @@ Command: `node tests/browser_matrix.mjs`
 
 | Row | Page | Badge text | ms | Tab title |
 |---|---|---|---|---|
-| 15-media-w3-video | `https://www.w3schools.com/html/html5_video.asp` | 1 | 528 | HTML Video |
-| 16-media-w3-audio | `https://www.w3schools.com/html/html5_audio.asp` | 1 | 525 | HTML Audio |
-| 17-media-hlsjs-demo | `https://hlsjs.video-dev.org/demo/` | 3 | 2056 | hls.js demo |
-| 18-media-mdn-video | `https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/video` | 5 | 2071 | <video> HTML video embed element - HTML - MDN |
-| 19-media-soundhelix | `https://www.soundhelix.com/audio-examples` | 17 | 2584 | Audio Examples - SoundHelix |
+| 15-media-w3-video | `https://www.w3schools.com/html/html5_video.asp` | 1 | 533 | HTML Video |
+| 16-media-w3-audio | `https://www.w3schools.com/html/html5_audio.asp` | 1 | 528 | HTML Audio |
+| 17-media-hlsjs-demo | `https://hlsjs.video-dev.org/demo/` | 3 | 2086 | hls.js demo |
+| 18-media-mdn-video | `https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/video` | 1 | 1535 | <video> HTML video embed element - HTML - MDN |
+| 19-media-soundhelix | `https://www.soundhelix.com/audio-examples` | 17 | 3065 | Audio Examples - SoundHelix |
 
 ## E_DUPLICATE (duplicate add)
 
-- Triggered while row `11-alpine-iso` job `11` was `connecting`: second chrome.downloads.download of the same URL (browser download id 25).
+- Triggered while row `11-alpine-iso` job `11` was `connecting`: second chrome.downloads.download of the same URL (browser download id 26).
 - Engine job count before/after: 11 / 11 (unchanged = no second job).
-- Extension chrome.storage.session.lastDuplicate: `{"at":1798399609026,"jobId":"11","url":"https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/alpine-standard-3.22.0-x86_64.iso"}`.
-- Second browser download events: `[{"t":1798399609021,"kind":"created","id":25,"url":"https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/alpine-standard-3.22.0-x86_64.iso","filename":"","state":"in_progress","totalBytes":281018368},{"t":1798399609022,"kind":"changed","id":25,"delta":{"canResume":true,"paused":true}},{"t":1798399609026,"kind":"changed","id":25,"delta":{"canResume":false,"error":"USER_CANCELED","filename":"E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\BrowserDL\\alpine-standard-3.22.0-x86_64.iso","state":"interrupted"}}]` -> interrupted=true, error=USER_CANCELED.
+- Extension chrome.storage.session.lastDuplicate: `{"at":1798400288697,"jobId":"11","url":"https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/alpine-standard-3.22.0-x86_64.iso"}`.
+- Second browser download events: `[{"t":1798400288691,"kind":"created","id":26,"url":"https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/alpine-standard-3.22.0-x86_64.iso","filename":"","state":"in_progress","totalBytes":281018368},{"t":1798400288691,"kind":"changed","id":26,"delta":{"canResume":true,"paused":true}},{"t":1798400288697,"kind":"changed","id":26,"delta":{"canResume":false,"error":"USER_CANCELED","filename":"E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\BrowserDL\\alpine-standard-3.22.0-x86_64.iso","state":"interrupted"}}]` -> interrupted=true, error=USER_CANCELED.
 - Result: PASS
 
 ## Findings / notes
@@ -71,5 +73,6 @@ Command: `node tests/browser_matrix.mjs`
 - Chrome 137+ branded build ignores --load-extension; the real extension was loaded via CDP Extensions.loadUnpacked on the browser websocket with --enable-unsafe-extension-debugging (PK-1 confirmed the same).
 - Chrome launched from an elevated process de-elevates itself; the native host receives the real user environment and a medium-integrity token. Env override on Chrome did not reach the host; a proxy manifest was used only to force the isolated LOCALAPPDATA on the host process (byte-for-byte stdio relay).
 - Engine write_owner_only writes api.json with a single OWNER RIGHTS:(F) ACE. When the engine runs elevated (owner = BUILTIN\Administrators), a normally-launched (de-elevated) browser native host cannot read the descriptor: hello works but engine.status=unavailable. The harness grants the current user read on the isolated descriptor; this is worth a product fix (explicit user SID ACE or inherit owner) when engine and browser run at different integrity levels.
+- Engine naming: HTML/extensionless downloads are saved as the same basename (e.g. Other/download); a later HTML row overwrote the earlier file on disk. The harness archived each row completed file immediately under tests/fixtures/pk-matrix/files/<row>__<name>, recorded its SHA-256 at completion, and post-run re-hashes those archived copies only.
 - Full raw evidence (headers, redirect chains, onChanged deltas, timelines, reference fetches): tests/fixtures/pk-matrix/evidence.json.
 - Isolated downloads kept under tests/fixtures/pk-matrix/run/Downloads/BloodIDM/... for re-hashing. HKCU registry value restored to C:\Program Files\Blood IDM\nmh\manifests\com.bloodidm.nmh.chrome.json.
