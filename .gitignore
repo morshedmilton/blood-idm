@@ -13,3 +13,4 @@ ui/shell/bin/
 ui/shell/obj/
 tests/fixtures/pk-tmp/
 .local/
+tests/fixtures/pk-matrix/run/

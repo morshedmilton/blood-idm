@@ -1,0 +1,3365 @@
+{
+  "startedAt": "2026-12-27T19:17:28.860Z",
+  "command": "node tests/browser_matrix.mjs",
+  "rows": [
+    {
+      "id": "01-direct-1mb",
+      "trait": "direct file link",
+      "url": "https://proof.ovh.net/files/1Mb.dat",
+      "tStart": "2026-12-27T19:26:19.897Z",
+      "t0": 1798399579897,
+      "errors": [],
+      "tTrigger": "2026-12-27T19:26:19.898Z",
+      "downloadId": 1,
+      "jobId": "1",
+      "jobTimeline": [
+        {
+          "t": 136,
+          "state": "connecting",
+          "bytesDone": 0,
+          "bytesTotal": null
+        },
+        {
+          "t": 778,
+          "state": "downloading",
+          "bytesDone": 0,
+          "bytesTotal": 1048576
+        },
+        {
+          "t": 2065,
+          "state": "complete",
+          "bytesDone": 1048576,
+          "bytesTotal": 1048576
+        }
+      ],
+      "dlEvents": [
+        {
+          "t": 1798399580498,
+          "kind": "created",
+          "id": 1,
+          "url": "https://proof.ovh.net/files/1Mb.dat",
+          "filename": "",
+          "state": "in_progress",
+          "totalBytes": 1048576
+        },
+        {
+          "t": 1798399580500,
+          "kind": "changed",
+          "id": 1,
+          "delta": {
+            "canResume": true,
+            "paused": true
+          }
+        },
+        {
+          "t": 1798399580508,
+          "kind": "changed",
+          "id": 1,
+          "delta": {
+            "canResume": false,
+            "error": "USER_CANCELED",
+            "filename": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\BrowserDL\\1Mb.dat",
+            "state": "interrupted"
+          }
+        }
+      ],
+      "eventsSummary": {
+        "created": true,
+        "paused": true,
+        "interrupted": true,
+        "cancelError": "USER_CANCELED",
+        "states": [
+          "interrupted"
+        ]
+      },
+      "engine": {
+        "jobId": "1",
+        "state": "complete",
+        "bytesDone": 1048576,
+        "bytesTotal": 1048576,
+        "error": null,
+        "timeline": [
+          {
+            "t": 136,
+            "state": "connecting",
+            "bytesDone": 0,
+            "bytesTotal": null
+          },
+          {
+            "t": 778,
+            "state": "downloading",
+            "bytesDone": 0,
+            "bytesTotal": 1048576
+          },
+          {
+            "t": 2065,
+            "state": "complete",
+            "bytesDone": 1048576,
+            "bytesTotal": 1048576
+          }
+        ],
+        "tFirstJobMs": 136
+      },
+      "tEnd": "2026-12-27T19:26:22.565Z",
+      "filesNew": [
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\1Mb.dat",
+          "bytes": 1048576,
+          "sha256": "30e14955ebf1352266dc2ff8067e68104607e750abb9d3b36582b8af909fcb58",
+          "mtime": "2026-12-27T19:26:22.560Z"
+        }
+      ],
+      "file": {
+        "rel": "Downloads\\BloodIDM\\Other\\1Mb.dat",
+        "path": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\Downloads\\BloodIDM\\Other\\1Mb.dat",
+        "bytes": 1048576,
+        "sha256": "30e14955ebf1352266dc2ff8067e68104607e750abb9d3b36582b8af909fcb58",
+        "mtime": "2026-12-27T19:26:22.560Z"
+      },
+      "reference": {
+        "status": 200,
+        "bytes": 1048576,
+        "sha256": "30e14955ebf1352266dc2ff8067e68104607e750abb9d3b36582b8af909fcb58",
+        "chain": [
+          {
+            "status": 200,
+            "host": "proof.ovh.net",
+            "url": "https://proof.ovh.net/files/1Mb.dat"
+          }
+        ],
+        "headers": {
+          "contentType": "application/octet-stream",
+          "contentLength": "1048576",
+          "transferEncoding": null,
+          "contentDisposition": null
+        }
+      },
+      "pass": true
+    },
+    {
+      "id": "02-direct-10mb-zip",
+      "trait": "direct file link (ZIP)",
+      "url": "https://download.thinkbroadband.com/10MB.zip",
+      "tStart": "2026-12-27T19:26:22.800Z",
+      "t0": 1798399582800,
+      "errors": [],
+      "tTrigger": "2026-12-27T19:26:22.803Z",
+      "downloadId": 2,
+      "jobId": "2",
+      "jobTimeline": [
+        {
+          "t": 137,
+          "state": "connecting",
+          "bytesDone": 0,
+          "bytesTotal": null
+        },
+        {
+          "t": 668,
+          "state": "downloading",
+          "bytesDone": 0,
+          "bytesTotal": 10485760
+        },
+        {
+          "t": 5118,
+          "state": "complete",
+          "bytesDone": 10485760,
+          "bytesTotal": 10485760
+        }
+      ],
+      "dlEvents": [
+        {
+          "t": 1798399583836,
+          "kind": "created",
+          "id": 2,
+          "url": "https://download.thinkbroadband.com/10MB.zip",
+          "filename": "",
+          "state": "in_progress",
+          "totalBytes": 10485760
+        },
+        {
+          "t": 1798399583836,
+          "kind": "changed",
+          "id": 2,
+          "delta": {
+            "canResume": true,
+            "paused": true
+          }
+        },
+        {
+          "t": 1798399583841,
+          "kind": "changed",
+          "id": 2,
+          "delta": {
+            "canResume": false,
+            "error": "USER_CANCELED",
+            "filename": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\BrowserDL\\10MB.zip",
+            "state": "interrupted"
+          }
+        }
+      ],
+      "eventsSummary": {
+        "created": true,
+        "paused": true,
+        "interrupted": true,
+        "cancelError": "USER_CANCELED",
+        "states": [
+          "interrupted"
+        ]
+      },
+      "engine": {
+        "jobId": "2",
+        "state": "complete",
+        "bytesDone": 10485760,
+        "bytesTotal": 10485760,
+        "error": null,
+        "timeline": [
+          {
+            "t": 137,
+            "state": "connecting",
+            "bytesDone": 0,
+            "bytesTotal": null
+          },
+          {
+            "t": 668,
+            "state": "downloading",
+            "bytesDone": 0,
+            "bytesTotal": 10485760
+          },
+          {
+            "t": 5118,
+            "state": "complete",
+            "bytesDone": 10485760,
+            "bytesTotal": 10485760
+          }
+        ],
+        "tFirstJobMs": 137
+      },
+      "tEnd": "2026-12-27T19:26:28.955Z",
+      "filesNew": [
+        {
+          "rel": "Downloads\\BloodIDM\\Archives\\10MB.zip",
+          "bytes": 10485760,
+          "sha256": "d076d819249a9827c8a035bb059498bf49f391a989a1f7e166bc70d028025135",
+          "mtime": "2026-12-27T19:26:28.880Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\1Mb.dat",
+          "bytes": 1048576,
+          "sha256": "30e14955ebf1352266dc2ff8067e68104607e750abb9d3b36582b8af909fcb58",
+          "mtime": "2026-12-27T19:26:22.560Z"
+        }
+      ],
+      "file": {
+        "rel": "Downloads\\BloodIDM\\Archives\\10MB.zip",
+        "path": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\Downloads\\BloodIDM\\Archives\\10MB.zip",
+        "bytes": 10485760,
+        "sha256": "d076d819249a9827c8a035bb059498bf49f391a989a1f7e166bc70d028025135",
+        "mtime": "2026-12-27T19:26:28.880Z"
+      },
+      "reference": {
+        "status": 200,
+        "bytes": 10485760,
+        "sha256": "d076d819249a9827c8a035bb059498bf49f391a989a1f7e166bc70d028025135",
+        "chain": [
+          {
+            "status": 200,
+            "host": "download.thinkbroadband.com",
+            "url": "https://download.thinkbroadband.com/10MB.zip"
+          }
+        ],
+        "headers": {
+          "contentType": "application/zip",
+          "contentLength": "10485760",
+          "transferEncoding": null,
+          "contentDisposition": null
+        }
+      },
+      "pass": true
+    },
+    {
+      "id": "03-cdn-jsdelivr-json",
+      "trait": "CDN",
+      "url": "https://cdn.jsdelivr.net/npm/jquery@3.7.1/package.json",
+      "tStart": "2026-12-27T19:26:29.245Z",
+      "t0": 1798399589245,
+      "errors": [],
+      "tTrigger": "2026-12-27T19:26:29.248Z",
+      "downloadId": 3,
+      "jobId": "3",
+      "jobTimeline": [
+        {
+          "t": 129,
+          "state": "complete",
+          "bytesDone": 3782,
+          "bytesTotal": null
+        }
+      ],
+      "dlEvents": [
+        {
+          "t": 1798399589343,
+          "kind": "created",
+          "id": 3,
+          "url": "https://cdn.jsdelivr.net/npm/jquery@3.7.1/package.json",
+          "filename": "",
+          "state": "in_progress",
+          "totalBytes": 0
+        },
+        {
+          "t": 1798399589344,
+          "kind": "changed",
+          "id": 3,
+          "delta": {
+            "canResume": true,
+            "paused": true
+          }
+        },
+        {
+          "t": 1798399589346,
+          "kind": "changed",
+          "id": 3,
+          "delta": {
+            "fileSize": 3782,
+            "filename": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\BrowserDL\\package.json",
+            "totalBytes": 3782
+          }
+        },
+        {
+          "t": 1798399589363,
+          "kind": "changed",
+          "id": 3,
+          "delta": {
+            "canResume": false,
+            "error": "USER_CANCELED",
+            "state": "interrupted"
+          }
+        }
+      ],
+      "eventsSummary": {
+        "created": true,
+        "paused": true,
+        "interrupted": true,
+        "cancelError": "USER_CANCELED",
+        "states": [
+          "interrupted"
+        ]
+      },
+      "engine": {
+        "jobId": "3",
+        "state": "complete",
+        "bytesDone": 3782,
+        "bytesTotal": null,
+        "error": null,
+        "timeline": [
+          {
+            "t": 129,
+            "state": "complete",
+            "bytesDone": 3782,
+            "bytesTotal": null
+          }
+        ],
+        "tFirstJobMs": 129
+      },
+      "tEnd": "2026-12-27T19:26:29.473Z",
+      "filesNew": [
+        {
+          "rel": "Downloads\\BloodIDM\\Archives\\10MB.zip",
+          "bytes": 10485760,
+          "sha256": "d076d819249a9827c8a035bb059498bf49f391a989a1f7e166bc70d028025135",
+          "mtime": "2026-12-27T19:26:28.880Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\package.json",
+          "bytes": 3782,
+          "sha256": "e0a7941d62e473baba3d7e470bbf232d56736a189369674d6353e001a562f33c",
+          "mtime": "2026-12-27T19:26:29.425Z"
+        }
+      ],
+      "file": {
+        "rel": "Downloads\\BloodIDM\\Other\\package.json",
+        "path": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\Downloads\\BloodIDM\\Other\\package.json",
+        "bytes": 3782,
+        "sha256": "e0a7941d62e473baba3d7e470bbf232d56736a189369674d6353e001a562f33c",
+        "mtime": "2026-12-27T19:26:29.425Z"
+      },
+      "reference": {
+        "status": 200,
+        "bytes": 3782,
+        "sha256": "e0a7941d62e473baba3d7e470bbf232d56736a189369674d6353e001a562f33c",
+        "chain": [
+          {
+            "status": 200,
+            "host": "cdn.jsdelivr.net",
+            "url": "https://cdn.jsdelivr.net/npm/jquery@3.7.1/package.json"
+          }
+        ],
+        "headers": {
+          "contentType": "application/json; charset=utf-8",
+          "contentLength": null,
+          "transferEncoding": "chunked",
+          "contentDisposition": null
+        }
+      },
+      "pass": true
+    },
+    {
+      "id": "04-cdnjs-chunked",
+      "trait": "CDN + chunked + no Content-Length",
+      "url": "https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js",
+      "tStart": "2026-12-27T19:26:29.751Z",
+      "t0": 1798399589751,
+      "errors": [],
+      "tTrigger": "2026-12-27T19:26:29.753Z",
+      "downloadId": 10,
+      "jobId": "4",
+      "jobTimeline": [
+        {
+          "t": 127,
+          "state": "complete",
+          "bytesDone": 87533,
+          "bytesTotal": null
+        }
+      ],
+      "dlEvents": [
+        {
+          "t": 1798399589875,
+          "kind": "created",
+          "id": 10,
+          "url": "https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js",
+          "filename": "",
+          "state": "in_progress",
+          "totalBytes": 0
+        },
+        {
+          "t": 1798399589875,
+          "kind": "changed",
+          "id": 10,
+          "delta": {
+            "canResume": true,
+            "paused": true
+          }
+        },
+        {
+          "t": 1798399589885,
+          "kind": "changed",
+          "id": 10,
+          "delta": {
+            "canResume": false,
+            "error": "USER_CANCELED",
+            "filename": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\BrowserDL\\jquery.min.js",
+            "state": "interrupted"
+          }
+        }
+      ],
+      "eventsSummary": {
+        "created": true,
+        "paused": true,
+        "interrupted": true,
+        "cancelError": "USER_CANCELED",
+        "states": [
+          "interrupted"
+        ]
+      },
+      "engine": {
+        "jobId": "4",
+        "state": "complete",
+        "bytesDone": 87533,
+        "bytesTotal": null,
+        "error": null,
+        "timeline": [
+          {
+            "t": 127,
+            "state": "complete",
+            "bytesDone": 87533,
+            "bytesTotal": null
+          }
+        ],
+        "tFirstJobMs": 127
+      },
+      "tEnd": "2026-12-27T19:26:30.003Z",
+      "filesNew": [
+        {
+          "rel": "Downloads\\BloodIDM\\Archives\\10MB.zip",
+          "bytes": 10485760,
+          "sha256": "d076d819249a9827c8a035bb059498bf49f391a989a1f7e166bc70d028025135",
+          "mtime": "2026-12-27T19:26:28.880Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\jquery.min.js",
+          "bytes": 87533,
+          "sha256": "fc9a93dd241f6b045cbff0481cf4e1901becd0e12fb45166a8f17f95823f0b1a",
+          "mtime": "2026-12-27T19:26:29.970Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\package.json",
+          "bytes": 3782,
+          "sha256": "e0a7941d62e473baba3d7e470bbf232d56736a189369674d6353e001a562f33c",
+          "mtime": "2026-12-27T19:26:29.425Z"
+        }
+      ],
+      "file": {
+        "rel": "Downloads\\BloodIDM\\Other\\jquery.min.js",
+        "path": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\Downloads\\BloodIDM\\Other\\jquery.min.js",
+        "bytes": 87533,
+        "sha256": "fc9a93dd241f6b045cbff0481cf4e1901becd0e12fb45166a8f17f95823f0b1a",
+        "mtime": "2026-12-27T19:26:29.970Z"
+      },
+      "reference": {
+        "status": 200,
+        "bytes": 87533,
+        "sha256": "fc9a93dd241f6b045cbff0481cf4e1901becd0e12fb45166a8f17f95823f0b1a",
+        "chain": [
+          {
+            "status": 200,
+            "host": "cdnjs.cloudflare.com",
+            "url": "https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"
+          }
+        ],
+        "headers": {
+          "contentType": "application/javascript; charset=utf-8",
+          "contentLength": null,
+          "transferEncoding": "chunked",
+          "contentDisposition": null
+        }
+      },
+      "pass": true
+    },
+    {
+      "id": "05-unpkg-chunked",
+      "trait": "CDN + chunked + no Content-Length",
+      "url": "https://unpkg.com/jquery@3.7.1/dist/jquery.min.js",
+      "tStart": "2026-12-27T19:26:30.255Z",
+      "t0": 1798399590255,
+      "errors": [],
+      "tTrigger": "2026-12-27T19:26:30.257Z",
+      "downloadId": 13,
+      "jobId": "5",
+      "jobTimeline": [
+        {
+          "t": 131,
+          "state": "connecting",
+          "bytesDone": 0,
+          "bytesTotal": null
+        },
+        {
+          "t": 261,
+          "state": "complete",
+          "bytesDone": 87533,
+          "bytesTotal": null
+        }
+      ],
+      "dlEvents": [
+        {
+          "t": 1798399590363,
+          "kind": "created",
+          "id": 13,
+          "url": "https://unpkg.com/jquery@3.7.1/dist/jquery.min.js",
+          "filename": "",
+          "state": "in_progress",
+          "totalBytes": 0
+        },
+        {
+          "t": 1798399590363,
+          "kind": "changed",
+          "id": 13,
+          "delta": {
+            "canResume": true,
+            "paused": true
+          }
+        },
+        {
+          "t": 1798399590389,
+          "kind": "changed",
+          "id": 13,
+          "delta": {
+            "fileSize": 87533,
+            "filename": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\BrowserDL\\jquery.min.js",
+            "totalBytes": 87533
+          }
+        },
+        {
+          "t": 1798399590392,
+          "kind": "changed",
+          "id": 13,
+          "delta": {
+            "canResume": false,
+            "error": "USER_CANCELED",
+            "state": "interrupted"
+          }
+        }
+      ],
+      "eventsSummary": {
+        "created": true,
+        "paused": true,
+        "interrupted": true,
+        "cancelError": "USER_CANCELED",
+        "states": [
+          "interrupted"
+        ]
+      },
+      "engine": {
+        "jobId": "5",
+        "state": "complete",
+        "bytesDone": 87533,
+        "bytesTotal": null,
+        "error": null,
+        "timeline": [
+          {
+            "t": 131,
+            "state": "connecting",
+            "bytesDone": 0,
+            "bytesTotal": null
+          },
+          {
+            "t": 261,
+            "state": "complete",
+            "bytesDone": 87533,
+            "bytesTotal": null
+          }
+        ],
+        "tFirstJobMs": 131
+      },
+      "tEnd": "2026-12-27T19:26:30.624Z",
+      "filesNew": [
+        {
+          "rel": "Downloads\\BloodIDM\\Archives\\10MB.zip",
+          "bytes": 10485760,
+          "sha256": "d076d819249a9827c8a035bb059498bf49f391a989a1f7e166bc70d028025135",
+          "mtime": "2026-12-27T19:26:28.880Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\jquery.min.js",
+          "bytes": 87533,
+          "sha256": "fc9a93dd241f6b045cbff0481cf4e1901becd0e12fb45166a8f17f95823f0b1a",
+          "mtime": "2026-12-27T19:26:30.596Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\package.json",
+          "bytes": 3782,
+          "sha256": "e0a7941d62e473baba3d7e470bbf232d56736a189369674d6353e001a562f33c",
+          "mtime": "2026-12-27T19:26:29.425Z"
+        }
+      ],
+      "file": {
+        "rel": "Downloads\\BloodIDM\\Other\\jquery.min.js",
+        "path": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\Downloads\\BloodIDM\\Other\\jquery.min.js",
+        "bytes": 87533,
+        "sha256": "fc9a93dd241f6b045cbff0481cf4e1901becd0e12fb45166a8f17f95823f0b1a",
+        "mtime": "2026-12-27T19:26:30.596Z"
+      },
+      "reference": {
+        "status": 200,
+        "bytes": 87533,
+        "sha256": "fc9a93dd241f6b045cbff0481cf4e1901becd0e12fb45166a8f17f95823f0b1a",
+        "chain": [
+          {
+            "status": 200,
+            "host": "unpkg.com",
+            "url": "https://unpkg.com/jquery@3.7.1/dist/jquery.min.js"
+          }
+        ],
+        "headers": {
+          "contentType": "text/javascript; charset=utf-8",
+          "contentLength": null,
+          "transferEncoding": "chunked",
+          "contentDisposition": null
+        }
+      },
+      "pass": true
+    },
+    {
+      "id": "06-github-jq-redirect",
+      "trait": "redirect chain + Content-Disposition filename",
+      "url": "https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-windows-amd64.exe",
+      "tStart": "2026-12-27T19:26:30.885Z",
+      "t0": 1798399590885,
+      "errors": [],
+      "tTrigger": "2026-12-27T19:26:30.887Z",
+      "downloadId": 19,
+      "jobId": "6",
+      "jobTimeline": [
+        {
+          "t": 124,
+          "state": "connecting",
+          "bytesDone": 0,
+          "bytesTotal": null
+        },
+        {
+          "t": 894,
+          "state": "downloading",
+          "bytesDone": 0,
+          "bytesTotal": 985088
+        },
+        {
+          "t": 3729,
+          "state": "complete",
+          "bytesDone": 985088,
+          "bytesTotal": 985088
+        }
+      ],
+      "dlEvents": [
+        {
+          "t": 1798399592935,
+          "kind": "created",
+          "id": 19,
+          "url": "https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-windows-amd64.exe",
+          "filename": "",
+          "state": "in_progress",
+          "totalBytes": 985088
+        },
+        {
+          "t": 1798399592936,
+          "kind": "changed",
+          "id": 19,
+          "delta": {
+            "canResume": true,
+            "paused": true
+          }
+        },
+        {
+          "t": 1798399592955,
+          "kind": "changed",
+          "id": 19,
+          "delta": {
+            "canResume": false,
+            "error": "USER_CANCELED",
+            "filename": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\BrowserDL\\jq-windows-amd64.exe",
+            "state": "interrupted"
+          }
+        }
+      ],
+      "eventsSummary": {
+        "created": true,
+        "paused": true,
+        "interrupted": true,
+        "cancelError": "USER_CANCELED",
+        "states": [
+          "interrupted"
+        ]
+      },
+      "engine": {
+        "jobId": "6",
+        "state": "complete",
+        "bytesDone": 985088,
+        "bytesTotal": 985088,
+        "error": null,
+        "timeline": [
+          {
+            "t": 124,
+            "state": "connecting",
+            "bytesDone": 0,
+            "bytesTotal": null
+          },
+          {
+            "t": 894,
+            "state": "downloading",
+            "bytesDone": 0,
+            "bytesTotal": 985088
+          },
+          {
+            "t": 3729,
+            "state": "complete",
+            "bytesDone": 985088,
+            "bytesTotal": 985088
+          }
+        ],
+        "tFirstJobMs": 124
+      },
+      "tEnd": "2026-12-27T19:26:36.665Z",
+      "filesNew": [
+        {
+          "rel": "Downloads\\BloodIDM\\Archives\\10MB.zip",
+          "bytes": 10485760,
+          "sha256": "d076d819249a9827c8a035bb059498bf49f391a989a1f7e166bc70d028025135",
+          "mtime": "2026-12-27T19:26:28.880Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\jq-windows-amd64.exe",
+          "bytes": 985088,
+          "sha256": "7451fbbf37feffb9bf262bd97c54f0da558c63f0748e64152dd87b0a07b6d6ab",
+          "mtime": "2026-12-27T19:26:36.651Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\jquery.min.js",
+          "bytes": 87533,
+          "sha256": "fc9a93dd241f6b045cbff0481cf4e1901becd0e12fb45166a8f17f95823f0b1a",
+          "mtime": "2026-12-27T19:26:30.596Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\package.json",
+          "bytes": 3782,
+          "sha256": "e0a7941d62e473baba3d7e470bbf232d56736a189369674d6353e001a562f33c",
+          "mtime": "2026-12-27T19:26:29.425Z"
+        }
+      ],
+      "file": {
+        "rel": "Downloads\\BloodIDM\\Other\\jq-windows-amd64.exe",
+        "path": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\Downloads\\BloodIDM\\Other\\jq-windows-amd64.exe",
+        "bytes": 985088,
+        "sha256": "7451fbbf37feffb9bf262bd97c54f0da558c63f0748e64152dd87b0a07b6d6ab",
+        "mtime": "2026-12-27T19:26:36.651Z"
+      },
+      "reference": {
+        "status": 200,
+        "bytes": 985088,
+        "sha256": "7451fbbf37feffb9bf262bd97c54f0da558c63f0748e64152dd87b0a07b6d6ab",
+        "chain": [
+          {
+            "status": 302,
+            "host": "github.com",
+            "url": "https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-windows-amd64.exe"
+          },
+          {
+            "status": 200,
+            "host": "release-assets.githubusercontent.com",
+            "url": "https://release-assets.githubusercontent.com/github-production-release-asset/5101141/d5db4295-82b5-49f3-9407-5b5ae2a64303?sp=r&sv=2018-11-09&sr=b&spr=https&se=2026-12-27T20%3A02%3A14Z&rscd=attachment%3B+filename%3Djq-windows-amd64.exe&rsct=application%2Foctet-stream&skoid=96c2d410-5711-43a1-aedd-ab1947aa7ab0&sktid=398a6654-997b-47e9-b12b-9515b896b4de&skt=2026-12-27T19%3A01%3A44Z&ske=2026-12-27T20%3A02%3A14Z&sks=b&skv=2018-11-09&sig=vjHNbTfqEiy7iJNBO9f86JqXGYw2EZPjPP7KbTffGXU%3D&jwt=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJnaXRodWIuY29tIiwiYXVkIjoicmVsZWFzZS1hc3NldHMuZ2l0aHVidXNlcmNvbnRlbnQuY29tIiwia2V5Ijoia2V5MSIsImV4cCI6MTc5ODM5OTM1NywibmJmIjoxNzk4Mzk5MDU3LCJwYXRoIjoicmVsZWFzZWFzc2V0cHJvZHVjdGlvbi5ibG9iLmNvcmUud2luZG93cy5uZXQifQ._VV6OUrSoX0El07XpOaFoAcPImCEUWpQLoerXN7NjC0&response-content-disposition=attachment%3B%20filename%3Djq-windows-amd64.exe&response-content-type=application%2Foctet-stream"
+          }
+        ],
+        "headers": {
+          "contentType": "application/octet-stream",
+          "contentLength": "985088",
+          "transferEncoding": null,
+          "contentDisposition": "attachment; filename=jq-windows-amd64.exe"
+        }
+      },
+      "pass": true
+    },
+    {
+      "id": "07-github-cli-redirect",
+      "trait": "redirect chain + Content-Disposition filename",
+      "url": "https://github.com/cli/cli/releases/download/v2.63.2/gh_2.63.2_windows_amd64.zip",
+      "tStart": "2026-12-27T19:26:36.935Z",
+      "t0": 1798399596935,
+      "errors": [],
+      "tTrigger": "2026-12-27T19:26:36.937Z",
+      "downloadId": 20,
+      "jobId": "7",
+      "jobTimeline": [
+        {
+          "t": 126,
+          "state": "connecting",
+          "bytesDone": 0,
+          "bytesTotal": null
+        },
+        {
+          "t": 253,
+          "state": "downloading",
+          "bytesDone": 0,
+          "bytesTotal": 13149392
+        },
+        {
+          "t": 3493,
+          "state": "assembling",
+          "bytesDone": 13149392,
+          "bytesTotal": 13149392
+        },
+        {
+          "t": 3619,
+          "state": "complete",
+          "bytesDone": 13149392,
+          "bytesTotal": 13149392
+        }
+      ],
+      "dlEvents": [
+        {
+          "t": 1798399598346,
+          "kind": "created",
+          "id": 20,
+          "url": "https://github.com/cli/cli/releases/download/v2.63.2/gh_2.63.2_windows_amd64.zip",
+          "filename": "",
+          "state": "in_progress",
+          "totalBytes": 13149392
+        },
+        {
+          "t": 1798399598347,
+          "kind": "changed",
+          "id": 20,
+          "delta": {
+            "canResume": true,
+            "paused": true
+          }
+        },
+        {
+          "t": 1798399598355,
+          "kind": "changed",
+          "id": 20,
+          "delta": {
+            "canResume": false,
+            "error": "USER_CANCELED",
+            "filename": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\BrowserDL\\gh_2.63.2_windows_amd64.zip",
+            "state": "interrupted"
+          }
+        }
+      ],
+      "eventsSummary": {
+        "created": true,
+        "paused": true,
+        "interrupted": true,
+        "cancelError": "USER_CANCELED",
+        "states": [
+          "interrupted"
+        ]
+      },
+      "engine": {
+        "jobId": "7",
+        "state": "complete",
+        "bytesDone": 13149392,
+        "bytesTotal": 13149392,
+        "error": null,
+        "timeline": [
+          {
+            "t": 126,
+            "state": "connecting",
+            "bytesDone": 0,
+            "bytesTotal": null
+          },
+          {
+            "t": 253,
+            "state": "downloading",
+            "bytesDone": 0,
+            "bytesTotal": 13149392
+          },
+          {
+            "t": 3493,
+            "state": "assembling",
+            "bytesDone": 13149392,
+            "bytesTotal": 13149392
+          },
+          {
+            "t": 3619,
+            "state": "complete",
+            "bytesDone": 13149392,
+            "bytesTotal": 13149392
+          }
+        ],
+        "tFirstJobMs": 126
+      },
+      "tEnd": "2026-12-27T19:26:41.965Z",
+      "filesNew": [
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\gh_2.63.2_windows_amd64.zip",
+          "bytes": 13149392,
+          "sha256": "da7eaeb29cd9251cc477402681efc72ac2283ced94e63a69c1e3bc9aca99eb9b",
+          "mtime": "2026-12-27T19:26:41.841Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\jq-windows-amd64.exe",
+          "bytes": 985088,
+          "sha256": "7451fbbf37feffb9bf262bd97c54f0da558c63f0748e64152dd87b0a07b6d6ab",
+          "mtime": "2026-12-27T19:26:36.651Z"
+        }
+      ],
+      "file": {
+        "rel": "Downloads\\BloodIDM\\Other\\gh_2.63.2_windows_amd64.zip",
+        "path": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\Downloads\\BloodIDM\\Other\\gh_2.63.2_windows_amd64.zip",
+        "bytes": 13149392,
+        "sha256": "da7eaeb29cd9251cc477402681efc72ac2283ced94e63a69c1e3bc9aca99eb9b",
+        "mtime": "2026-12-27T19:26:41.841Z"
+      },
+      "reference": {
+        "status": 200,
+        "bytes": 13149392,
+        "sha256": "da7eaeb29cd9251cc477402681efc72ac2283ced94e63a69c1e3bc9aca99eb9b",
+        "chain": [
+          {
+            "status": 302,
+            "host": "github.com",
+            "url": "https://github.com/cli/cli/releases/download/v2.63.2/gh_2.63.2_windows_amd64.zip"
+          },
+          {
+            "status": 200,
+            "host": "release-assets.githubusercontent.com",
+            "url": "https://release-assets.githubusercontent.com/github-production-release-asset/212613049/ac98b5b4-4cbb-427d-a0d6-5c4f3f3b971b?sp=r&sv=2018-11-09&sr=b&spr=https&se=2026-12-27T20%3A10%3A44Z&rscd=attachment%3B+filename%3Dgh_2.63.2_windows_amd64.zip&rsct=application%2Foctet-stream&skoid=96c2d410-5711-43a1-aedd-ab1947aa7ab0&sktid=398a6654-997b-47e9-b12b-9515b896b4de&skt=2026-12-27T19%3A10%3A33Z&ske=2026-12-27T20%3A10%3A44Z&sks=b&skv=2018-11-09&sig=Ax6BGDPuZF1C2bI5kWf158Rc%2FyWE5fFbNbPMJXTaoHk%3D&jwt=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJnaXRodWIuY29tIiwiYXVkIjoicmVsZWFzZS1hc3NldHMuZ2l0aHVidXNlcmNvbnRlbnQuY29tIiwia2V5Ijoia2V5MSIsImV4cCI6MTc5ODQwMDg1OCwibmJmIjoxNzk4Mzk5MDU4LCJwYXRoIjoicmVsZWFzZWFzc2V0cHJvZHVjdGlvbi5ibG9iLmNvcmUud2luZG93cy5uZXQifQ.Rl_NY5M1xdYSUFE4BmTaB_nA8KhibyZBofk-t_rGbCY&response-content-disposition=attachment%3B%20filename%3Dgh_2.63.2_windows_amd64.zip&response-content-type=application%2Foctet-stream"
+          }
+        ],
+        "headers": {
+          "contentType": "application/octet-stream",
+          "contentLength": "13149392",
+          "transferEncoding": null,
+          "contentDisposition": "attachment; filename=gh_2.63.2_windows_amd64.zip"
+        }
+      },
+      "pass": true
+    },
+    {
+      "id": "08-bingo-disposition",
+      "trait": "Content-Disposition filename",
+      "url": "https://httpbingo.org/response-headers?Content-Disposition=attachment%3B%20filename%3D%22bingo.txt%22&Content-Type=text%2Fplain",
+      "tStart": "2026-12-27T19:26:42.255Z",
+      "t0": 1798399602255,
+      "errors": [],
+      "tTrigger": "2026-12-27T19:26:42.257Z",
+      "downloadId": 21,
+      "jobId": "8",
+      "jobTimeline": [
+        {
+          "t": 124,
+          "state": "connecting",
+          "bytesDone": 0,
+          "bytesTotal": null
+        },
+        {
+          "t": 497,
+          "state": "complete",
+          "bytesDone": 118,
+          "bytesTotal": 118
+        }
+      ],
+      "dlEvents": [
+        {
+          "t": 1798399602835,
+          "kind": "created",
+          "id": 21,
+          "url": "https://httpbingo.org/response-headers?Content-Disposition=attachment%3B%20filename%3D%22bingo.txt%22&Content-Type=text%2Fplain",
+          "filename": "",
+          "state": "in_progress",
+          "totalBytes": 0
+        },
+        {
+          "t": 1798399602838,
+          "kind": "changed",
+          "id": 21,
+          "delta": {
+            "fileSize": 118,
+            "totalBytes": 118
+          }
+        },
+        {
+          "t": 1798399602838,
+          "kind": "changed",
+          "id": 21,
+          "delta": {
+            "canResume": true,
+            "paused": true
+          }
+        },
+        {
+          "t": 1798399602846,
+          "kind": "changed",
+          "id": 21,
+          "delta": {
+            "canResume": false,
+            "error": "USER_CANCELED",
+            "filename": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\BrowserDL\\bingo.txt",
+            "state": "interrupted"
+          }
+        }
+      ],
+      "eventsSummary": {
+        "created": true,
+        "paused": true,
+        "interrupted": true,
+        "cancelError": "USER_CANCELED",
+        "states": [
+          "interrupted"
+        ]
+      },
+      "engine": {
+        "jobId": "8",
+        "state": "complete",
+        "bytesDone": 118,
+        "bytesTotal": 118,
+        "error": null,
+        "timeline": [
+          {
+            "t": 124,
+            "state": "connecting",
+            "bytesDone": 0,
+            "bytesTotal": null
+          },
+          {
+            "t": 497,
+            "state": "complete",
+            "bytesDone": 118,
+            "bytesTotal": 118
+          }
+        ],
+        "tFirstJobMs": 124
+      },
+      "tEnd": "2026-12-27T19:26:43.335Z",
+      "filesNew": [
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\bingo.txt",
+          "bytes": 118,
+          "sha256": "f811856c225976d0bc96cbce924afe854958dc4fb50ed7c653b752838926a504",
+          "mtime": "2026-12-27T19:26:43.233Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\gh_2.63.2_windows_amd64.zip",
+          "bytes": 13149392,
+          "sha256": "da7eaeb29cd9251cc477402681efc72ac2283ced94e63a69c1e3bc9aca99eb9b",
+          "mtime": "2026-12-27T19:26:41.841Z"
+        }
+      ],
+      "file": {
+        "rel": "Downloads\\BloodIDM\\Other\\bingo.txt",
+        "path": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\Downloads\\BloodIDM\\Other\\bingo.txt",
+        "bytes": 118,
+        "sha256": "f811856c225976d0bc96cbce924afe854958dc4fb50ed7c653b752838926a504",
+        "mtime": "2026-12-27T19:26:43.233Z"
+      },
+      "reference": {
+        "status": 200,
+        "bytes": 118,
+        "sha256": "f811856c225976d0bc96cbce924afe854958dc4fb50ed7c653b752838926a504",
+        "chain": [
+          {
+            "status": 200,
+            "host": "httpbingo.org",
+            "url": "https://httpbingo.org/response-headers?Content-Disposition=attachment%3B%20filename%3D%22bingo.txt%22&Content-Type=text%2Fplain"
+          }
+        ],
+        "headers": {
+          "contentType": "text/plain",
+          "contentLength": "118",
+          "transferEncoding": null,
+          "contentDisposition": "attachment; filename=\"bingo.txt\""
+        }
+      },
+      "pass": true
+    },
+    {
+      "id": "09-bingo-cookie",
+      "trait": "cookie-auth echo",
+      "url": "https://httpbingo.org/cookies",
+      "tStart": "2026-12-27T19:26:43.576Z",
+      "t0": 1798399603576,
+      "errors": [],
+      "cookieSetup": {
+        "page": "https://httpbingo.org/cookies/set?token=matrix123",
+        "cookies": [
+          {
+            "name": "token",
+            "value": "matrix123",
+            "domain": "httpbingo.org",
+            "path": "/"
+          }
+        ],
+        "tokenStored": true
+      },
+      "tTrigger": "2026-12-27T19:26:46.123Z",
+      "downloadId": 22,
+      "jobId": "9",
+      "jobTimeline": [
+        {
+          "t": 125,
+          "state": "connecting",
+          "bytesDone": 0,
+          "bytesTotal": null
+        },
+        {
+          "t": 499,
+          "state": "complete",
+          "bytesDone": 48,
+          "bytesTotal": 48
+        }
+      ],
+      "dlEvents": [
+        {
+          "t": 1798399606406,
+          "kind": "created",
+          "id": 22,
+          "url": "https://httpbingo.org/cookies",
+          "filename": "",
+          "state": "in_progress",
+          "totalBytes": 0
+        },
+        {
+          "t": 1798399606407,
+          "kind": "changed",
+          "id": 22,
+          "delta": {
+            "canResume": true,
+            "paused": true
+          }
+        },
+        {
+          "t": 1798399606408,
+          "kind": "changed",
+          "id": 22,
+          "delta": {
+            "fileSize": 48,
+            "filename": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\BrowserDL\\cookies.json",
+            "totalBytes": 48
+          }
+        },
+        {
+          "t": 1798399606417,
+          "kind": "changed",
+          "id": 22,
+          "delta": {
+            "canResume": false,
+            "error": "USER_CANCELED",
+            "state": "interrupted"
+          }
+        }
+      ],
+      "eventsSummary": {
+        "created": true,
+        "paused": true,
+        "interrupted": true,
+        "cancelError": "USER_CANCELED",
+        "states": [
+          "interrupted"
+        ]
+      },
+      "engine": {
+        "jobId": "9",
+        "state": "complete",
+        "bytesDone": 48,
+        "bytesTotal": 48,
+        "error": null,
+        "timeline": [
+          {
+            "t": 125,
+            "state": "connecting",
+            "bytesDone": 0,
+            "bytesTotal": null
+          },
+          {
+            "t": 499,
+            "state": "complete",
+            "bytesDone": 48,
+            "bytesTotal": 48
+          }
+        ],
+        "tFirstJobMs": 125
+      },
+      "tEnd": "2026-12-27T19:26:46.906Z",
+      "filesNew": [
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\bingo.txt",
+          "bytes": 118,
+          "sha256": "f811856c225976d0bc96cbce924afe854958dc4fb50ed7c653b752838926a504",
+          "mtime": "2026-12-27T19:26:43.233Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\cookies",
+          "bytes": 48,
+          "sha256": "c561e0947b82bd76002751b3b5f09fce35bc07298de75120ad48488bbdb26ea0",
+          "mtime": "2026-12-27T19:26:46.787Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\gh_2.63.2_windows_amd64.zip",
+          "bytes": 13149392,
+          "sha256": "da7eaeb29cd9251cc477402681efc72ac2283ced94e63a69c1e3bc9aca99eb9b",
+          "mtime": "2026-12-27T19:26:41.841Z"
+        }
+      ],
+      "file": {
+        "rel": "Downloads\\BloodIDM\\Other\\cookies",
+        "path": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\Downloads\\BloodIDM\\Other\\cookies",
+        "bytes": 48,
+        "sha256": "c561e0947b82bd76002751b3b5f09fce35bc07298de75120ad48488bbdb26ea0",
+        "mtime": "2026-12-27T19:26:46.787Z"
+      },
+      "reference": {
+        "status": 200,
+        "bytes": 48,
+        "sha256": "c561e0947b82bd76002751b3b5f09fce35bc07298de75120ad48488bbdb26ea0",
+        "chain": [
+          {
+            "status": 200,
+            "host": "httpbingo.org",
+            "url": "https://httpbingo.org/cookies"
+          }
+        ],
+        "headers": {
+          "contentType": "application/json; charset=utf-8",
+          "contentLength": "48",
+          "transferEncoding": null,
+          "contentDisposition": null
+        }
+      },
+      "pass": true
+    },
+    {
+      "id": "10-cloudflare-speed",
+      "trait": "CDN speed-test file (10 MB)",
+      "url": "https://speed.cloudflare.com/__down?bytes=10000000",
+      "tStart": "2026-12-27T19:26:47.154Z",
+      "t0": 1798399607154,
+      "errors": [],
+      "tTrigger": "2026-12-27T19:26:47.155Z",
+      "downloadId": 23,
+      "jobId": "10",
+      "jobTimeline": [
+        {
+          "t": 135,
+          "state": "downloading",
+          "bytesDone": 0,
+          "bytesTotal": 10000000
+        },
+        {
+          "t": 1038,
+          "state": "complete",
+          "bytesDone": 10000000,
+          "bytesTotal": 10000000
+        }
+      ],
+      "dlEvents": [
+        {
+          "t": 1798399607273,
+          "kind": "created",
+          "id": 23,
+          "url": "https://speed.cloudflare.com/__down?bytes=10000000",
+          "filename": "",
+          "state": "in_progress",
+          "totalBytes": 10000000
+        },
+        {
+          "t": 1798399607273,
+          "kind": "changed",
+          "id": 23,
+          "delta": {
+            "canResume": true,
+            "paused": true
+          }
+        },
+        {
+          "t": 1798399607280,
+          "kind": "changed",
+          "id": 23,
+          "delta": {
+            "canResume": false,
+            "error": "USER_CANCELED",
+            "filename": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\BrowserDL\\__down",
+            "state": "interrupted"
+          }
+        }
+      ],
+      "eventsSummary": {
+        "created": true,
+        "paused": true,
+        "interrupted": true,
+        "cancelError": "USER_CANCELED",
+        "states": [
+          "interrupted"
+        ]
+      },
+      "engine": {
+        "jobId": "10",
+        "state": "complete",
+        "bytesDone": 10000000,
+        "bytesTotal": 10000000,
+        "error": null,
+        "timeline": [
+          {
+            "t": 135,
+            "state": "downloading",
+            "bytesDone": 0,
+            "bytesTotal": 10000000
+          },
+          {
+            "t": 1038,
+            "state": "complete",
+            "bytesDone": 10000000,
+            "bytesTotal": 10000000
+          }
+        ],
+        "tFirstJobMs": 135
+      },
+      "tEnd": "2026-12-27T19:26:48.311Z",
+      "filesNew": [
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\cookies",
+          "bytes": 48,
+          "sha256": "c561e0947b82bd76002751b3b5f09fce35bc07298de75120ad48488bbdb26ea0",
+          "mtime": "2026-12-27T19:26:46.787Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\__down",
+          "bytes": 10000000,
+          "sha256": "dd2881660e1039abe3380e6563cea3cd323487fa8e7c99b49d75a8f298617b51",
+          "mtime": "2026-12-27T19:26:48.213Z"
+        }
+      ],
+      "file": {
+        "rel": "Downloads\\BloodIDM\\Other\\__down",
+        "path": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\Downloads\\BloodIDM\\Other\\__down",
+        "bytes": 10000000,
+        "sha256": "dd2881660e1039abe3380e6563cea3cd323487fa8e7c99b49d75a8f298617b51",
+        "mtime": "2026-12-27T19:26:48.213Z"
+      },
+      "reference": {
+        "status": 200,
+        "bytes": 10000000,
+        "sha256": "dd2881660e1039abe3380e6563cea3cd323487fa8e7c99b49d75a8f298617b51",
+        "chain": [
+          {
+            "status": 200,
+            "host": "speed.cloudflare.com",
+            "url": "https://speed.cloudflare.com/__down?bytes=10000000"
+          }
+        ],
+        "headers": {
+          "contentType": "application/octet-stream",
+          "contentLength": "10000000",
+          "transferEncoding": null,
+          "contentDisposition": null
+        }
+      },
+      "pass": true
+    },
+    {
+      "id": "11-alpine-iso",
+      "trait": "one big ISO (281 MB)",
+      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/alpine-standard-3.22.0-x86_64.iso",
+      "tStart": "2026-12-27T19:26:48.559Z",
+      "t0": 1798399608559,
+      "errors": [],
+      "tTrigger": "2026-12-27T19:26:48.561Z",
+      "downloadId": 24,
+      "jobId": "11",
+      "jobTimeline": [
+        {
+          "t": 131,
+          "state": "connecting",
+          "bytesDone": 0,
+          "bytesTotal": null
+        },
+        {
+          "t": 1841,
+          "state": "downloading",
+          "bytesDone": 11416692,
+          "bytesTotal": 281018368
+        },
+        {
+          "t": 41494,
+          "state": "assembling",
+          "bytesDone": 281018368,
+          "bytesTotal": 281018368
+        },
+        {
+          "t": 41871,
+          "state": "complete",
+          "bytesDone": 281018368,
+          "bytesTotal": 281018368
+        }
+      ],
+      "duplicate": {
+        "t": 135,
+        "stateAtTrigger": "connecting",
+        "dlId2": 25,
+        "jobsBefore": 11,
+        "jobsAfter": 11,
+        "lastDuplicate": {
+          "at": 1798399609026,
+          "jobId": "11",
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/alpine-standard-3.22.0-x86_64.iso"
+        },
+        "events2": [
+          {
+            "t": 1798399609021,
+            "kind": "created",
+            "id": 25,
+            "url": "https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/alpine-standard-3.22.0-x86_64.iso",
+            "filename": "",
+            "state": "in_progress",
+            "totalBytes": 281018368
+          },
+          {
+            "t": 1798399609022,
+            "kind": "changed",
+            "id": 25,
+            "delta": {
+              "canResume": true,
+              "paused": true
+            }
+          },
+          {
+            "t": 1798399609026,
+            "kind": "changed",
+            "id": 25,
+            "delta": {
+              "canResume": false,
+              "error": "USER_CANCELED",
+              "filename": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\BrowserDL\\alpine-standard-3.22.0-x86_64.iso",
+              "state": "interrupted"
+            }
+          }
+        ],
+        "interrupted2": true,
+        "error2": "USER_CANCELED",
+        "pass": true
+      },
+      "dlEvents": [
+        {
+          "t": 1798399608835,
+          "kind": "created",
+          "id": 24,
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/alpine-standard-3.22.0-x86_64.iso",
+          "filename": "",
+          "state": "in_progress",
+          "totalBytes": 281018368
+        },
+        {
+          "t": 1798399608836,
+          "kind": "changed",
+          "id": 24,
+          "delta": {
+            "canResume": true,
+            "paused": true
+          }
+        },
+        {
+          "t": 1798399608845,
+          "kind": "changed",
+          "id": 24,
+          "delta": {
+            "canResume": false,
+            "error": "USER_CANCELED",
+            "filename": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\BrowserDL\\alpine-standard-3.22.0-x86_64.iso",
+            "state": "interrupted"
+          }
+        }
+      ],
+      "eventsSummary": {
+        "created": true,
+        "paused": true,
+        "interrupted": true,
+        "cancelError": "USER_CANCELED",
+        "states": [
+          "interrupted"
+        ]
+      },
+      "engine": {
+        "jobId": "11",
+        "state": "complete",
+        "bytesDone": 281018368,
+        "bytesTotal": 281018368,
+        "error": null,
+        "timeline": [
+          {
+            "t": 131,
+            "state": "connecting",
+            "bytesDone": 0,
+            "bytesTotal": null
+          },
+          {
+            "t": 1841,
+            "state": "downloading",
+            "bytesDone": 11416692,
+            "bytesTotal": 281018368
+          },
+          {
+            "t": 41494,
+            "state": "assembling",
+            "bytesDone": 281018368,
+            "bytesTotal": 281018368
+          },
+          {
+            "t": 41871,
+            "state": "complete",
+            "bytesDone": 281018368,
+            "bytesTotal": 281018368
+          }
+        ],
+        "tFirstJobMs": 131
+      },
+      "tEnd": "2026-12-27T19:27:30.708Z",
+      "filesNew": [
+        {
+          "rel": "Downloads\\BloodIDM\\Archives\\alpine-standard-3.22.0-x86_64.iso",
+          "bytes": 281018368,
+          "sha256": "08283b76f95c0828f51c03ade5690eb4a4bda8e1c86f57567ae8cedaf4f04aae",
+          "mtime": "2026-12-27T19:27:30.462Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\cookies",
+          "bytes": 48,
+          "sha256": "c561e0947b82bd76002751b3b5f09fce35bc07298de75120ad48488bbdb26ea0",
+          "mtime": "2026-12-27T19:26:46.787Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\__down",
+          "bytes": 10000000,
+          "sha256": "dd2881660e1039abe3380e6563cea3cd323487fa8e7c99b49d75a8f298617b51",
+          "mtime": "2026-12-27T19:26:48.213Z"
+        }
+      ],
+      "file": {
+        "rel": "Downloads\\BloodIDM\\Archives\\alpine-standard-3.22.0-x86_64.iso",
+        "path": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\Downloads\\BloodIDM\\Archives\\alpine-standard-3.22.0-x86_64.iso",
+        "bytes": 281018368,
+        "sha256": "08283b76f95c0828f51c03ade5690eb4a4bda8e1c86f57567ae8cedaf4f04aae",
+        "mtime": "2026-12-27T19:27:30.462Z"
+      },
+      "reference": {
+        "status": 200,
+        "bytes": 281018368,
+        "sha256": "08283b76f95c0828f51c03ade5690eb4a4bda8e1c86f57567ae8cedaf4f04aae",
+        "chain": [
+          {
+            "status": 200,
+            "host": "dl-cdn.alpinelinux.org",
+            "url": "https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/alpine-standard-3.22.0-x86_64.iso"
+          }
+        ],
+        "headers": {
+          "contentType": "application/octet-stream",
+          "contentLength": "281018368",
+          "transferEncoding": null,
+          "contentDisposition": null
+        }
+      },
+      "pass": true
+    },
+    {
+      "id": "12-example-tiny",
+      "trait": "one tiny file (577 B, chunked)",
+      "url": "https://www.example.com/",
+      "tStart": "2026-12-27T19:27:31.275Z",
+      "t0": 1798399651275,
+      "errors": [],
+      "tTrigger": "2026-12-27T19:27:31.276Z",
+      "downloadId": 26,
+      "jobId": "12",
+      "jobTimeline": [
+        {
+          "t": 132,
+          "state": "complete",
+          "bytesDone": 577,
+          "bytesTotal": null
+        }
+      ],
+      "dlEvents": [
+        {
+          "t": 1798399651319,
+          "kind": "created",
+          "id": 26,
+          "url": "https://www.example.com/",
+          "filename": "",
+          "state": "in_progress",
+          "totalBytes": 0
+        },
+        {
+          "t": 1798399651320,
+          "kind": "changed",
+          "id": 26,
+          "delta": {
+            "canResume": true,
+            "paused": true
+          }
+        },
+        {
+          "t": 1798399651321,
+          "kind": "changed",
+          "id": 26,
+          "delta": {
+            "fileSize": 577,
+            "filename": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\BrowserDL\\download.htm",
+            "totalBytes": 577
+          }
+        },
+        {
+          "t": 1798399651329,
+          "kind": "changed",
+          "id": 26,
+          "delta": {
+            "canResume": false,
+            "error": "USER_CANCELED",
+            "state": "interrupted"
+          }
+        }
+      ],
+      "eventsSummary": {
+        "created": true,
+        "paused": true,
+        "interrupted": true,
+        "cancelError": "USER_CANCELED",
+        "states": [
+          "interrupted"
+        ]
+      },
+      "engine": {
+        "jobId": "12",
+        "state": "complete",
+        "bytesDone": 577,
+        "bytesTotal": null,
+        "error": null,
+        "timeline": [
+          {
+            "t": 132,
+            "state": "complete",
+            "bytesDone": 577,
+            "bytesTotal": null
+          }
+        ],
+        "tFirstJobMs": 132
+      },
+      "tEnd": "2026-12-27T19:27:31.453Z",
+      "filesNew": [
+        {
+          "rel": "Downloads\\BloodIDM\\Archives\\alpine-standard-3.22.0-x86_64.iso",
+          "bytes": 281018368,
+          "sha256": "08283b76f95c0828f51c03ade5690eb4a4bda8e1c86f57567ae8cedaf4f04aae",
+          "mtime": "2026-12-27T19:27:30.462Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\download",
+          "bytes": 577,
+          "sha256": "25ddf2c883e0d1958ea971d279a7e4f0fd446724ee3db7db19dadabd4a62e484",
+          "mtime": "2026-12-27T19:27:31.363Z"
+        }
+      ],
+      "file": {
+        "rel": "Downloads\\BloodIDM\\Other\\download",
+        "path": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\Downloads\\BloodIDM\\Other\\download",
+        "bytes": 577,
+        "sha256": "25ddf2c883e0d1958ea971d279a7e4f0fd446724ee3db7db19dadabd4a62e484",
+        "mtime": "2026-12-27T19:27:31.363Z"
+      },
+      "reference": {
+        "status": 200,
+        "bytes": 577,
+        "sha256": "25ddf2c883e0d1958ea971d279a7e4f0fd446724ee3db7db19dadabd4a62e484",
+        "chain": [
+          {
+            "status": 200,
+            "host": "www.example.com",
+            "url": "https://www.example.com/"
+          }
+        ],
+        "headers": {
+          "contentType": "text/html; charset=utf-8",
+          "contentLength": null,
+          "transferEncoding": "chunked",
+          "contentDisposition": null
+        }
+      },
+      "pass": true
+    },
+    {
+      "id": "13-hls-mux",
+      "trait": ".m3u8 (HLS manifest)",
+      "url": "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
+      "tStart": "2026-12-27T19:27:32.054Z",
+      "t0": 1798399652054,
+      "errors": [],
+      "tTrigger": "2026-12-27T19:27:32.055Z",
+      "downloadId": 27,
+      "jobId": "13",
+      "jobTimeline": [
+        {
+          "t": 130,
+          "state": "connecting",
+          "bytesDone": 0,
+          "bytesTotal": null
+        },
+        {
+          "t": 258,
+          "state": "complete",
+          "bytesDone": 752,
+          "bytesTotal": 752
+        }
+      ],
+      "dlEvents": [
+        {
+          "t": 1798399652460,
+          "kind": "created",
+          "id": 27,
+          "url": "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
+          "filename": "",
+          "state": "in_progress",
+          "totalBytes": 752
+        },
+        {
+          "t": 1798399652461,
+          "kind": "changed",
+          "id": 27,
+          "delta": {
+            "canResume": true,
+            "paused": true
+          }
+        },
+        {
+          "t": 1798399652465,
+          "kind": "changed",
+          "id": 27,
+          "delta": {
+            "filename": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\BrowserDL\\x36xhzz.m3u8"
+          }
+        },
+        {
+          "t": 1798399652467,
+          "kind": "changed",
+          "id": 27,
+          "delta": {
+            "canResume": false,
+            "error": "USER_CANCELED",
+            "state": "interrupted"
+          }
+        }
+      ],
+      "eventsSummary": {
+        "created": true,
+        "paused": true,
+        "interrupted": true,
+        "cancelError": "USER_CANCELED",
+        "states": [
+          "interrupted"
+        ]
+      },
+      "engine": {
+        "jobId": "13",
+        "state": "complete",
+        "bytesDone": 752,
+        "bytesTotal": 752,
+        "error": null,
+        "timeline": [
+          {
+            "t": 130,
+            "state": "connecting",
+            "bytesDone": 0,
+            "bytesTotal": null
+          },
+          {
+            "t": 258,
+            "state": "complete",
+            "bytesDone": 752,
+            "bytesTotal": 752
+          }
+        ],
+        "tFirstJobMs": 130
+      },
+      "tEnd": "2026-12-27T19:27:32.719Z",
+      "filesNew": [
+        {
+          "rel": "Downloads\\BloodIDM\\Archives\\alpine-standard-3.22.0-x86_64.iso",
+          "bytes": 281018368,
+          "sha256": "08283b76f95c0828f51c03ade5690eb4a4bda8e1c86f57567ae8cedaf4f04aae",
+          "mtime": "2026-12-27T19:27:30.462Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\download",
+          "bytes": 577,
+          "sha256": "25ddf2c883e0d1958ea971d279a7e4f0fd446724ee3db7db19dadabd4a62e484",
+          "mtime": "2026-12-27T19:27:31.363Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\x36xhzz.m3u8",
+          "bytes": 752,
+          "sha256": "f6cd6ff83097063b6ba86ab6dcb739fe55eff1c8402569448b2994f8e7a455f2",
+          "mtime": "2026-12-27T19:27:32.637Z"
+        }
+      ],
+      "file": {
+        "rel": "Downloads\\BloodIDM\\Other\\x36xhzz.m3u8",
+        "path": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\Downloads\\BloodIDM\\Other\\x36xhzz.m3u8",
+        "bytes": 752,
+        "sha256": "f6cd6ff83097063b6ba86ab6dcb739fe55eff1c8402569448b2994f8e7a455f2",
+        "mtime": "2026-12-27T19:27:32.637Z"
+      },
+      "reference": {
+        "status": 200,
+        "bytes": 752,
+        "sha256": "f6cd6ff83097063b6ba86ab6dcb739fe55eff1c8402569448b2994f8e7a455f2",
+        "chain": [
+          {
+            "status": 200,
+            "host": "test-streams.mux.dev",
+            "url": "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
+          }
+        ],
+        "headers": {
+          "contentType": "audio/mpegurl",
+          "contentLength": "752",
+          "transferEncoding": null,
+          "contentDisposition": null
+        }
+      },
+      "pass": true
+    },
+    {
+      "id": "14-dash-akamai",
+      "trait": ".mpd (DASH manifest)",
+      "url": "https://dash.akamaized.net/akamai/bbb_30fps/bbb_30fps.mpd",
+      "tStart": "2026-12-27T19:27:33.270Z",
+      "t0": 1798399653270,
+      "errors": [],
+      "tTrigger": "2026-12-27T19:27:33.271Z",
+      "downloadId": 28,
+      "jobId": "14",
+      "jobTimeline": [
+        {
+          "t": 131,
+          "state": "connecting",
+          "bytesDone": 0,
+          "bytesTotal": null
+        },
+        {
+          "t": 254,
+          "state": "complete",
+          "bytesDone": 3060,
+          "bytesTotal": 3060
+        }
+      ],
+      "dlEvents": [
+        {
+          "t": 1798399653636,
+          "kind": "created",
+          "id": 28,
+          "url": "https://dash.akamaized.net/akamai/bbb_30fps/bbb_30fps.mpd",
+          "filename": "",
+          "state": "in_progress",
+          "totalBytes": 0
+        },
+        {
+          "t": 1798399653636,
+          "kind": "changed",
+          "id": 28,
+          "delta": {
+            "canResume": true,
+            "paused": true
+          }
+        },
+        {
+          "t": 1798399653638,
+          "kind": "changed",
+          "id": 28,
+          "delta": {
+            "fileSize": 3060,
+            "filename": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\BrowserDL\\bbb_30fps.mpd",
+            "totalBytes": 3060
+          }
+        },
+        {
+          "t": 1798399653643,
+          "kind": "changed",
+          "id": 28,
+          "delta": {
+            "canResume": false,
+            "error": "USER_CANCELED",
+            "state": "interrupted"
+          }
+        }
+      ],
+      "eventsSummary": {
+        "created": true,
+        "paused": true,
+        "interrupted": true,
+        "cancelError": "USER_CANCELED",
+        "states": [
+          "interrupted"
+        ]
+      },
+      "engine": {
+        "jobId": "14",
+        "state": "complete",
+        "bytesDone": 3060,
+        "bytesTotal": 3060,
+        "error": null,
+        "timeline": [
+          {
+            "t": 131,
+            "state": "connecting",
+            "bytesDone": 0,
+            "bytesTotal": null
+          },
+          {
+            "t": 254,
+            "state": "complete",
+            "bytesDone": 3060,
+            "bytesTotal": 3060
+          }
+        ],
+        "tFirstJobMs": 131
+      },
+      "tEnd": "2026-12-27T19:27:33.891Z",
+      "filesNew": [
+        {
+          "rel": "Downloads\\BloodIDM\\Archives\\alpine-standard-3.22.0-x86_64.iso",
+          "bytes": 281018368,
+          "sha256": "08283b76f95c0828f51c03ade5690eb4a4bda8e1c86f57567ae8cedaf4f04aae",
+          "mtime": "2026-12-27T19:27:30.462Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\bbb_30fps.mpd",
+          "bytes": 3060,
+          "sha256": "aec9278b5494bc2a91a3659aa680e33f0c42111d179845baa92eadb562cf1e86",
+          "mtime": "2026-12-27T19:27:33.836Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\download",
+          "bytes": 577,
+          "sha256": "25ddf2c883e0d1958ea971d279a7e4f0fd446724ee3db7db19dadabd4a62e484",
+          "mtime": "2026-12-27T19:27:31.363Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\x36xhzz.m3u8",
+          "bytes": 752,
+          "sha256": "f6cd6ff83097063b6ba86ab6dcb739fe55eff1c8402569448b2994f8e7a455f2",
+          "mtime": "2026-12-27T19:27:32.637Z"
+        }
+      ],
+      "file": {
+        "rel": "Downloads\\BloodIDM\\Other\\bbb_30fps.mpd",
+        "path": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\Downloads\\BloodIDM\\Other\\bbb_30fps.mpd",
+        "bytes": 3060,
+        "sha256": "aec9278b5494bc2a91a3659aa680e33f0c42111d179845baa92eadb562cf1e86",
+        "mtime": "2026-12-27T19:27:33.836Z"
+      },
+      "reference": {
+        "status": 200,
+        "bytes": 3060,
+        "sha256": "aec9278b5494bc2a91a3659aa680e33f0c42111d179845baa92eadb562cf1e86",
+        "chain": [
+          {
+            "status": 200,
+            "host": "dash.akamaized.net",
+            "url": "https://dash.akamaized.net/akamai/bbb_30fps/bbb_30fps.mpd"
+          }
+        ],
+        "headers": {
+          "contentType": "application/dash+xml",
+          "contentLength": "3060",
+          "transferEncoding": null,
+          "contentDisposition": null
+        }
+      },
+      "pass": true
+    },
+    {
+      "id": "15-media-w3-video",
+      "trait": "media page + video download",
+      "url": "https://www.w3schools.com/html/mov_bbb.mp4",
+      "tStart": "2026-12-27T19:27:34.376Z",
+      "t0": 1798399654376,
+      "errors": [],
+      "media": {
+        "pageUrl": "https://www.w3schools.com/html/html5_video.asp",
+        "tabId": 1035983020,
+        "badge": "1",
+        "ms": 528,
+        "tab": {
+          "url": "https://www.w3schools.com/html/html5_video.asp",
+          "title": "HTML Video"
+        }
+      },
+      "tTrigger": "2026-12-27T19:27:34.905Z",
+      "downloadId": 29,
+      "jobId": "15",
+      "jobTimeline": [
+        {
+          "t": 125,
+          "state": "downloading",
+          "bytesDone": 0,
+          "bytesTotal": 788493
+        },
+        {
+          "t": 250,
+          "state": "complete",
+          "bytesDone": 788493,
+          "bytesTotal": 788493
+        }
+      ],
+      "dlEvents": [
+        {
+          "t": 1798399654934,
+          "kind": "created",
+          "id": 29,
+          "url": "https://www.w3schools.com/html/mov_bbb.mp4",
+          "filename": "",
+          "state": "in_progress",
+          "totalBytes": 788493
+        },
+        {
+          "t": 1798399654934,
+          "kind": "changed",
+          "id": 29,
+          "delta": {
+            "canResume": true,
+            "paused": true
+          }
+        },
+        {
+          "t": 1798399654941,
+          "kind": "changed",
+          "id": 29,
+          "delta": {
+            "canResume": false,
+            "error": "USER_CANCELED",
+            "filename": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\BrowserDL\\mov_bbb.mp4",
+            "state": "interrupted"
+          }
+        }
+      ],
+      "eventsSummary": {
+        "created": true,
+        "paused": true,
+        "interrupted": true,
+        "cancelError": "USER_CANCELED",
+        "states": [
+          "interrupted"
+        ]
+      },
+      "engine": {
+        "jobId": "15",
+        "state": "complete",
+        "bytesDone": 788493,
+        "bytesTotal": 788493,
+        "error": null,
+        "timeline": [
+          {
+            "t": 125,
+            "state": "downloading",
+            "bytesDone": 0,
+            "bytesTotal": 788493
+          },
+          {
+            "t": 250,
+            "state": "complete",
+            "bytesDone": 788493,
+            "bytesTotal": 788493
+          }
+        ],
+        "tFirstJobMs": 125
+      },
+      "tEnd": "2026-12-27T19:27:35.186Z",
+      "filesNew": [
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\bbb_30fps.mpd",
+          "bytes": 3060,
+          "sha256": "aec9278b5494bc2a91a3659aa680e33f0c42111d179845baa92eadb562cf1e86",
+          "mtime": "2026-12-27T19:27:33.836Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\x36xhzz.m3u8",
+          "bytes": 752,
+          "sha256": "f6cd6ff83097063b6ba86ab6dcb739fe55eff1c8402569448b2994f8e7a455f2",
+          "mtime": "2026-12-27T19:27:32.637Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Video\\mov_bbb.mp4",
+          "bytes": 788493,
+          "sha256": "3bb938fb70049e3e45f533b37ccae995ae96516e04c2f35b0c1142e47b2a39c1",
+          "mtime": "2026-12-27T19:27:35.112Z"
+        }
+      ],
+      "file": {
+        "rel": "Downloads\\BloodIDM\\Video\\mov_bbb.mp4",
+        "path": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\Downloads\\BloodIDM\\Video\\mov_bbb.mp4",
+        "bytes": 788493,
+        "sha256": "3bb938fb70049e3e45f533b37ccae995ae96516e04c2f35b0c1142e47b2a39c1",
+        "mtime": "2026-12-27T19:27:35.112Z"
+      },
+      "reference": {
+        "status": 200,
+        "bytes": 788493,
+        "sha256": "3bb938fb70049e3e45f533b37ccae995ae96516e04c2f35b0c1142e47b2a39c1",
+        "chain": [
+          {
+            "status": 200,
+            "host": "www.w3schools.com",
+            "url": "https://www.w3schools.com/html/mov_bbb.mp4"
+          }
+        ],
+        "headers": {
+          "contentType": "video/mp4",
+          "contentLength": "788493",
+          "transferEncoding": null,
+          "contentDisposition": null
+        }
+      },
+      "pass": true
+    },
+    {
+      "id": "16-media-w3-audio",
+      "trait": "media page + audio download",
+      "url": "https://www.w3schools.com/html/horse.mp3",
+      "tStart": "2026-12-27T19:27:35.418Z",
+      "t0": 1798399655418,
+      "errors": [],
+      "media": {
+        "pageUrl": "https://www.w3schools.com/html/html5_audio.asp",
+        "tabId": 1035983022,
+        "badge": "1",
+        "ms": 525,
+        "tab": {
+          "url": "https://www.w3schools.com/html/html5_audio.asp",
+          "title": "HTML Audio"
+        }
+      },
+      "tTrigger": "2026-12-27T19:27:35.944Z",
+      "downloadId": 30,
+      "jobId": "16",
+      "jobTimeline": [
+        {
+          "t": 127,
+          "state": "complete",
+          "bytesDone": 28915,
+          "bytesTotal": 28915
+        }
+      ],
+      "dlEvents": [
+        {
+          "t": 1798399656115,
+          "kind": "created",
+          "id": 30,
+          "url": "https://www.w3schools.com/html/horse.mp3",
+          "filename": "",
+          "state": "in_progress",
+          "totalBytes": 28915
+        },
+        {
+          "t": 1798399656115,
+          "kind": "changed",
+          "id": 30,
+          "delta": {
+            "canResume": true,
+            "paused": true
+          }
+        },
+        {
+          "t": 1798399656124,
+          "kind": "changed",
+          "id": 30,
+          "delta": {
+            "canResume": false,
+            "error": "USER_CANCELED",
+            "filename": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\BrowserDL\\horse.mp3",
+            "state": "interrupted"
+          }
+        }
+      ],
+      "eventsSummary": {
+        "created": true,
+        "paused": true,
+        "interrupted": true,
+        "cancelError": "USER_CANCELED",
+        "states": [
+          "interrupted"
+        ]
+      },
+      "engine": {
+        "jobId": "16",
+        "state": "complete",
+        "bytesDone": 28915,
+        "bytesTotal": 28915,
+        "error": null,
+        "timeline": [
+          {
+            "t": 127,
+            "state": "complete",
+            "bytesDone": 28915,
+            "bytesTotal": 28915
+          }
+        ],
+        "tFirstJobMs": 127
+      },
+      "tEnd": "2026-12-27T19:27:36.244Z",
+      "filesNew": [
+        {
+          "rel": "Downloads\\BloodIDM\\Audio\\horse.mp3",
+          "bytes": 28915,
+          "sha256": "228648cf11aedfacb3b3d22166aeab616a45afbef1c1ad702140563e74e39a62",
+          "mtime": "2026-12-27T19:27:36.171Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\bbb_30fps.mpd",
+          "bytes": 3060,
+          "sha256": "aec9278b5494bc2a91a3659aa680e33f0c42111d179845baa92eadb562cf1e86",
+          "mtime": "2026-12-27T19:27:33.836Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\x36xhzz.m3u8",
+          "bytes": 752,
+          "sha256": "f6cd6ff83097063b6ba86ab6dcb739fe55eff1c8402569448b2994f8e7a455f2",
+          "mtime": "2026-12-27T19:27:32.637Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Video\\mov_bbb.mp4",
+          "bytes": 788493,
+          "sha256": "3bb938fb70049e3e45f533b37ccae995ae96516e04c2f35b0c1142e47b2a39c1",
+          "mtime": "2026-12-27T19:27:35.112Z"
+        }
+      ],
+      "file": {
+        "rel": "Downloads\\BloodIDM\\Audio\\horse.mp3",
+        "path": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\Downloads\\BloodIDM\\Audio\\horse.mp3",
+        "bytes": 28915,
+        "sha256": "228648cf11aedfacb3b3d22166aeab616a45afbef1c1ad702140563e74e39a62",
+        "mtime": "2026-12-27T19:27:36.171Z"
+      },
+      "reference": {
+        "status": 200,
+        "bytes": 28915,
+        "sha256": "228648cf11aedfacb3b3d22166aeab616a45afbef1c1ad702140563e74e39a62",
+        "chain": [
+          {
+            "status": 200,
+            "host": "www.w3schools.com",
+            "url": "https://www.w3schools.com/html/horse.mp3"
+          }
+        ],
+        "headers": {
+          "contentType": "audio/mpeg",
+          "contentLength": "28915",
+          "transferEncoding": null,
+          "contentDisposition": null
+        }
+      },
+      "pass": true
+    },
+    {
+      "id": "17-media-hlsjs-demo",
+      "trait": "media page (HLS) + chunked HTML download",
+      "url": "https://hlsjs.video-dev.org/demo/",
+      "tStart": "2026-12-27T19:27:36.448Z",
+      "t0": 1798399656448,
+      "errors": [],
+      "media": {
+        "pageUrl": "https://hlsjs.video-dev.org/demo/",
+        "tabId": 1035983024,
+        "badge": "3",
+        "ms": 2056,
+        "tab": {
+          "url": "https://hlsjs.video-dev.org/demo/",
+          "title": "hls.js demo"
+        }
+      },
+      "tTrigger": "2026-12-27T19:27:38.504Z",
+      "downloadId": 31,
+      "jobId": "17",
+      "jobTimeline": [
+        {
+          "t": 132,
+          "state": "complete",
+          "bytesDone": 20963,
+          "bytesTotal": null
+        }
+      ],
+      "dlEvents": [
+        {
+          "t": 1798399658533,
+          "kind": "created",
+          "id": 31,
+          "url": "https://hlsjs.video-dev.org/demo/",
+          "filename": "",
+          "state": "in_progress",
+          "totalBytes": 0
+        },
+        {
+          "t": 1798399658533,
+          "kind": "changed",
+          "id": 31,
+          "delta": {
+            "canResume": true,
+            "paused": true
+          }
+        },
+        {
+          "t": 1798399658554,
+          "kind": "changed",
+          "id": 31,
+          "delta": {
+            "filename": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\BrowserDL\\download.htm"
+          }
+        },
+        {
+          "t": 1798399658556,
+          "kind": "changed",
+          "id": 31,
+          "delta": {
+            "canResume": false,
+            "error": "USER_CANCELED",
+            "state": "interrupted"
+          }
+        }
+      ],
+      "eventsSummary": {
+        "created": true,
+        "paused": true,
+        "interrupted": true,
+        "cancelError": "USER_CANCELED",
+        "states": [
+          "interrupted"
+        ]
+      },
+      "engine": {
+        "jobId": "17",
+        "state": "complete",
+        "bytesDone": 20963,
+        "bytesTotal": null,
+        "error": null,
+        "timeline": [
+          {
+            "t": 132,
+            "state": "complete",
+            "bytesDone": 20963,
+            "bytesTotal": null
+          }
+        ],
+        "tFirstJobMs": 132
+      },
+      "tEnd": "2026-12-27T19:27:38.666Z",
+      "filesNew": [
+        {
+          "rel": "Downloads\\BloodIDM\\Audio\\horse.mp3",
+          "bytes": 28915,
+          "sha256": "228648cf11aedfacb3b3d22166aeab616a45afbef1c1ad702140563e74e39a62",
+          "mtime": "2026-12-27T19:27:36.171Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\bbb_30fps.mpd",
+          "bytes": 3060,
+          "sha256": "aec9278b5494bc2a91a3659aa680e33f0c42111d179845baa92eadb562cf1e86",
+          "mtime": "2026-12-27T19:27:33.836Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\download",
+          "bytes": 20963,
+          "sha256": "9283e087b76222293c6be18e7d1b5422fb79796ed110a4da93a7714c0b75d0f3",
+          "mtime": "2026-12-27T19:27:38.663Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Video\\mov_bbb.mp4",
+          "bytes": 788493,
+          "sha256": "3bb938fb70049e3e45f533b37ccae995ae96516e04c2f35b0c1142e47b2a39c1",
+          "mtime": "2026-12-27T19:27:35.112Z"
+        }
+      ],
+      "file": {
+        "rel": "Downloads\\BloodIDM\\Other\\download",
+        "path": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\Downloads\\BloodIDM\\Other\\download",
+        "bytes": 20963,
+        "sha256": "9283e087b76222293c6be18e7d1b5422fb79796ed110a4da93a7714c0b75d0f3",
+        "mtime": "2026-12-27T19:27:38.663Z"
+      },
+      "reference": {
+        "status": 200,
+        "bytes": 20963,
+        "sha256": "9283e087b76222293c6be18e7d1b5422fb79796ed110a4da93a7714c0b75d0f3",
+        "chain": [
+          {
+            "status": 200,
+            "host": "hlsjs.video-dev.org",
+            "url": "https://hlsjs.video-dev.org/demo/"
+          }
+        ],
+        "headers": {
+          "contentType": "text/html; charset=utf-8",
+          "contentLength": null,
+          "transferEncoding": "chunked",
+          "contentDisposition": null
+        }
+      },
+      "pass": true
+    },
+    {
+      "id": "18-media-mdn-video",
+      "trait": "media page + video download",
+      "url": "https://mdn.github.io/shared-assets/videos/flower.mp4",
+      "tStart": "2026-12-27T19:27:38.916Z",
+      "t0": 1798399658916,
+      "errors": [],
+      "media": {
+        "pageUrl": "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/video",
+        "tabId": 1035983026,
+        "badge": "5",
+        "ms": 2071,
+        "tab": {
+          "url": "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/video",
+          "title": "<video> HTML video embed element - HTML | MDN"
+        }
+      },
+      "tTrigger": "2026-12-27T19:27:40.988Z",
+      "downloadId": 32,
+      "jobId": "18",
+      "jobTimeline": [
+        {
+          "t": 137,
+          "state": "downloading",
+          "bytesDone": 0,
+          "bytesTotal": 1128375
+        },
+        {
+          "t": 277,
+          "state": "complete",
+          "bytesDone": 1128375,
+          "bytesTotal": 1128375
+        }
+      ],
+      "dlEvents": [
+        {
+          "t": 1798399661479,
+          "kind": "created",
+          "id": 32,
+          "url": "https://mdn.github.io/shared-assets/videos/flower.mp4",
+          "filename": "",
+          "state": "in_progress",
+          "totalBytes": 1128375
+        },
+        {
+          "t": 1798399661480,
+          "kind": "changed",
+          "id": 32,
+          "delta": {
+            "canResume": true,
+            "paused": true
+          }
+        },
+        {
+          "t": 1798399661496,
+          "kind": "changed",
+          "id": 32,
+          "delta": {
+            "filename": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\BrowserDL\\flower.mp4"
+          }
+        },
+        {
+          "t": 1798399661506,
+          "kind": "changed",
+          "id": 32,
+          "delta": {
+            "canResume": false,
+            "error": "USER_CANCELED",
+            "state": "interrupted"
+          }
+        }
+      ],
+      "eventsSummary": {
+        "created": true,
+        "paused": true,
+        "interrupted": true,
+        "cancelError": "USER_CANCELED",
+        "states": [
+          "interrupted"
+        ]
+      },
+      "engine": {
+        "jobId": "18",
+        "state": "complete",
+        "bytesDone": 1128375,
+        "bytesTotal": 1128375,
+        "error": null,
+        "timeline": [
+          {
+            "t": 137,
+            "state": "downloading",
+            "bytesDone": 0,
+            "bytesTotal": 1128375
+          },
+          {
+            "t": 277,
+            "state": "complete",
+            "bytesDone": 1128375,
+            "bytesTotal": 1128375
+          }
+        ],
+        "tFirstJobMs": 137
+      },
+      "tEnd": "2026-12-27T19:27:41.757Z",
+      "filesNew": [
+        {
+          "rel": "Downloads\\BloodIDM\\Audio\\horse.mp3",
+          "bytes": 28915,
+          "sha256": "228648cf11aedfacb3b3d22166aeab616a45afbef1c1ad702140563e74e39a62",
+          "mtime": "2026-12-27T19:27:36.171Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\download",
+          "bytes": 20963,
+          "sha256": "9283e087b76222293c6be18e7d1b5422fb79796ed110a4da93a7714c0b75d0f3",
+          "mtime": "2026-12-27T19:27:38.663Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Video\\flower.mp4",
+          "bytes": 1128375,
+          "sha256": "0cd83d944a6ca7822b4a8306cecc60a36e859b041f6702c6a1ad9ead78924451",
+          "mtime": "2026-12-27T19:27:41.738Z"
+        }
+      ],
+      "file": {
+        "rel": "Downloads\\BloodIDM\\Video\\flower.mp4",
+        "path": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\Downloads\\BloodIDM\\Video\\flower.mp4",
+        "bytes": 1128375,
+        "sha256": "0cd83d944a6ca7822b4a8306cecc60a36e859b041f6702c6a1ad9ead78924451",
+        "mtime": "2026-12-27T19:27:41.738Z"
+      },
+      "reference": {
+        "status": 200,
+        "bytes": 1128375,
+        "sha256": "0cd83d944a6ca7822b4a8306cecc60a36e859b041f6702c6a1ad9ead78924451",
+        "chain": [
+          {
+            "status": 200,
+            "host": "mdn.github.io",
+            "url": "https://mdn.github.io/shared-assets/videos/flower.mp4"
+          }
+        ],
+        "headers": {
+          "contentType": "video/mp4",
+          "contentLength": "1128375",
+          "transferEncoding": null,
+          "contentDisposition": null
+        }
+      },
+      "pass": true
+    },
+    {
+      "id": "19-media-soundhelix",
+      "trait": "media page + audio download",
+      "url": "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3",
+      "tStart": "2026-12-27T19:27:42.005Z",
+      "t0": 1798399662005,
+      "errors": [],
+      "media": {
+        "pageUrl": "https://www.soundhelix.com/audio-examples",
+        "tabId": 1035983028,
+        "badge": "17",
+        "ms": 2584,
+        "tab": {
+          "url": "https://www.soundhelix.com/audio-examples",
+          "title": "Audio Examples | SoundHelix"
+        }
+      },
+      "tTrigger": "2026-12-27T19:27:44.591Z",
+      "downloadId": 33,
+      "jobId": "19",
+      "jobTimeline": [
+        {
+          "t": 133,
+          "state": "connecting",
+          "bytesDone": 0,
+          "bytesTotal": null
+        },
+        {
+          "t": 523,
+          "state": "downloading",
+          "bytesDone": 0,
+          "bytesTotal": 8945229
+        },
+        {
+          "t": 8172,
+          "state": "assembling",
+          "bytesDone": 8945229,
+          "bytesTotal": 8945229
+        },
+        {
+          "t": 8309,
+          "state": "complete",
+          "bytesDone": 8945229,
+          "bytesTotal": 8945229
+        }
+      ],
+      "dlEvents": [
+        {
+          "t": 1798399683068,
+          "kind": "created",
+          "id": 33,
+          "url": "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3",
+          "filename": "",
+          "state": "in_progress",
+          "totalBytes": 8945229
+        },
+        {
+          "t": 1798399683069,
+          "kind": "changed",
+          "id": 33,
+          "delta": {
+            "canResume": true,
+            "paused": true
+          }
+        },
+        {
+          "t": 1798399683075,
+          "kind": "changed",
+          "id": 33,
+          "delta": {
+            "canResume": false,
+            "error": "USER_CANCELED",
+            "filename": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\BrowserDL\\SoundHelix-Song-1.mp3",
+            "state": "interrupted"
+          }
+        }
+      ],
+      "eventsSummary": {
+        "created": true,
+        "paused": true,
+        "interrupted": true,
+        "cancelError": "USER_CANCELED",
+        "states": [
+          "interrupted"
+        ]
+      },
+      "engine": {
+        "jobId": "19",
+        "state": "complete",
+        "bytesDone": 8945229,
+        "bytesTotal": 8945229,
+        "error": null,
+        "timeline": [
+          {
+            "t": 133,
+            "state": "connecting",
+            "bytesDone": 0,
+            "bytesTotal": null
+          },
+          {
+            "t": 523,
+            "state": "downloading",
+            "bytesDone": 0,
+            "bytesTotal": 8945229
+          },
+          {
+            "t": 8172,
+            "state": "assembling",
+            "bytesDone": 8945229,
+            "bytesTotal": 8945229
+          },
+          {
+            "t": 8309,
+            "state": "complete",
+            "bytesDone": 8945229,
+            "bytesTotal": 8945229
+          }
+        ],
+        "tFirstJobMs": 133
+      },
+      "tEnd": "2026-12-27T19:28:11.379Z",
+      "filesNew": [
+        {
+          "rel": "Downloads\\BloodIDM\\Audio\\SoundHelix-Song-1.mp3",
+          "bytes": 8945229,
+          "sha256": "cadd2666c5571e12fafdb21697b26aef6f196a5a9c28e708129870167679991d",
+          "mtime": "2026-12-27T19:28:11.233Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Video\\flower.mp4",
+          "bytes": 1128375,
+          "sha256": "0cd83d944a6ca7822b4a8306cecc60a36e859b041f6702c6a1ad9ead78924451",
+          "mtime": "2026-12-27T19:27:41.738Z"
+        }
+      ],
+      "file": {
+        "rel": "Downloads\\BloodIDM\\Audio\\SoundHelix-Song-1.mp3",
+        "path": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\Downloads\\BloodIDM\\Audio\\SoundHelix-Song-1.mp3",
+        "bytes": 8945229,
+        "sha256": "cadd2666c5571e12fafdb21697b26aef6f196a5a9c28e708129870167679991d",
+        "mtime": "2026-12-27T19:28:11.233Z"
+      },
+      "reference": {
+        "status": 200,
+        "bytes": 8945229,
+        "sha256": "cadd2666c5571e12fafdb21697b26aef6f196a5a9c28e708129870167679991d",
+        "chain": [
+          {
+            "status": 200,
+            "host": "www.soundhelix.com",
+            "url": "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3"
+          }
+        ],
+        "headers": {
+          "contentType": "audio/mpeg",
+          "contentLength": "8945229",
+          "transferEncoding": null,
+          "contentDisposition": null
+        }
+      },
+      "pass": true
+    },
+    {
+      "id": "20-dash-envivio",
+      "trait": ".mpd (DASH manifest)",
+      "url": "https://dash.akamaized.net/envivio/EnvivioDash3/manifest.mpd",
+      "tStart": "2026-12-27T19:28:11.642Z",
+      "t0": 1798399691642,
+      "errors": [],
+      "tTrigger": "2026-12-27T19:28:11.645Z",
+      "downloadId": 34,
+      "jobId": "20",
+      "jobTimeline": [
+        {
+          "t": 125,
+          "state": "connecting",
+          "bytesDone": 0,
+          "bytesTotal": null
+        },
+        {
+          "t": 250,
+          "state": "complete",
+          "bytesDone": 2726,
+          "bytesTotal": 2726
+        }
+      ],
+      "dlEvents": [
+        {
+          "t": 1798399691720,
+          "kind": "created",
+          "id": 34,
+          "url": "https://dash.akamaized.net/envivio/EnvivioDash3/manifest.mpd",
+          "filename": "",
+          "state": "in_progress",
+          "totalBytes": 0
+        },
+        {
+          "t": 1798399691720,
+          "kind": "changed",
+          "id": 34,
+          "delta": {
+            "canResume": true,
+            "paused": true
+          }
+        },
+        {
+          "t": 1798399691721,
+          "kind": "changed",
+          "id": 34,
+          "delta": {
+            "fileSize": 2726,
+            "filename": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\BrowserDL\\manifest.mpd",
+            "totalBytes": 2726
+          }
+        },
+        {
+          "t": 1798399691740,
+          "kind": "changed",
+          "id": 34,
+          "delta": {
+            "canResume": false,
+            "error": "USER_CANCELED",
+            "state": "interrupted"
+          }
+        }
+      ],
+      "eventsSummary": {
+        "created": true,
+        "paused": true,
+        "interrupted": true,
+        "cancelError": "USER_CANCELED",
+        "states": [
+          "interrupted"
+        ]
+      },
+      "engine": {
+        "jobId": "20",
+        "state": "complete",
+        "bytesDone": 2726,
+        "bytesTotal": 2726,
+        "error": null,
+        "timeline": [
+          {
+            "t": 125,
+            "state": "connecting",
+            "bytesDone": 0,
+            "bytesTotal": null
+          },
+          {
+            "t": 250,
+            "state": "complete",
+            "bytesDone": 2726,
+            "bytesTotal": 2726
+          }
+        ],
+        "tFirstJobMs": 125
+      },
+      "tEnd": "2026-12-27T19:28:11.971Z",
+      "filesNew": [
+        {
+          "rel": "Downloads\\BloodIDM\\Audio\\SoundHelix-Song-1.mp3",
+          "bytes": 8945229,
+          "sha256": "cadd2666c5571e12fafdb21697b26aef6f196a5a9c28e708129870167679991d",
+          "mtime": "2026-12-27T19:28:11.233Z"
+        },
+        {
+          "rel": "Downloads\\BloodIDM\\Other\\manifest.mpd",
+          "bytes": 2726,
+          "sha256": "202d93d712f1f79edb1a215ae33c5839883414326c083dc7a233d49fe041d376",
+          "mtime": "2026-12-27T19:28:11.935Z"
+        }
+      ],
+      "file": {
+        "rel": "Downloads\\BloodIDM\\Other\\manifest.mpd",
+        "path": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\Downloads\\BloodIDM\\Other\\manifest.mpd",
+        "bytes": 2726,
+        "sha256": "202d93d712f1f79edb1a215ae33c5839883414326c083dc7a233d49fe041d376",
+        "mtime": "2026-12-27T19:28:11.935Z"
+      },
+      "reference": {
+        "status": 200,
+        "bytes": 2726,
+        "sha256": "202d93d712f1f79edb1a215ae33c5839883414326c083dc7a233d49fe041d376",
+        "chain": [
+          {
+            "status": 200,
+            "host": "dash.akamaized.net",
+            "url": "https://dash.akamaized.net/envivio/EnvivioDash3/manifest.mpd"
+          }
+        ],
+        "headers": {
+          "contentType": "application/dash+xml",
+          "contentLength": "2726",
+          "transferEncoding": null,
+          "contentDisposition": null
+        }
+      },
+      "pass": true
+    }
+  ],
+  "probes": {
+    "01-direct-1mb": {
+      "status": 200,
+      "bytes": 1048576,
+      "sha256": "30e14955ebf1352266dc2ff8067e68104607e750abb9d3b36582b8af909fcb58",
+      "chain": [
+        {
+          "status": 200,
+          "host": "proof.ovh.net",
+          "url": "https://proof.ovh.net/files/1Mb.dat"
+        }
+      ],
+      "ms": 1526,
+      "headers": {
+        "contentType": "application/octet-stream",
+        "contentLength": "1048576",
+        "transferEncoding": null,
+        "contentDisposition": null
+      }
+    },
+    "02-direct-10mb-zip": {
+      "status": 200,
+      "bytes": 10485760,
+      "sha256": "d076d819249a9827c8a035bb059498bf49f391a989a1f7e166bc70d028025135",
+      "chain": [
+        {
+          "status": 200,
+          "host": "download.thinkbroadband.com",
+          "url": "https://download.thinkbroadband.com/10MB.zip"
+        }
+      ],
+      "ms": 4614,
+      "headers": {
+        "contentType": "application/zip",
+        "contentLength": "10485760",
+        "transferEncoding": null,
+        "contentDisposition": null
+      }
+    },
+    "03-cdn-jsdelivr-json": {
+      "status": 200,
+      "bytes": 3782,
+      "sha256": "e0a7941d62e473baba3d7e470bbf232d56736a189369674d6353e001a562f33c",
+      "chain": [
+        {
+          "status": 200,
+          "host": "cdn.jsdelivr.net",
+          "url": "https://cdn.jsdelivr.net/npm/jquery@3.7.1/package.json"
+        }
+      ],
+      "ms": 82,
+      "headers": {
+        "contentType": "application/json; charset=utf-8",
+        "contentLength": null,
+        "transferEncoding": "chunked",
+        "contentDisposition": null
+      }
+    },
+    "04-cdnjs-chunked": {
+      "status": 200,
+      "bytes": 87533,
+      "sha256": "fc9a93dd241f6b045cbff0481cf4e1901becd0e12fb45166a8f17f95823f0b1a",
+      "chain": [
+        {
+          "status": 200,
+          "host": "cdnjs.cloudflare.com",
+          "url": "https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"
+        }
+      ],
+      "ms": 45,
+      "headers": {
+        "contentType": "application/javascript; charset=utf-8",
+        "contentLength": null,
+        "transferEncoding": "chunked",
+        "contentDisposition": null
+      }
+    },
+    "05-unpkg-chunked": {
+      "status": 200,
+      "bytes": 87533,
+      "sha256": "fc9a93dd241f6b045cbff0481cf4e1901becd0e12fb45166a8f17f95823f0b1a",
+      "chain": [
+        {
+          "status": 200,
+          "host": "unpkg.com",
+          "url": "https://unpkg.com/jquery@3.7.1/dist/jquery.min.js"
+        }
+      ],
+      "ms": 85,
+      "headers": {
+        "contentType": "text/javascript; charset=utf-8",
+        "contentLength": null,
+        "transferEncoding": "chunked",
+        "contentDisposition": null
+      }
+    },
+    "06-github-jq-redirect": {
+      "status": 200,
+      "bytes": 985088,
+      "sha256": "7451fbbf37feffb9bf262bd97c54f0da558c63f0748e64152dd87b0a07b6d6ab",
+      "chain": [
+        {
+          "status": 302,
+          "host": "github.com",
+          "url": "https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-windows-amd64.exe"
+        },
+        {
+          "status": 200,
+          "host": "release-assets.githubusercontent.com",
+          "url": "https://release-assets.githubusercontent.com/github-production-release-asset/5101141/d5db4295-82b5-49f3-9407-5b5ae2a64303?sp=r&sv=2018-11-09&sr=b&spr=https&se=2026-12-27T20%3A02%3A14Z&rscd=attachment%3B+filename%3Djq-windows-amd64.exe&rsct=application%2Foctet-stream&skoid=96c2d410-5711-43a1-aedd-ab1947aa7ab0&sktid=398a6654-997b-47e9-b12b-9515b896b4de&skt=2026-12-27T19%3A01%3A44Z&ske=2026-12-27T20%3A02%3A14Z&sks=b&skv=2018-11-09&sig=vjHNbTfqEiy7iJNBO9f86JqXGYw2EZPjPP7KbTffGXU%3D&jwt=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJnaXRodWIuY29tIiwiYXVkIjoicmVsZWFzZS1hc3NldHMuZ2l0aHVidXNlcmNvbnRlbnQuY29tIiwia2V5Ijoia2V5MSIsImV4cCI6MTc5ODM5OTM1NywibmJmIjoxNzk4Mzk5MDU3LCJwYXRoIjoicmVsZWFzZWFzc2V0cHJvZHVjdGlvbi5ibG9iLmNvcmUud2luZG93cy5uZXQifQ._VV6OUrSoX0El07XpOaFoAcPImCEUWpQLoerXN7NjC0&response-content-disposition=attachment%3B%20filename%3Djq-windows-amd64.exe&response-content-type=application%2Foctet-stream"
+        }
+      ],
+      "ms": 1034,
+      "headers": {
+        "contentType": "application/octet-stream",
+        "contentLength": "985088",
+        "transferEncoding": null,
+        "contentDisposition": "attachment; filename=jq-windows-amd64.exe"
+      }
+    },
+    "07-github-cli-redirect": {
+      "status": 200,
+      "bytes": 13149392,
+      "sha256": "da7eaeb29cd9251cc477402681efc72ac2283ced94e63a69c1e3bc9aca99eb9b",
+      "chain": [
+        {
+          "status": 302,
+          "host": "github.com",
+          "url": "https://github.com/cli/cli/releases/download/v2.63.2/gh_2.63.2_windows_amd64.zip"
+        },
+        {
+          "status": 200,
+          "host": "release-assets.githubusercontent.com",
+          "url": "https://release-assets.githubusercontent.com/github-production-release-asset/212613049/ac98b5b4-4cbb-427d-a0d6-5c4f3f3b971b?sp=r&sv=2018-11-09&sr=b&spr=https&se=2026-12-27T20%3A10%3A44Z&rscd=attachment%3B+filename%3Dgh_2.63.2_windows_amd64.zip&rsct=application%2Foctet-stream&skoid=96c2d410-5711-43a1-aedd-ab1947aa7ab0&sktid=398a6654-997b-47e9-b12b-9515b896b4de&skt=2026-12-27T19%3A10%3A33Z&ske=2026-12-27T20%3A10%3A44Z&sks=b&skv=2018-11-09&sig=Ax6BGDPuZF1C2bI5kWf158Rc%2FyWE5fFbNbPMJXTaoHk%3D&jwt=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJnaXRodWIuY29tIiwiYXVkIjoicmVsZWFzZS1hc3NldHMuZ2l0aHVidXNlcmNvbnRlbnQuY29tIiwia2V5Ijoia2V5MSIsImV4cCI6MTc5ODQwMDg1OCwibmJmIjoxNzk4Mzk5MDU4LCJwYXRoIjoicmVsZWFzZWFzc2V0cHJvZHVjdGlvbi5ibG9iLmNvcmUud2luZG93cy5uZXQifQ.Rl_NY5M1xdYSUFE4BmTaB_nA8KhibyZBofk-t_rGbCY&response-content-disposition=attachment%3B%20filename%3Dgh_2.63.2_windows_amd64.zip&response-content-type=application%2Foctet-stream"
+        }
+      ],
+      "ms": 2725,
+      "headers": {
+        "contentType": "application/octet-stream",
+        "contentLength": "13149392",
+        "transferEncoding": null,
+        "contentDisposition": "attachment; filename=gh_2.63.2_windows_amd64.zip"
+      }
+    },
+    "08-bingo-disposition": {
+      "status": 200,
+      "bytes": 118,
+      "sha256": "f811856c225976d0bc96cbce924afe854958dc4fb50ed7c653b752838926a504",
+      "chain": [
+        {
+          "status": 200,
+          "host": "httpbingo.org",
+          "url": "https://httpbingo.org/response-headers?Content-Disposition=attachment%3B%20filename%3D%22bingo.txt%22&Content-Type=text%2Fplain"
+        }
+      ],
+      "ms": 659,
+      "headers": {
+        "contentType": "text/plain",
+        "contentLength": "118",
+        "transferEncoding": null,
+        "contentDisposition": "attachment; filename=\"bingo.txt\""
+      }
+    },
+    "09-bingo-cookie": {
+      "status": 200,
+      "bytes": 48,
+      "sha256": "c561e0947b82bd76002751b3b5f09fce35bc07298de75120ad48488bbdb26ea0",
+      "chain": [
+        {
+          "status": 200,
+          "host": "httpbingo.org",
+          "url": "https://httpbingo.org/cookies"
+        }
+      ],
+      "ms": 246,
+      "headers": {
+        "contentType": "application/json; charset=utf-8",
+        "contentLength": "48",
+        "transferEncoding": null,
+        "contentDisposition": null
+      }
+    },
+    "10-cloudflare-speed": {
+      "status": 200,
+      "bytes": 10000000,
+      "sha256": "dd2881660e1039abe3380e6563cea3cd323487fa8e7c99b49d75a8f298617b51",
+      "chain": [
+        {
+          "status": 200,
+          "host": "speed.cloudflare.com",
+          "url": "https://speed.cloudflare.com/__down?bytes=10000000"
+        }
+      ],
+      "ms": 960,
+      "headers": {
+        "contentType": "application/octet-stream",
+        "contentLength": "10000000",
+        "transferEncoding": null,
+        "contentDisposition": null
+      }
+    },
+    "11-alpine-iso": {
+      "status": 200,
+      "bytes": 281018368,
+      "sha256": "08283b76f95c0828f51c03ade5690eb4a4bda8e1c86f57567ae8cedaf4f04aae",
+      "chain": [
+        {
+          "status": 200,
+          "host": "dl-cdn.alpinelinux.org",
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/alpine-standard-3.22.0-x86_64.iso"
+        }
+      ],
+      "ms": 510358,
+      "headers": {
+        "contentType": "application/octet-stream",
+        "contentLength": "281018368",
+        "transferEncoding": null,
+        "contentDisposition": null
+      }
+    },
+    "12-example-tiny": {
+      "status": 200,
+      "bytes": 577,
+      "sha256": "25ddf2c883e0d1958ea971d279a7e4f0fd446724ee3db7db19dadabd4a62e484",
+      "chain": [
+        {
+          "status": 200,
+          "host": "www.example.com",
+          "url": "https://www.example.com/"
+        }
+      ],
+      "ms": 101,
+      "headers": {
+        "contentType": "text/html; charset=utf-8",
+        "contentLength": null,
+        "transferEncoding": "chunked",
+        "contentDisposition": null
+      }
+    },
+    "13-hls-mux": {
+      "status": 200,
+      "bytes": 752,
+      "sha256": "f6cd6ff83097063b6ba86ab6dcb739fe55eff1c8402569448b2994f8e7a455f2",
+      "chain": [
+        {
+          "status": 200,
+          "host": "test-streams.mux.dev",
+          "url": "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
+        }
+      ],
+      "ms": 294,
+      "headers": {
+        "contentType": "audio/mpegurl",
+        "contentLength": "752",
+        "transferEncoding": null,
+        "contentDisposition": null
+      }
+    },
+    "14-dash-akamai": {
+      "status": 200,
+      "bytes": 3060,
+      "sha256": "aec9278b5494bc2a91a3659aa680e33f0c42111d179845baa92eadb562cf1e86",
+      "chain": [
+        {
+          "status": 200,
+          "host": "dash.akamaized.net",
+          "url": "https://dash.akamaized.net/akamai/bbb_30fps/bbb_30fps.mpd"
+        }
+      ],
+      "ms": 104,
+      "headers": {
+        "contentType": "application/dash+xml",
+        "contentLength": "3060",
+        "transferEncoding": null,
+        "contentDisposition": null
+      }
+    },
+    "15-media-w3-video": {
+      "status": 200,
+      "bytes": 788493,
+      "sha256": "3bb938fb70049e3e45f533b37ccae995ae96516e04c2f35b0c1142e47b2a39c1",
+      "chain": [
+        {
+          "status": 200,
+          "host": "www.w3schools.com",
+          "url": "https://www.w3schools.com/html/mov_bbb.mp4"
+        }
+      ],
+      "ms": 507,
+      "headers": {
+        "contentType": "video/mp4",
+        "contentLength": "788493",
+        "transferEncoding": null,
+        "contentDisposition": null
+      }
+    },
+    "16-media-w3-audio": {
+      "status": 200,
+      "bytes": 28915,
+      "sha256": "228648cf11aedfacb3b3d22166aeab616a45afbef1c1ad702140563e74e39a62",
+      "chain": [
+        {
+          "status": 200,
+          "host": "www.w3schools.com",
+          "url": "https://www.w3schools.com/html/horse.mp3"
+        }
+      ],
+      "ms": 71,
+      "headers": {
+        "contentType": "audio/mpeg",
+        "contentLength": "28915",
+        "transferEncoding": null,
+        "contentDisposition": null
+      }
+    },
+    "17-media-hlsjs-demo": {
+      "status": 200,
+      "bytes": 20963,
+      "sha256": "9283e087b76222293c6be18e7d1b5422fb79796ed110a4da93a7714c0b75d0f3",
+      "chain": [
+        {
+          "status": 200,
+          "host": "hlsjs.video-dev.org",
+          "url": "https://hlsjs.video-dev.org/demo/"
+        }
+      ],
+      "ms": 152,
+      "headers": {
+        "contentType": "text/html; charset=utf-8",
+        "contentLength": null,
+        "transferEncoding": "chunked",
+        "contentDisposition": null
+      }
+    },
+    "18-media-mdn-video": {
+      "status": 200,
+      "bytes": 1128375,
+      "sha256": "0cd83d944a6ca7822b4a8306cecc60a36e859b041f6702c6a1ad9ead78924451",
+      "chain": [
+        {
+          "status": 200,
+          "host": "mdn.github.io",
+          "url": "https://mdn.github.io/shared-assets/videos/flower.mp4"
+        }
+      ],
+      "ms": 615,
+      "headers": {
+        "contentType": "video/mp4",
+        "contentLength": "1128375",
+        "transferEncoding": null,
+        "contentDisposition": null
+      }
+    },
+    "19-media-soundhelix": {
+      "status": 200,
+      "bytes": 8945229,
+      "sha256": "cadd2666c5571e12fafdb21697b26aef6f196a5a9c28e708129870167679991d",
+      "chain": [
+        {
+          "status": 200,
+          "host": "www.soundhelix.com",
+          "url": "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3"
+        }
+      ],
+      "ms": 3614,
+      "headers": {
+        "contentType": "audio/mpeg",
+        "contentLength": "8945229",
+        "transferEncoding": null,
+        "contentDisposition": null
+      }
+    },
+    "20-dash-envivio": {
+      "status": 200,
+      "bytes": 2726,
+      "sha256": "202d93d712f1f79edb1a215ae33c5839883414326c083dc7a233d49fe041d376",
+      "chain": [
+        {
+          "status": 200,
+          "host": "dash.akamaized.net",
+          "url": "https://dash.akamaized.net/envivio/EnvivioDash3/manifest.mpd"
+        }
+      ],
+      "ms": 12,
+      "headers": {
+        "contentType": "application/dash+xml",
+        "contentLength": "2726",
+        "transferEncoding": null,
+        "contentDisposition": null
+      }
+    }
+  },
+  "binaries": {
+    "chrome": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "node": "v26.15.0",
+    "engine": {
+      "path": "E:\\! Don't Sleep\\Blood IDM\\build\\BloodIDM.exe",
+      "sha256": "a071b4ec6fee53bc64a7881115348ccaf7f806349047a769996ea837ab546ff8",
+      "bytes": 2620416
+    },
+    "nmh": {
+      "path": "E:\\! Don't Sleep\\Blood IDM\\nmh\\manifests\\blood-nmh.exe",
+      "sha256": "aaa29db5b00a9c652b5b41930c7c7231101924546589be15ab887fa223b8d906",
+      "bytes": 616448
+    },
+    "extension": {
+      "path": "E:\\! Don't Sleep\\Blood IDM\\ext\\dist\\chrome",
+      "manifestSha256": "e89e7e01763f1cd8a2a6b3d6f1543d3c45f47287caacdc9690bd62651d797409",
+      "manifestKey": "present",
+      "derivedId": "caggjiglglibaojhnehgfphmopcmapab"
+    }
+  },
+  "registry": {
+    "key": "HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\com.bloodidm.nmh",
+    "originalManifest": "C:\\Program Files\\Blood IDM\\nmh\\manifests\\com.bloodidm.nmh.chrome.json",
+    "swappedTo": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\bin\\pk-nmh-manifest.json",
+    "swapExit": 0
+  },
+  "proxy": {
+    "compileExit": 0,
+    "compileOut": "",
+    "exe": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\bin\\pk-nmh-proxy.exe"
+  },
+  "engine": {
+    "pid": 64868,
+    "port": 51899,
+    "descriptor": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\LocalAppData\\BloodIDM\\api.json",
+    "startedAt": "2026-12-27T19:17:29.153Z"
+  },
+  "engineAclGrant": {
+    "sid": "S-1-5-21-348888795-2965151470-1904744919-1001",
+    "exit": 0,
+    "out": "processed file: E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\LocalAppData\\BloodIDM\\api.json\r"
+  },
+  "chrome": {
+    "browser": "Chrome/159.0.8154.113",
+    "ws": "ws://127.0.0.1:59982/devtools/browser/b9471938-ca37-432c-b95e-4b6fda5f3a99",
+    "pid": 54916,
+    "loadUnpacked": {
+      "id": "caggjiglglibaojhnehgfphmopcmapab"
+    },
+    "extensionIdReturned": "caggjiglglibaojhnehgfphmopcmapab",
+    "swUrl": "chrome-extension://caggjiglglibaojhnehgfphmopcmapab/background.js",
+    "runtime": {
+      "id": "caggjiglglibaojhnehgfphmopcmapab",
+      "name": "Blood IDM",
+      "version": "1.0.0"
+    },
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "popupTab": "71ACFB39C2F3FA4E8CA2DCF07FF8DC62"
+  },
+  "finishedAt": "2026-12-27T19:28:12.230Z",
+  "engineAliveAtEnd": true,
+  "engineStderrTail": "",
+  "chromeStderrTail": "",
+  "swStillResponsive": true,
+  "pingAtEnd": {
+    "ok": true,
+    "engine": "1.0.0"
+  },
+  "nmhPidsObserved": [
+    "84756"
+  ],
+  "swInstalls": 1,
+  "appErrorEvents": []
+}
