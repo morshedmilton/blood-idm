@@ -84,4 +84,4 @@ Build note: native link used local CRT shim env (`LIB=%TEMP%\blood-msvc-shim;...
 
 ## Root integration record
 - Root commits: `d74ddfa`/`e7847d4` PJ; `bcd16c0` PK-1; `c008a4c` + `8fe930d` PL shell + ADR 0003; `7574c04` PK-2; plus PM evidence/CHANGELOG/release notes/installer/bench and STATE sync commits after this report was written.
-- Tag `v0.2.0` and draft GitHub release created by root (owner publishes only).
+- Tag `v0.2.0` pushed to origin. Draft GitHub release created by root with `BloodIDM-Setup-0.2.0.exe` (sha256 C9A6B036…BD9D), `BloodIDM-Extension-Chrome-v0.2.0.zip`, `BloodIDM-Extension-Firefox-v0.2.0.zip` attached; `isDraft=true`: https://github.com/morshedmilton/blood-idm/releases/tag/untagged-34733ccdd7f35646bd6d (owner publishes only).

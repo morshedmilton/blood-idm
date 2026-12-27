@@ -17,18 +17,17 @@ Read `AUTOLOOP.md` and `BLOCKED.md` before continuing work. The loop keeps runni
 
 ## Current snapshot (as of 2026-12-28)
 
-- Work is in **v0.2** (plan: `C:\Users\morsh\Downloads\blood-idm-v0.2-workflow-plan.md`). PJ TLS **done** (`d74ddfa` engine; `e7847d4` gate; evidence in `logs/pd-gate.md`, `logs/pj-realworld.md`, `logs/pj-engine-tests.md`). PK-1 **done** (`bcd16c0`: real Chrome ID caggjiglglibaojhnehgfphmopcmapab + Firefox gecko ID; native handshake ok). PL **done** (`c008a4c`: .NET 10 WinForms + WebView2 thin shell, smoke 33/33, UI 73/73; ADR 0003 exception pending owner confirmation). PK-2 **done** (`7574c04`: 20/20 real-site takeover PASS, SHA-256 match, media 5/5, E_DUPLICATE, 0 crashes). PM v0.2.0 release prep still running.
+- Work is in **v0.2** (plan: `C:\Users\morsh\Downloads\blood-idm-v0.2-workflow-plan.md`). PJ TLS **done** (`d74ddfa` engine; `e7847d4` gate; evidence in `logs/pd-gate.md`, `logs/pj-realworld.md`, `logs/pj-engine-tests.md`). PK-1 **done** (`bcd16c0`: real Chrome ID caggjiglglibaojhnehgfphmopcmapab + Firefox gecko ID; native handshake ok). PL **done** (`c008a4c`: .NET 10 WinForms + WebView2 thin shell, smoke 33/33, UI 73/73; ADR 0003 exception pending owner confirmation). PK-2 **done** (`7574c04`: 20/20 real-site takeover PASS, SHA-256 match, media 5/5, E_DUPLICATE, 0 crashes). PM **done** (`4b645d5`: P2 triage, 1 GiB HTTP+HTTPS bench, Defender clean, installer 0.2.0 with shell, default-path install/uninstall, CHANGELOG, release notes, report). Tag `v0.2.0` pushed; draft GitHub release with installer + extension zips created (owner publishes). HEAD `fccbbba` + final state commit.
 - Product as of latest release: **Blood IDM v0.1.0** — free, open-source IDM-class download manager for Windows; engine + native messaging host + local API in **Blood**; glassmorphism UI; Chrome MV3 + Firefox MV3 extensions. v0.2.0 prep in progress.
 - Repo: https://github.com/morshedmilton/blood-idm · branch `main` · remote `origin` set.
-- `STATE.json`: phase `v0.2`, gates PA..PJ `done`, PK/PL/PM `in-progress`; `lastGreenCommit` updated as commits land (see STATE.json). Blood compiler v0.0.25 at `C:\Users\morsh\AppData\Local\Programs\Blood\bin\blood.exe`.
+- `STATE.json`: phase `v0.2.0-ready`, gates PA..PM `done`; tag `v0.2.0`; draft release created (owner publishes). Blood compiler v0.0.25 at `C:\Users\morsh\AppData\Local\Programs\Blood\bin\blood.exe`.
 - Recent commits: `c008a4c` (PL shell + evidence), `8fe930d` (ADR 0003 + README), `bcd16c0` (PK-1 real IDs), `b631be2` (state sync).
 - ADR 0001 says the WebView2 shell process is **Blood only**; a .NET/C# shell would be an exception needing owner approval — do not add one silently.
 
 ## Known gaps / natural next tasks
 
-- PK: real Chrome/Firefox extension IDs + nmh allowlist; 20-site takeover matrix (`logs/browser-matrix.md`).
-- PL: WebView2 shell (tray, close-to-tray, single instance exit 3 focus, graceful shutdown) under the Blood-only ADR.
-- PM: triage 8 P2s, HTTP+HTTPS 1 GiB bench, installer 0.2.0 default-path install + clean uninstall, Defender scan, CHANGELOG/tag/draft release (owner publishes).
+- Done in v0.2.0: PK (IDs + 20/20 matrix), PL (shell, ADR 0003 exception pending owner confirmation), PM (triage, bench, installer, AV, CHANGELOG, tag, draft release).
+- Owner remains: publish the draft release; confirm/reject ADR 0003; re-enable Windows Firewall (currently OFF); submit extensions to Firefox AMO/Edge Add-ons (docs/store-listing/owner-actions.md); optional code signing + fresh-VM pass.
 - Code signing not done — unsigned warning stays in release notes. Fresh-VM install check still pending.
 - Extension distribution: **$0 plan** in `docs/store-listing/README.md` — Firefox AMO + Edge Add-ons (free), Chrome/Brave/Vivaldi via GitHub Release zip + Load unpacked. Store submissions are owner-only; see `docs/store-listing/owner-actions.md`.
 - `gh` CLI works when `GH_TOKEN` is read in-process from `git credential fill`; never print or store the token.

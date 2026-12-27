@@ -18,7 +18,7 @@
     "PL": "done",
     "PM": "done"
   },
-  "lastGreenCommit": "4b645d5",
+  "lastGreenCommit": "fccbbba",
   "updated": "2026-12-28",
   "blockers": [
     "Owner-only: publish the v0.2.0 draft GitHub release (root tagged v0.2.0 + draft assets). Optional: confirm/reject ADR 0003 (.NET shell exception).",
@@ -30,5 +30,17 @@
   "pjStatus": "done: TLS 1.3 wired via tls.io + tls.TrustStore.system(); blood check ok; blood test engine 105/105 (local CRT shim); 3 public https downloads SHA-256 matched (example.com, pinned GitHub README, jsDelivr jquery 3.7.1); local TLS 1.3 fixture 1 GiB gate (fresh/resume/pause/speed) PASS in logs/pd-gate.md. Gaps: TLS 1.2-only, session resumption, 0-RTT, proxy CONNECT; TLS speed-cap run slower than HTTP (132.3 s vs 36.3 s).",
   "plStatus": "done: thin .NET 10 WinForms + evergreen WebView2 host in ui/shell/ (self-contained build/BloodIDM-Shell.exe 50,111,195 B, sha256 9255a3ff38a658daf4450ae3609cc41bbe41612e162944dfe744cf143130c13b). Smoke 33/33 PASS (6 screens, tray, close-to-tray, single-instance focus exit 3, clean exit kills engine child + removes stale api.json); UI tests 73/73; engine/nmh untouched. ADR 0003 + ADR 0001 Amendment B document the .NET shell exception to the Blood-only rule (owner confirmation pending). Evidence logs/pl-shell.md, logs/pl-shell-smoke.json, logs/pl-shell-shots/.",
   "pkStatus": "done: PK-1 bcd16c0 real Chrome 159 extension ID caggjiglglibaojhnehgfphmopcmapab (manifest public key; CDP Extensions.loadUnpacked), Firefox permanent ID {bd2f9483-8522-42f4-a849-9ae97a8a22d8} (not runtime verified, Firefox absent), nmh allowlists + host rebuilt, real connectNative hello ok; ext 62/62, nmh 33/33, lint clean. PK-2 7574c04: 20/20 site takeover PASS with SHA-256 match (5/5 media badge, E_DUPLICATE PASS, 0 crashes, 281MB ISO included), evidence logs/browser-matrix.md + tests/fixtures/pk-matrix/evidence.json; harness tests/browser_matrix.mjs. Finding: elevated engine api.json OWNER RIGHTS ACL blocks de-elevated Chrome native host reading it (harness test-only workaround; product follow-up).",
-  "pmStatus": "done: logs/p2-triage.md (H-03/H-07/H-09 fixed, H-08 fixed with ADR 0003 exception, H-04/05/06 WONTFIX reasons, H-02 fixed PH), logs/bench.md (HTTP 16=205.8 MiB/s vs 1=179.8, HTTPS 16=6.2 vs 1=4.9, peak 8.8-16.7 MiB), logs/av-scan.md (Defender 4 artifacts found no threats; NotSigned), logs/install-smoke-v0.2.md (installer 48,543,069 B sha C9A6B036...; silent install/uninstall clean, shell included, shortcuts -> shell, ui\\shell excluded; no fresh VM), CHANGELOG 0.2.0, docs/release-notes-v0.2.0.md, logs/workflow-v0.2-report.md. dist/BloodIDM-Setup-0.2.0.exe."
+  "pmStatus": "done: logs/p2-triage.md (H-03/H-07/H-09 fixed, H-08 fixed with ADR 0003 exception, H-04/05/06 WONTFIX reasons, H-02 fixed PH), logs/bench.md (HTTP 16=205.8 MiB/s vs 1=179.8, HTTPS 16=6.2 vs 1=4.9, peak 8.8-16.7 MiB), logs/av-scan.md (Defender 4 artifacts found no threats; NotSigned), logs/install-smoke-v0.2.md (installer 48,543,069 B sha C9A6B036...; silent install/uninstall clean, shell included, shortcuts -> shell, ui\\shell excluded; no fresh VM), CHANGELOG 0.2.0, docs/release-notes-v0.2.0.md, logs/workflow-v0.2-report.md. dist/BloodIDM-Setup-0.2.0.exe.",
+  "release": {
+    "version": "0.2.0",
+    "tag": "v0.2.0",
+    "draft": true,
+    "draftUrl": "https://github.com/morshedmilton/blood-idm/releases/tag/untagged-34733ccdd7f35646bd6d",
+    "assets": [
+      "BloodIDM-Setup-0.2.0.exe",
+      "BloodIDM-Extension-Chrome-v0.2.0.zip",
+      "BloodIDM-Extension-Firefox-v0.2.0.zip"
+    ],
+    "installerSha256": "c9a6b03619b6b9670f1ccf10b577c1581447fc745fbca609987aa36e6c54bd9d"
+  }
 }
