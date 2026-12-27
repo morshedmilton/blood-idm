@@ -18,7 +18,7 @@
     "PL": "done",
     "PM": "done"
   },
-  "lastGreenCommit": "7574c04",
+  "lastGreenCommit": "4b645d5",
   "updated": "2026-12-28",
   "blockers": [
     "Owner-only: publish the v0.2.0 draft GitHub release (root tagged v0.2.0 + draft assets). Optional: confirm/reject ADR 0003 (.NET shell exception).",
