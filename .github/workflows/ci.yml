@@ -6,6 +6,7 @@ name: ci
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 jobs:
   test:
@@ -20,3 +21,21 @@ jobs:
         run: blood check
       - name: Test (VM engine)
         run: blood test --engine vm
+
+  native-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blood 0.0.25 (release zip, verified)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Join-Path $env:RUNNER_TEMP 'install-blood.ps1'
+          Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/anomalyco/blood/v0.0.25/tools/install/install.ps1' -OutFile $installer
+          pwsh -NoProfile -File $installer -Version 0.0.25 -NoPathUpdate
+          "$env:LOCALAPPDATA\Programs\Blood\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+      - name: Native tests (cold, vendored CRT shim)
+        shell: cmd
+        run: |
+          blood --version
+          scripts\native.cmd test
