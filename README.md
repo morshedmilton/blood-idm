@@ -8,9 +8,9 @@
 
 - Repository: <https://github.com/morshedmilton/blood-idm>
 - License: [Apache License 2.0](LICENSE)
-- Platform: Windows 10 (22H2+) / 11 x64 · Chrome + Firefox · current version **v0.1.0**
+- Platform: Windows 10 (22H2+) / 11 x64 · Chrome + Firefox · current release **v0.1.0**, v0.2.0 in preparation
 
-Blood IDM is a segmented download manager. A small Blood engine downloads files over HTTP with
+Blood IDM is a segmented download manager. A small Blood engine downloads files over HTTP/HTTPS with
 multiple connections (up to 16), splits segments while a transfer runs, resumes after pause or
 crash, and serves a glassmorphism web UI and a local JSON-RPC API on `127.0.0.1`. Chrome and
 Firefox extensions catch browser downloads, report videos/audio on pages, and pass them to the
@@ -19,7 +19,7 @@ engine through a native messaging host (also written in Blood).
 ## Features
 
 **Download engine (Blood, `engine/`)**
-- Segmented HTTP download engine: up to 16 connections, dynamic segment splitting, single-range fallback when a server ignores `Range`.
+- Segmented HTTP/HTTPS download engine (TLS 1.3, system trust store): up to 16 connections, dynamic segment splitting, single-range fallback when a server ignores `Range`.
 - Resume after pause or kill: per-job `.bloodpart` state, change detection (ETag / Last-Modified / size), part files, atomic assembly into the destination file.
 - Retry with bounded backoff, connect/idle timeouts, redirect following (secrets dropped on cross-origin redirects), `Content-Disposition` filename parsing, chunked framing, Basic auth pass-through.
 - Speed limit (global and per-job), per-site connection caps, disk-space preflight.
@@ -69,8 +69,8 @@ Build from source:
 
 ### Prerequisites
 - Windows 10 22H2 or 11, x64
-- Blood compiler — this build was made with `blood 0.0.22`
-- Visual Studio 2022 Build Tools (MSVC) and LLVM/clang at `C:\Program Files\LLVM\bin\clang.exe` (paths used by `scripts\native.cmd`)
+- Blood compiler — `blood 0.0.25` (checked-in builds; `blood check` passes)
+- Windows SDK + MSVC C++ libs (or the local CRT shim described in `BLOCKED.md`) and LLVM/clang at `C:\Program Files\LLVM\bin\clang.exe`; `scripts\native.cmd` expects the MSVC Build Tools paths
 - Node.js 20+ (UI and extension tests, extension build)
 - Python 3 (1 GiB end-to-end gate)
 
@@ -83,7 +83,8 @@ node ext\scripts\build.mjs
 
 `scripts\native.cmd` loads the MSVC environment, sets `BLOOD_CC`, disables test cohorting
 (`BLOOD_TEST_COHORT=0`, avoids Windows Firewall prompts) and forces cold test verdicts
-(`BLOOD_NO_VERDICT_CACHE=1`).
+(`BLOOD_NO_VERDICT_CACHE=1`). On machines without VS Build Tools C++ libs, point `LIB` at the
+local CRT shim + Windows SDK libs first (see `BLOCKED.md`); native `blood test` then links.
 
 ## Usage
 
@@ -129,9 +130,10 @@ The extension talks to the native messaging host `com.bloodidm.nmh`:
 
 1. Copy `build\blood-nmh.exe` next to the host manifests in `nmh\manifests\` (the manifests use
    `"path": "blood-nmh.exe"`, relative to the manifest directory).
-2. Set `allowed_origins` in `nmh\manifests\com.bloodidm.nmh.chrome.json` to your extension's ID
-   (`chrome-extension://<id>/`, shown on `chrome://extensions`), and keep
-   `allowed_extensions: ["{bd2f9483-8522-42f4-a849-9ae97a8a22d8}"]` for Firefox.
+2. The Chrome build pins its ID with a public manifest `key` (in `ext/scripts/build.mjs`):
+   ID `caggjiglglibaojhnehgfphmopcmapab`; `nmh\manifests\com.bloodidm.nmh.chrome.json` allows
+   `chrome-extension://caggjiglglibaojhnehgfphmopcmapab/`. Firefox uses the permanent gecko ID
+   `{bd2f9483-8522-42f4-a849-9ae97a8a22d8}` (`allowed_extensions` in the Firefox manifest).
 3. Register the manifest path in the per-user registry key (details in `nmh\manifests\registry.json`
    and `docs/specs/nmh-protocol.md` §13.4):
    - Chrome: `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.bloodidm.nmh`

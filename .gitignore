@@ -9,3 +9,7 @@
 *.obj
 node_modules/
 logs/mcp_server.log
+ui/shell/bin/
+ui/shell/obj/
+tests/fixtures/pk-tmp/
+.local/
