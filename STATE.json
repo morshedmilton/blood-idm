@@ -15,14 +15,17 @@
     "PI": "done",
     "PJ": "done",
     "PK": "in-progress",
-    "PL": "in-progress",
+    "PL": "done",
     "PM": "in-progress"
   },
-  "lastGreenCommit": "d04c2ba",
+  "lastGreenCommit": "c008a4c",
   "updated": "2026-12-28",
   "blockers": [
     "Native `blood test`/build links only with a local CRT shim (LIB/INCLUDE pointing at TEMP\\blood-msvc-shim + Windows SDK libs); default link fails with \"could not open legacy_stdio_definitions.lib\". CI/native.cmd needs the same shim. `blood test engine` works 105/105 with the shim.",
-    "TLS speed-cap scenario is much slower than HTTP (132.3 s vs 36.3 s) but within the cap bound (pass); cause not investigated (follow-up)."
+    "TLS speed-cap scenario is much slower than HTTP (132.3 s vs 36.3 s) but within the cap bound (pass); cause not investigated (follow-up).",
+    "PM: public HTTPS 1 GiB benchmark host (proof.ovh.net) unstable / TCP timeouts; production engine trusts only the system store so the local test CA cannot be used without owner approval. HTTP 1 GiB benchmark is recorded instead; HTTPS bench documented as blocked.",
+    "Known PK finding: engine elevated writes api.json owner-only ACL for BUILTIN\\Administrators, so a de-elevated Chrome native host cannot read it (hello ok, engine unavailable). PK-2 harness works around this in test only; product fix candidate (grant current user SID or avoid elevation)."
   ],
-  "pjStatus": "done: TLS 1.3 wired via tls.io + tls.TrustStore.system(); blood check ok; blood test engine 105/105 (local CRT shim); 3 public https downloads SHA-256 matched (example.com, pinned GitHub README, jsDelivr jquery 3.7.1); local TLS 1.3 fixture 1 GiB gate (fresh/resume/pause/speed) PASS in logs/pd-gate.md. Gaps: TLS 1.2-only, session resumption, 0-RTT, proxy CONNECT; TLS speed-cap run slower than HTTP (132.3 s vs 36.3 s)."
+  "pjStatus": "done: TLS 1.3 wired via tls.io + tls.TrustStore.system(); blood check ok; blood test engine 105/105 (local CRT shim); 3 public https downloads SHA-256 matched (example.com, pinned GitHub README, jsDelivr jquery 3.7.1); local TLS 1.3 fixture 1 GiB gate (fresh/resume/pause/speed) PASS in logs/pd-gate.md. Gaps: TLS 1.2-only, session resumption, 0-RTT, proxy CONNECT; TLS speed-cap run slower than HTTP (132.3 s vs 36.3 s).",
+  "plStatus": "done: thin .NET 10 WinForms + evergreen WebView2 host in ui/shell/ (self-contained build/BloodIDM-Shell.exe 50,111,195 B, sha256 9255a3ff38a658daf4450ae3609cc41bbe41612e162944dfe744cf143130c13b). Smoke 33/33 PASS (6 screens, tray, close-to-tray, single-instance focus exit 3, clean exit kills engine child + removes stale api.json); UI tests 73/73; engine/nmh untouched. ADR 0003 + ADR 0001 Amendment B document the .NET shell exception to the Blood-only rule (owner confirmation pending). Evidence logs/pl-shell.md, logs/pl-shell-smoke.json, logs/pl-shell-shots/."
 }

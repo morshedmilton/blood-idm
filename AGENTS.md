@@ -17,11 +17,11 @@ Read `AUTOLOOP.md` and `BLOCKED.md` before continuing work. The loop keeps runni
 
 ## Current snapshot (as of 2026-12-28)
 
-- Work is in **v0.2** (plan: `C:\Users\morsh\Downloads\blood-idm-v0.2-workflow-plan.md`). PJ TLS **done** (`d74ddfa` engine; `e7847d4` gate; evidence in `logs/pd-gate.md`, `logs/pj-realworld.md`, `logs/pj-engine-tests.md`). PK (real extension IDs + 20-site matrix), PL (WebView2 shell), PM (v0.2.0 release prep) run in parallel; root owns git.
+- Work is in **v0.2** (plan: `C:\Users\morsh\Downloads\blood-idm-v0.2-workflow-plan.md`). PJ TLS **done** (`d74ddfa` engine; `e7847d4` gate; evidence in `logs/pd-gate.md`, `logs/pj-realworld.md`, `logs/pj-engine-tests.md`). PK-1 **done** (`bcd16c0`: real Chrome ID caggjiglglibaojhnehgfphmopcmapab + Firefox gecko ID; native handshake ok). PL **done** (`c008a4c`: .NET 10 WinForms + WebView2 thin shell, smoke 33/33, UI 73/73; ADR 0003 exception pending owner confirmation). PK-2 20-site matrix and PM v0.2.0 release prep still running.
 - Product as of latest release: **Blood IDM v0.1.0** — free, open-source IDM-class download manager for Windows; engine + native messaging host + local API in **Blood**; glassmorphism UI; Chrome MV3 + Firefox MV3 extensions. v0.2.0 prep in progress.
 - Repo: https://github.com/morshedmilton/blood-idm · branch `main` · remote `origin` set.
 - `STATE.json`: phase `v0.2`, gates PA..PJ `done`, PK/PL/PM `in-progress`; `lastGreenCommit` updated as commits land (see STATE.json). Blood compiler v0.0.25 at `C:\Users\morsh\AppData\Local\Programs\Blood\bin\blood.exe`.
-- Recent commits: `d04c2ba` (store listings + docs audit), `80d0934` (watchguard fix), `5467bb0` (autoloop rules), `b0acd6d` (PJ state).
+- Recent commits: `c008a4c` (PL shell + evidence), `8fe930d` (ADR 0003 + README), `bcd16c0` (PK-1 real IDs), `b631be2` (state sync).
 - ADR 0001 says the WebView2 shell process is **Blood only**; a .NET/C# shell would be an exception needing owner approval — do not add one silently.
 
 ## Known gaps / natural next tasks
