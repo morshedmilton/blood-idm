@@ -20,8 +20,7 @@ jobs:
         run: blood pkg fetch
       - name: Typecheck
         run: blood check
-      - name: Test (VM engine)
-        run: blood test --engine vm
+      # VM engine refuses host-effect tests on Linux (Windows-first repo); the cold native suite runs in native-windows.
 
   native-windows:
     runs-on: windows-latest
