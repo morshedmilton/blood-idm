@@ -238,8 +238,10 @@ function evaluate(ctx, prev, opt, now) {
     }
   }
 
-  const shouldHalt = breaches.length > 0;
-  return { verdict, reason, moved, idleMs, lastMovementAt: iso(lastMovementAtMs), fingerprint: fp, phase, status, stepRunning, phaseRecoveries, totalRecoveries, recovery, breaches, shouldHalt, newRunState };
+  // Autoloop rule: cap breaches never stop the loop; they trigger a strategy change + checkpoint note.
+  const shouldHalt = false;
+  const strategyChange = breaches.length > 0;
+  return { verdict, reason, moved, idleMs, lastMovementAt: iso(lastMovementAtMs), fingerprint: fp, phase, status, stepRunning, phaseRecoveries, totalRecoveries, recovery, breaches, shouldHalt, strategyChange, newRunState };
 }
 
 function verdictEmoji(v) { return { ALIVE: "🟢", WAITING: "🟡", STALLED: "🟠", DEAD: "🔴" }[v] || "⚪"; }
@@ -341,20 +343,27 @@ function runCheck(opt, state, { loopMode = false } = {}) {
     nextState.lastCardAt = iso(now);
   }
 
-  // 3) Recovery / cap breach.
+  // 3) Recovery + cap breach => strategy-change checkpoint, NEVER a full stop / BLOCKED entry.
   let halted = false;
-  if (ev.recovery && !ev.shouldHalt) {
+  if (ev.recovery) {
     if (!opt.dryRun) writeFileSync(RUN_STATE, JSON.stringify(ev.newRunState, null, 2) + "\n");
   }
-  if (ev.shouldHalt) {
-    halted = true;
-    if (!opt.noWrite && !opt.dryRun) {
-      let existing = readText(BLOCKED_MD);
-      if (existing == null) existing = "# BLOCKED\n";
-      if (!existing.endsWith("\n")) existing += "\n";
-      appendFileSync(BLOCKED_MD, blockedEntry(now, ctx, ev));
-      const haltedState = { ...ev.newRunState, halted: true, haltedReason: ev.breaches.map(b => `${b.cap}: ${b.detail}`).join("; "), haltedAt: iso(now), status: "blocked", lastVerdict: ev.verdict };
-      writeFileSync(RUN_STATE, JSON.stringify(haltedState, null, 2) + "\n");
+  if (ev.strategyChange) {
+    const lastAdvice = state.lastStrategyAt ? Date.parse(state.lastStrategyAt) : 0;
+    if (!opt.noWrite && !opt.dryRun && (now - lastAdvice >= 30 * 60 * 1000)) {
+      const advice = [
+        "",
+        `## Watchguard strategy-change checkpoint — ${iso(now)}`,
+        "",
+        `- Caps reached: ${ev.breaches.map(b => b.cap + " (" + b.detail + ")").join("; ")}`,
+        `- Verdict: ${ev.verdict} (${ev.reason}); phase=${ev.phase}`,
+        "- Rule: do NOT full-stop and do NOT add machine-fixable items to BLOCKED.md. Record a checkpoint, switch to a different approach (fresh agent / different tool / different architecture), and keep other eligible work moving.",
+        "- Recovery attempts remain counted; if a strategy keeps failing 3 times, replace the approach instead of repeating it.",
+        ""
+      ].join("\n");
+      appendFileSync(CARD_MD, advice);
+      nextState.lastStrategyAt = iso(now);
+      console.log("   STRATEGY CHANGE: cap reached — checkpoint written to logs/watchguard.md; loop continues with different approach (no full stop)");
     }
   }
   if (!opt.dryRun) writeFileSync(WATCH_STATE, JSON.stringify(nextState, null, 2) + "\n");
@@ -366,9 +375,8 @@ function runCheck(opt, state, { loopMode = false } = {}) {
   console.log(`   recoveries total=${ev.totalRecoveries} phase=${ev.phaseRecoveries}/${CAPS.perPhaseRecoveries} failures=${ctx.signals.runState.consecutiveFailures ?? 0} spend=${ctx.run && (ctx.run.tokenSpendUsd ?? "?")}/${ctx.run && (ctx.run.tokenBudgetUsd ?? "?")}${ev.recovery ? " backoffUntil=" + ev.recovery.backoffUntil : ""}`);
   if (cardWritten) console.log(`   hourly card appended to logs/watchguard.md`);
   if (opt.dryRun) console.log(`   (dry-run: no files written)`);
-  if (ev.shouldHalt) {
-    console.log(`   CAP BREACH: ${ev.breaches.map(b => b.cap + " — " + b.detail).join("; ")}`);
-    console.log(opt.noWrite || opt.dryRun ? "   (BLOCKED.md / run-state not written: --no-write/--dry-run)" : "   BLOCKED.md entry appended; run-state marked blocked (halted)");
+  if (ev.strategyChange) {
+    console.log(`   CAP NOTE: ${ev.breaches.map(b => b.cap + " — " + b.detail).join("; ")} (strategy-change required, loop continues)`);
   }
   return { ev, halted, nextState, loopMode };
 }
@@ -377,11 +385,11 @@ function readWatchState() { return readJson(WATCH_STATE) || {}; }
 
 const HELP = `Usage: node scripts/watchguard.mjs [options]
   --once                   run a single check (default)
-  --loop                   keep checking forever (or until a cap breach)
+  --loop                   keep checking forever; cap breaches write a strategy-change note (never halt)
   --interval-seconds <N>   loop interval in seconds (default 300)
   --stall-minutes <N>      no-movement window before STALLED (default 30)
   --dry-run                print verdict only; write nothing (no lock, no logs, no BLOCKED)
-  --no-write               on cap breach do not append BLOCKED.md / halt run-state`;
+  --no-write               on cap breach do not append the strategy-change note`;
 
 function main() {
   let opt;
@@ -397,13 +405,11 @@ function main() {
   const state = readWatchState();
   const first = runCheck(opt, state, { loopMode: opt.loop });
   if (!opt.loop) { cleanup(); process.exit(0); }
-  if (first.halted) { console.error("watchguard: cap breached — halting loop"); cleanup(); process.exit(3); }
   let current = first.nextState;
   const tick = () => {
     try {
       const r = runCheck(opt, current, { loopMode: true });
       current = r.nextState;
-      if (r.halted) { console.error("watchguard: cap breached — halting loop"); cleanup(); process.exit(3); }
     } catch (e) { console.error(`watchguard check failed: ${e && e.stack || e}`); }
   };
   if (!opt.dryRun && !existsSync(WATCH_STATE)) writeFileSync(WATCH_STATE, JSON.stringify(current, null, 2) + "\n");
