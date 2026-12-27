@@ -3,7 +3,7 @@
 No machine-fixable blockers remain. G1–G9 are complete; see `logs/FINAL-REPORT-v0.2.0.md` and `docs/OWNER-ACTIONS.md`.
 
 ## Owner-only actions (not blockers; not auto-done)
-- Publish the v0.2.0 draft GitHub release: https://github.com/morshedmilton/blood-idm/releases/tag/untagged-34733ccdd7f35646bd6d — `gh release edit v0.2.0 --draft=false`.
+- Publish the v0.2.0 draft GitHub release: https://github.com/morshedmilton/blood-idm/releases/tag/untagged-202ad2de89ed7935daf5 — `gh release edit v0.2.0 --draft=false`.
 - Confirm or reject ADR 0003 (.NET 10 WinForms + WebView2 shell exception): `docs/adr/0003-webview2-shell-host-exception.md`.
 - Re-enable Windows Firewall (currently OFF on all profiles), admin shell: `netsh advfirewall set allprofiles state on`.
 - Submit extensions to Firefox AMO and Edge Add-ons ($0 plan): `docs/store-listing/owner-actions.md`.

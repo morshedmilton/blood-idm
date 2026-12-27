@@ -19,7 +19,7 @@ Read `AUTOLOOP.md` and `BLOCKED.md` before continuing work. The loop keeps runni
 
 - Work is **v0.2.0-final**: PJ, PK, PL, PM and G1–G9 complete; independent verifier cross-check in `logs/verifier-independent.md`; final report `logs/FINAL-REPORT-v0.2.0.md`.
 - Final artifacts (SHA-256): `BloodIDM.exe` 2,621,440 B `b864910d...`; `blood-nmh.exe` 612,864 B `1312919b...`; `BloodIDM-Shell.exe` 50,111,195 B `1a73edac...`; `BloodIDM-Setup-0.2.0.exe` 48,542,908 B `e68b30b5...`; extension zips `7c9e89e7...` (Chrome) and `95a66f0f...` (Firefox) — full hashes in `STATE.json` / `docs/release-notes-v0.2.0.md`.
-- Tag `v0.2.0` re-pointed to final commit; **draft** GitHub release (isDraft=true) with final installer + extension zips: https://github.com/morshedmilton/blood-idm/releases/tag/untagged-34733ccdd7f35646bd6d — owner publishes only.
+- Tag `v0.2.0` re-pointed to final commit; **draft** GitHub release (isDraft=true) with final installer + extension zips: https://github.com/morshedmilton/blood-idm/releases/tag/untagged-202ad2de89ed7935daf5 — owner publishes only.
 - Evidence: `logs/full-matrix.md` (single run 12/12 PASS, 345.7 s: cold native 150, nmh 33, UI 73, ext 62, lint, build, spike 12, fuzz, ACL regression, Firefox 5/5, 1 GiB HTTP+TLS pd-gate); `logs/g1-native.md` + CI run `52180448242`; `logs/g2-acl.md`; `logs/browser-matrix.md` (20/20 de-elevated Chrome); `logs/firefox-runtime.md` (5/5); `logs/g4-tls.md`; `logs/install-smoke-fresh.md` (final installer); `logs/pl-shell-smoke.json` (33/33 rebuilt shell).
 - `STATE.json`: phase `v0.2.0-final`, gates P0..PM done, finalGates G1..G9 done, blockers owner-only.
 - Product: v0.2.0 draft (last published v0.1.0); engine/NMH/API 100% Blood; shell is .NET exception (ADR 0003 Proposed, owner decision).

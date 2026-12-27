@@ -43,3 +43,45 @@ Hourly summary cards from scripts/watchguard.mjs (heartbeat JSONL: logs/watchgua
 - Spend: $0 / $120
 - Caps: 12h wall clock, 3 consecutive gate failures
 
+## Watchguard card — 2026-12-27T21:12:22.430Z
+
+- Verdict: **ALIVE** — signal moved since last check
+- Phase: G1-G5 (status=running, stepRunning=true); run started 2026-12-27T21:11:51.105Z
+- Newest source mtime: 2026-12-27T21:11:51.039Z (scripts\watchguard.mjs)
+- Git: HEAD 58341a7 (64 commits)
+- Hook-state: 2026-12-27T10:54:22.957Z (sess_0e64b2a4-9712-45b9-8e20-574e99adf352.json)
+- STATE.json: phase=v0.2.0-ready, currentTask=v0.2.0 draft release prepared (owner publishes; ADR 0003 owner confirmation pending), lastGreenCommit=fccbbba
+- Run-state: phase=G1-G5, status=running, stepRunning=true, consecutiveFailures=0, backoffUntil=none
+- Movement: moved=true, idle=0m, lastMovementAt=2026-12-27T21:12:22.430Z
+- Recoveries: 0 total; 0 in G1-G5 (caps: 3/phase, 6 total)
+- Spend: $0 / $240
+- Caps: 12h wall clock, 3 consecutive gate failures
+
+## Watchguard card — 2026-12-27T22:12:36.570Z
+
+- Verdict: **ALIVE** — signal moved since last check
+- Phase: G1-G5 (status=running, stepRunning=true); run started 2026-12-27T21:11:51.105Z
+- Newest source mtime: 2026-12-27T22:11:04.292Z (scripts\firefox-runtime.mjs)
+- Git: HEAD e4b223a (69 commits)
+- Hook-state: 2026-12-27T10:54:22.957Z (sess_0e64b2a4-9712-45b9-8e20-574e99adf352.json)
+- STATE.json: phase=v0.2.0-ready, currentTask=v0.2.0 draft release prepared (owner publishes; ADR 0003 owner confirmation pending), lastGreenCommit=fccbbba
+- Run-state: phase=G1-G5, status=running, stepRunning=true, consecutiveFailures=0, backoffUntil=none
+- Movement: moved=true, idle=0m, lastMovementAt=2026-12-27T22:12:36.570Z
+- Recoveries: 0 total; 0 in G1-G5 (caps: 3/phase, 6 total)
+- Spend: $0 / $240
+- Caps: 12h wall clock, 3 consecutive gate failures
+
+## Watchguard card — 2026-12-27T23:12:36.634Z
+
+- Verdict: **ALIVE** — signal moved since last check
+- Phase: G1-G5 (status=running, stepRunning=true); run started 2026-12-27T21:11:51.105Z
+- Newest source mtime: 2026-12-27T23:07:04.842Z (docs\KNOWN-LIMITATIONS.md)
+- Git: HEAD 0d2054d (75 commits)
+- Hook-state: 2026-12-27T10:54:22.957Z (sess_0e64b2a4-9712-45b9-8e20-574e99adf352.json)
+- STATE.json: phase=v0.2.0-ready, currentTask=v0.2.0 draft release prepared (owner publishes; ADR 0003 owner confirmation pending), lastGreenCommit=fccbbba
+- Run-state: phase=G1-G5, status=running, stepRunning=true, consecutiveFailures=0, backoffUntil=none
+- Movement: moved=true, idle=0m, lastMovementAt=2026-12-27T23:12:36.634Z
+- Recoveries: 0 total; 0 in G1-G5 (caps: 3/phase, 6 total)
+- Spend: $0 / $240
+- Caps: 12h wall clock, 3 consecutive gate failures
+

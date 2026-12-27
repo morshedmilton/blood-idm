@@ -1,5 +1,7 @@
 # Blood IDM v0.2.0 — default-path install / uninstall smoke
 
+> **Historical (pre-G7 rebuild):** the SHA-256 values below are for earlier build artifacts. Final hashes: `docs/release-notes-v0.2.0.md` / `logs/FINAL-REPORT-v0.2.0.md`.
+
 - Date (UTC): 2026-12-28
 - Installer: `dist/BloodIDM-Setup-0.2.0.exe` — 48,543,069 bytes, SHA-256 `C9A6B03619B6B9670F1CCF10B577C1581447FC745FBCA609987AA36E6C54BD9D` (ISCC 6 compile exit 0, `Successful compile (8.641 sec)`).
 - Package built from current build artifacts: `build/BloodIDM.exe` sha256 `A071B4EC6FEE53BC64A7881115348CCAF7F806349047A769996EA837AB546FF8`, `build/BloodIDM-Shell.exe` sha256 `9255A3FF38A658DAF4450AE3609CC41BBE41612E162944DFE744CF143130C13B`, `build/blood-nmh.exe` sha256 `28CD2B2DF235E2E69F5192D8D2FA83076E63A7EF7762C02C315A3E3775EF86F5`.

@@ -1,5 +1,7 @@
 # Blood IDM — P2 triage (final, v0.2.0)
 
+> **Historical (pre-G7 rebuild):** the SHA-256 values below are for earlier build artifacts. Final hashes: `docs/release-notes-v0.2.0.md` / `logs/FINAL-REPORT-v0.2.0.md`.
+
 - Date (UTC): 2026-12-28
 - Scope: all 8 documented P2 findings in `logs/hardening-review.md` (H-03..H-08, H-09 plus H-02/H-07 context; H-08 is the shell P2).
 - No commit/tag/push made by PM; root owns git.

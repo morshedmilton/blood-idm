@@ -1,5 +1,7 @@
 # Blood IDM v0.2.0 — AV / SmartScreen scan
 
+> **Historical (pre-G7 rebuild):** the SHA-256 values below are for earlier build artifacts. Final hashes: `docs/release-notes-v0.2.0.md` / `logs/FINAL-REPORT-v0.2.0.md`.
+
 - Date (UTC): 2026-12-28
 - Scanner: Windows Defender `C:\Program Files\Windows Defender\MpCmdRun.exe` custom scan (`-Scan -ScanType 3 -File <path> -DisableRemediation`).
 - Command pattern: `MpCmdRun.exe -Scan -ScanType 3 -File "<absolute path>" -DisableRemediation`; exit code captured after each.

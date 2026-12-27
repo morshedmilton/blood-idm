@@ -19,8 +19,8 @@ Machine: Windows x64, Blood 0.0.25 (`blood 0.0.25 (#02fef4fd, store vintage #e48
   PATH if `blood` is not already found, runs `blood %*` from the repo root, returns its exit code.
 - `.github/workflows/ci.yml` — added `native-windows` job on `windows-latest` (pinned
   Blood 0.0.25 installer from upstream release tag, then `scripts\native.cmd test`) and
-  `workflow_dispatch`. Not pushed/triggered (root owns git).
-- `docs/KNOWN-LIMITATIONS.md` — SDK requirement, bare `blood test` caveat, CI unexecuted note.
+  `workflow_dispatch`. Pushed by root; CI run 52180448242 green (native-windows 150/150; Ubuntu blood check ok).
+- `docs/KNOWN-LIMITATIONS.md` — SDK requirement, bare `blood test` caveat, CI setup.
 
 ## Repro before fix
 
@@ -62,7 +62,7 @@ concurrent G4 edit settling; see appended section below once re-run.
 
 - Bare `blood test` without `native.cmd` still fails to link (wrapper sets LIB/INCLUDE).
 - Windows SDK 10 is still required on the machine; not vendored.
-- CI job added but not executed (no git push/trigger by this agent).
+- CI job executed by root push: run 52180448242 green (native-windows cold 150/150; Ubuntu blood check ok).
 
 ## Final rerun after G4 fix settled (2026-12-28 ~03:46, clean env)
 

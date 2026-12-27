@@ -4,7 +4,7 @@
 
 ## 1. Publish the draft release (owner)
 
-- Draft release URL: https://github.com/morshedmilton/blood-idm/releases/tag/untagged-34733ccdd7f35646bd6d
+- Draft release URL: https://github.com/morshedmilton/blood-idm/releases/tag/untagged-202ad2de89ed7935daf5
 - Tag: `v0.2.0` (re-pointed to the final commit). Draft is verified `isDraft=true` on GitHub with these 3 assets (GitHub digests match local files):
   - `BloodIDM-Setup-0.2.0.exe` — 48,542,908 B — sha256 `e68b30b5486d01eb4a5be5de118c8e78fe3cea7408c816507519e408060e5fd7`
   - `BloodIDM-Extension-Chrome-v0.2.0.zip` — 194,510 B — sha256 `7c9e89e7bc24500a4d18bae4bc223cb7738773e07476423c240d0e3a2d26b826`

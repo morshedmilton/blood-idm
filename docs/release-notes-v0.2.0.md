@@ -1,7 +1,7 @@
 # Blood IDM v0.2.0 — draft release notes
 
 > Status: **final draft, not published** — tag `v0.2.0` and the draft GitHub release with final assets are ready; publishing is the owner's action.
-> Date: `D` · Windows 10/11 x64 · Chrome + Firefox
+> Date: 2026-12-28 · Windows 10/11 x64 · Chrome + Firefox
 
 ## Highlights
 - **HTTPS downloads (PJ):** TLS 1.3 downloads through the Blood engine with system trust-store validation, hostname/expiry/chain checks and no plaintext fallback; works with resume, pause and speed limits.
@@ -58,7 +58,7 @@ This release is **not code-signed**: `Get-AuthenticodeSignature` reports `NotSig
 - **Unsigned binaries** — SmartScreen unknown-publisher warning; code signing is an optional owner action.
 
 ## Owner actions before/at publish
-1. **Publish the draft release** (`docs/OWNER-ACTIONS.md`): https://github.com/morshedmilton/blood-idm/releases/tag/untagged-34733ccdd7f35646bd6d — `gh release edit v0.2.0 --draft=false`. Do not publish before checking assets match the SHA-256 table above.
+1. **Publish the draft release** (`docs/OWNER-ACTIONS.md`): https://github.com/morshedmilton/blood-idm/releases/tag/untagged-202ad2de89ed7935daf5 — `gh release edit v0.2.0 --draft=false`. Do not publish before checking assets match the SHA-256 table above.
 2. Confirm or reject **ADR 0003** (.NET shell exception).
 3. **Re-enable Windows Firewall** (currently OFF): `netsh advfirewall set allprofiles state on`.
 4. Submit extensions to **Firefox AMO** and **Edge Add-ons** (free plan); Chromium users get the zip.

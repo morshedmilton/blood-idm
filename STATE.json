@@ -32,7 +32,7 @@
   "lastGreenCommit": "0d2054d",
   "updated": "2026-12-28",
   "blockers": [
-    "Owner-only: publish the v0.2.0 draft GitHub release (tag v0.2.0, 3 final assets, isDraft=true): https://github.com/morshedmilton/blood-idm/releases/tag/untagged-34733ccdd7f35646bd6d — gh release edit v0.2.0 --draft=false",
+    "Owner-only: publish the v0.2.0 draft GitHub release (tag v0.2.0, 3 final assets, isDraft=true): https://github.com/morshedmilton/blood-idm/releases/tag/untagged-202ad2de89ed7935daf5 — gh release edit v0.2.0 --draft=false",
     "Owner-only: confirm or reject ADR 0003 (.NET 10 WinForms + WebView2 shell exception to ADR 0001); see docs/adr/0003-webview2-shell-host-exception.md.",
     "Owner-only: Windows Firewall is OFF for all profiles on this machine — run (admin): netsh advfirewall set allprofiles state on",
     "Owner-only: submit extensions to Firefox AMO and Edge Add-ons ($0 plan); Chrome/Brave/Vivaldi get zip + Load unpacked — docs/store-listing/owner-actions.md.",
@@ -85,7 +85,7 @@
     "version": "0.2.0",
     "tag": "v0.2.0",
     "draft": true,
-    "draftUrl": "https://github.com/morshedmilton/blood-idm/releases/tag/untagged-34733ccdd7f35646bd6d",
+    "draftUrl": "https://github.com/morshedmilton/blood-idm/releases/tag/untagged-202ad2de89ed7935daf5",
     "assets": [
       "BloodIDM-Setup-0.2.0.exe",
       "BloodIDM-Extension-Chrome-v0.2.0.zip",

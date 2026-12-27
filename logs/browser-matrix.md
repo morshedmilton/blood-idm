@@ -1,6 +1,6 @@
 # PK-2 browser takeover matrix - 20 real sites
 
-Status: complete - updated 2026-12-27T22:49:58.522Z
+Status: complete - updated 2026-12-27T23:50:53.050Z
 
 Command: `node tests/browser_matrix.mjs`
 
@@ -8,8 +8,8 @@ Command: `node tests/browser_matrix.mjs`
 
 - Browser: Chrome/159.0.8154.113 (headless=new, real Chrome from `C:\Program Files\Google\Chrome\Application\chrome.exe`), isolated `--user-data-dir` under `tests/fixtures/pk-matrix/run/chrome-profile` (removed after the run unless --keep-profile).
 - Extension: unpacked `ext/dist/chrome`, loaded with CDP `Extensions.loadUnpacked` (required on Chrome 137+: `--load-extension` is ignored by branded Chrome). Manifest key derived ID `caggjiglglibaojhnehgfphmopcmapab`; CDP returned `caggjiglglibaojhnehgfphmopcmapab`.
-- Native host: `E:\! Don't Sleep\Blood IDM\nmh\manifests\blood-nmh.exe` (sha256 `5bedc888ab85ef0bf9c8866e5b21325f975ec1d98547bef289191ba09b00150a`, 612864 bytes) - resolved from the repo manifest `E:\! Don't Sleep\Blood IDM\nmh\manifests\com.bloodidm.nmh.chrome.json` (path `E:\! Don't Sleep\Blood IDM\nmh\manifests\blood-nmh.exe`), the manifest the HKCU key points to.
-- Engine: `E:\! Don't Sleep\Blood IDM\build\BloodIDM-acl.exe` (sha256 `c8132f583c056959f511de2be6b8c99115e0345bd48b28624d6ab8e526fe3458`, 2620928 bytes), started elevated (inherits the admin test runner token) with LOCALAPPDATA=<run>/LocalAppData and USERPROFILE=<run>, so engine data and downloads (<run>/Downloads/BloodIDM/...) are isolated.
+- Native host: `E:\! Don't Sleep\Blood IDM\nmh\manifests\blood-nmh.exe` (sha256 `1312919baab2e59bfeb874fe001a8100b50c5176272c6f27a38f93919d2d5cda`, 612864 bytes) - resolved from the repo manifest `E:\! Don't Sleep\Blood IDM\nmh\manifests\com.bloodidm.nmh.chrome.json` (path `E:\! Don't Sleep\Blood IDM\nmh\manifests\blood-nmh.exe`), the manifest the HKCU key points to.
+- Engine: `E:\! Don't Sleep\Blood IDM\build\BloodIDM.exe` (sha256 `b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9`, 2621440 bytes), started elevated (inherits the admin test runner token) with LOCALAPPDATA=<run>/LocalAppData and USERPROFILE=<run>, so engine data and downloads (<run>/Downloads/BloodIDM/...) are isolated.
 - api.json ACL (read-only audit, no harness grant): `E:\! Don't Sleep\Blood IDM\tests\fixtures\pk-matrix\run\LocalAppData\BloodIDM\api.json OWNER RIGHTS:(F) NT AUTHORITY\INTERACTIVE:(R) Successfully processed 1 files; Failed processing 0 files`
 - HKCU registry: NOT modified. `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.bloodidm.nmh` points at repo manifest `E:\! Don't Sleep\Blood IDM\nmh\manifests\com.bloodidm.nmh.chrome.json` before and after the run; the real host `E:\! Don't Sleep\Blood IDM\nmh\manifests\blood-nmh.exe` is used. No harness proxy.
 - Chrome launch: temporary Scheduled Task `BloodIdmPkMatrixChrome` with /RL LIMITED /IT launches Chrome with a Medium-integrity token (Administrators deny-only, de-elevated); the task launcher sets LOCALAPPDATA to the isolated run dir, which the native host inherits (USERPROFILE/TEMP inherited). No env proxy, no ACL grant, no registry override.
@@ -56,18 +56,18 @@ Command: `node tests/browser_matrix.mjs`
 
 | Row | Page | Badge text | ms | Tab title |
 |---|---|---|---|---|
-| 15-media-w3-video | `https://www.w3schools.com/html/html5_video.asp` | 1 | 1087 | HTML Video |
-| 16-media-w3-audio | `https://www.w3schools.com/html/html5_audio.asp` | 1 | 1554 | HTML Audio |
-| 17-media-hlsjs-demo | `https://hlsjs.video-dev.org/demo/` | 3 | 2063 | hls.js demo |
-| 18-media-mdn-video | `https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/video` | 1 | 2071 | <video> HTML video embed element - HTML - MDN |
-| 19-media-soundhelix | `https://www.soundhelix.com/audio-examples` | 17 | 2575 | Audio Examples - SoundHelix |
+| 15-media-w3-video | `https://www.w3schools.com/html/html5_video.asp` | 1 | 527 | HTML Video |
+| 16-media-w3-audio | `https://www.w3schools.com/html/html5_audio.asp` | 1 | 515 | HTML Audio |
+| 17-media-hlsjs-demo | `https://hlsjs.video-dev.org/demo/` | 3 | 2043 | hls.js demo |
+| 18-media-mdn-video | `https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/video` | 3 | 2064 | <video> HTML video embed element - HTML - MDN |
+| 19-media-soundhelix | `https://www.soundhelix.com/audio-examples` | 1 | 2056 | Audio Examples - SoundHelix |
 
 ## E_DUPLICATE (duplicate add)
 
-- Triggered while row `11-alpine-iso` job `11` was `connecting`: second chrome.downloads.download of the same URL (browser download id 23).
+- Triggered while row `11-alpine-iso` job `11` was `connecting`: second chrome.downloads.download of the same URL (browser download id 25).
 - Engine job count before/after: 11 / 11 (unchanged = no second job).
-- Extension chrome.storage.session.lastDuplicate: `{"at":1798411710149,"jobId":"11","url":"https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/alpine-standard-3.22.0-x86_64.iso"}`.
-- Second browser download events: `[{"t":1798411710141,"kind":"created","id":23,"url":"https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/alpine-standard-3.22.0-x86_64.iso","filename":"","state":"in_progress","totalBytes":281018368},{"t":1798411710142,"kind":"changed","id":23,"delta":{"canResume":true,"paused":true}},{"t":1798411710148,"kind":"changed","id":23,"delta":{"canResume":false,"error":"USER_CANCELED","filename":"E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\BrowserDL\\alpine-standard-3.22.0-x86_64.iso","state":"interrupted"}}]` -> interrupted=true, error=USER_CANCELED.
+- Extension chrome.storage.session.lastDuplicate: `{"at":1798415367296,"jobId":"11","url":"https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/alpine-standard-3.22.0-x86_64.iso"}`.
+- Second browser download events: `[{"t":1798415367291,"kind":"created","id":25,"url":"https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/alpine-standard-3.22.0-x86_64.iso","filename":"","state":"in_progress","totalBytes":281018368},{"t":1798415367292,"kind":"changed","id":25,"delta":{"canResume":true,"paused":true}},{"t":1798415367296,"kind":"changed","id":25,"delta":{"canResume":false,"error":"USER_CANCELED","filename":"E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\pk-matrix\\run\\BrowserDL\\alpine-standard-3.22.0-x86_64.iso","state":"interrupted"}}]` -> interrupted=true, error=USER_CANCELED.
 - Result: PASS
 
 ## Findings / notes
