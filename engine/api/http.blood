@@ -71,7 +71,7 @@ pub fn write_api_descriptor(h: bloodidm.queue.EngineHandle, port: u16, token: st
     s.push(",\"pid\":")
     std.text.push_u64(mut s, bloodidm.os.current_pid().to_u64())
     s.push("}")
-    bloodidm.os.write_owner_only(api_path(h), s)?
+    bloodidm.os.write_api_readable(api_path(h), s)?
 }
 
 pub fn delete_api_descriptor(h: bloodidm.queue.EngineHandle) -> () needs { std.sys.Fs } {

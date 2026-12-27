@@ -4,6 +4,7 @@ namespace bloodidm.os
 pub shareable service bloodidm.os {
     fn free_space(path: str) -> u64 fails { std.sys.IoError };
     fn write_owner_only(path: str, bytes: [u8]) -> () fails { std.sys.IoError };
+    fn write_api_readable(path: str, bytes: [u8]) -> () fails { std.sys.IoError };
     fn current_pid() -> u32;
     fn known_downloads_dir() -> str;
     fn pid_alive(pid: u32) -> bool;
@@ -78,6 +79,51 @@ pub layer bloodidm.os.Live: bloodidm.os needs { std.sys.Fs, bloodidm.os.Kernel32
                     let sd_out: [u64; 1] = [0u64; 1]
                     let sd_size: [u32; 1] = [0u32; 1]
                     let ok: i32 = Advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorA(c"D:P(A;;GA;;;OW)", 1u32, mut sd_out, mut sd_size)
+                    if ok == 0 {
+                        let code: u32 = Kernel32.GetLastError()
+                        Result<(), std.sys.IoError>.Err {
+                            error: std.sys.io(std.sys.IoKind.Other { code: code.to_i32() }, path),
+                        }
+                    } else {
+                        let sd: u64 = sd_out[0]
+                        let set_ok: i32 = Advapi32.SetFileSecurityA(cpath, 4u32, sd)
+                        let set_err: u32 = if set_ok == 0 { Kernel32.GetLastError() } else { 0u32 }
+                        let _ = Kernel32.LocalFree(sd)
+                        if set_ok == 0 {
+                            Result<(), std.sys.IoError>.Err {
+                                error: std.sys.io(std.sys.IoKind.Other { code: set_err.to_i32() }, path),
+                            }
+                        } else {
+                            Result<(), std.sys.IoError>.Ok { value: () }
+                        }
+                    }
+                }
+            }
+        }
+        match move outcome {
+            .Ok(_) => (),
+            .Err(e) => fail e,
+        }
+    }
+
+    // api.json is read by the de-elevated browser native-messaging host. The engine may be
+    // elevated (owner BUILTIN\Administrators), so the owner-only DACL blocks that host with
+    // UnauthorizedAccessException. Grant read to Interactive Users (IU) in addition to the
+    // owner. Credentials and other secrets keep using write_owner_only.
+    fn write_api_readable(path: str, bytes: [u8]) -> () fails { std.sys.IoError } {
+        std.sys.Fs.write_atomic(path, bytes)?
+        let outcome: Result<(), std.sys.IoError> = provide { std.mem.Arena } {
+            let cp: Result<std.ffi.CStr, std.sys.IoError> = try {
+                Result<std.ffi.CStr, std.sys.IoError>.Ok { value: cstr_or_invalid(path)? }
+            } catch {
+                e => Result<std.ffi.CStr, std.sys.IoError>.Err { error: e },
+            }
+            match move cp {
+                .Err(e) => Result<(), std.sys.IoError>.Err { error: e },
+                .Ok(cpath) => {
+                    let sd_out: [u64; 1] = [0u64; 1]
+                    let sd_size: [u32; 1] = [0u32; 1]
+                    let ok: i32 = Advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorA(c"D:P(A;;GA;;;OW)(A;;GR;;;IU)", 1u32, mut sd_out, mut sd_size)
                     if ok == 0 {
                         let code: u32 = Kernel32.GetLastError()
                         Result<(), std.sys.IoError>.Err {

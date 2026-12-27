@@ -6,6 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import http from 'node:http';
 import https from 'node:https';
+import os from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -15,10 +16,12 @@ const RUN = path.join(FIX, 'run');
 const OUT = path.join(ROOT, 'logs', 'browser-matrix.md');
 const EVID = path.join(FIX, 'evidence.json');
 const EXT = path.join(ROOT, 'ext', 'dist', 'chrome');
-const ENGINE = path.join(ROOT, 'build', 'BloodIDM.exe');
+const ENGINE = process.env.BLOODIDM_ENGINE || path.join(ROOT, 'build', 'BloodIDM.exe');
 const NMH = path.join(ROOT, 'nmh', 'manifests', 'blood-nmh.exe');
+const REPO_MANIFEST = path.join(ROOT, 'nmh', 'manifests', 'com.bloodidm.nmh.chrome.json');
 const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const REG_KEY = 'HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\com.bloodidm.nmh';
+const CHROME_TASK = 'BloodIdmPkMatrixChrome';
 const argv = process.argv.slice(2);
 const onlyArg = argv.find((a) => a.startsWith('--only='));
 const only = onlyArg ? onlyArg.slice(7).split(',').map((s) => s.trim()).filter(Boolean) : null;
@@ -79,7 +82,7 @@ function derivedChromeId(manifestPath) {
 }
 
 const evidence = { startedAt: nowIso(), command: 'node tests/browser_matrix.mjs' + (argv.length ? ' ' + argv.join(' ') : ''), rows: [], probes: {} };
-let engine = null, chromeProc = null, B = null, S = null, desc = null, origManifest = '', swapped = false;
+let engine = null, chromePid = null, chromeLauncher = '', B = null, S = null, desc = null, origManifest = '';
 let engStderr = '', chromeStderr = '';
 const knownJobIds = new Set();
 const nmhPids = new Set();
@@ -267,7 +270,8 @@ async function runRow(row) {
 }
 
 async function main() {
-  fs.rmSync(RUN, { recursive: true, force: true });
+  cleanupChrome();
+  fs.rmSync(RUN, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
   fs.mkdirSync(path.join(RUN, 'LocalAppData'), { recursive: true });
   fs.mkdirSync(path.join(RUN, 'Temp'), { recursive: true });
   fs.mkdirSync(path.join(RUN, 'Downloads'), { recursive: true });
@@ -285,36 +289,16 @@ async function main() {
   const qr = sh('reg', ['query', REG_KEY, '/ve']);
   const mreg = (qr.stdout || '').match(/REG_SZ\s+(.+)/);
   origManifest = mreg ? mreg[1].trim() : '';
-  evidence.registry = { key: REG_KEY, originalManifest: origManifest };
+  const repoManifestAbs = path.resolve(REPO_MANIFEST);
+  if (!origManifest || path.resolve(origManifest).toLowerCase() !== repoManifestAbs.toLowerCase()) {
+    throw new Error('HKCU Chrome native-messaging registry must point at ' + repoManifestAbs + ' (found: ' + origManifest + '); harness does not override HKCU');
+  }
+  const repoNmhManifest = JSON.parse(fs.readFileSync(REPO_MANIFEST, 'utf8'));
+  const repoManifestHost = path.resolve(path.dirname(REPO_MANIFEST), repoNmhManifest.path);
+  if (repoManifestHost.toLowerCase() !== path.resolve(NMH).toLowerCase()) throw new Error('repo manifest host ' + repoManifestHost + ' != ' + NMH);
+  evidence.registry = { key: REG_KEY, originalManifest: origManifest, repoManifest: REPO_MANIFEST, hostFromManifest: repoManifestHost, overridden: false };
 
-  const csFile = path.join(RUN, 'bin', 'pk-nmh-proxy.cs');
-  const proxyExe = path.join(RUN, 'bin', 'pk-nmh-proxy.exe');
-  const cs = [
-    'using System; using System.Diagnostics; using System.IO; using System.Text; using System.Threading;',
-    'class PkNmhProxy { static string Q(string a){ return "\\\"" + a.Replace("\\\"", "\\\\\\\"") + "\\\""; }',
-    ' static int Main(string[] a){',
-    '  string d=AppDomain.CurrentDomain.BaseDirectory;',
-    '  string iso=File.ReadAllText(Path.Combine(d,"pk-localappdata.txt")).Trim();',
-    '  string tg=File.ReadAllText(Path.Combine(d,"pk-nmh-target.txt")).Trim();',
-    '  var sb=new StringBuilder(); for(int i=0;i<a.Length;i++){ if(i>0) sb.Append(" "); sb.Append(Q(a[i])); }',
-    '  var psi=new ProcessStartInfo(tg, sb.ToString()); psi.UseShellExecute=false; psi.RedirectStandardInput=true; psi.RedirectStandardOutput=true; psi.RedirectStandardError=false; psi.CreateNoWindow=true;',
-    '  psi.EnvironmentVariables["LOCALAPPDATA"]=iso;',
-    '  var p=Process.Start(psi);',
-    '  var th=new Thread(delegate(){ try{ Stream si=Console.OpenStandardInput(); Stream so=p.StandardInput.BaseStream; byte[] b=new byte[65536]; int n; while((n=si.Read(b,0,b.Length))>0){ so.Write(b,0,n); so.Flush(); } }catch{} finally{ try{ p.StandardInput.Close(); }catch{} } }); th.IsBackground=true; th.Start();',
-    '  try{ Stream ci=p.StandardOutput.BaseStream; Stream co=Console.OpenStandardOutput(); byte[] b=new byte[65536]; int n; while((n=ci.Read(b,0,b.Length))>0){ co.Write(b,0,n); co.Flush(); } }catch{}',
-    '  p.WaitForExit(); return p.ExitCode;',
-    ' }',
-    '}',
-  ].join('\n');
-  fs.writeFileSync(csFile, cs);
-  const csc = sh('C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe', ['/nologo', '/out:' + proxyExe, csFile]);
-  evidence.proxy = { compileExit: csc.status, compileOut: (csc.stdout || '').slice(0, 500), exe: proxyExe };
-  if (csc.status !== 0) throw new Error('csc failed: ' + (csc.stdout || '') + (csc.stderr || ''));
   const isoDir = path.join(RUN, 'LocalAppData');
-  fs.writeFileSync(path.join(RUN, 'bin', 'pk-localappdata.txt'), isoDir);
-  fs.writeFileSync(path.join(RUN, 'bin', 'pk-nmh-target.txt'), NMH);
-  const proxyManifest = path.join(RUN, 'bin', 'pk-nmh-manifest.json');
-  fs.writeFileSync(proxyManifest, JSON.stringify({ name: 'com.bloodidm.nmh', description: 'Blood IDM native messaging host', path: proxyExe, type: 'stdio', allowed_origins: ['chrome-extension://' + derivedId + '/'] }, null, 2));
 
   const isoEnv = { ...BASE_ENV, LOCALAPPDATA: isoDir, USERPROFILE: RUN, TEMP: path.join(RUN, 'Temp'), TMP: path.join(RUN, 'Temp') };
   fs.rmSync(path.join(isoDir, 'BloodIDM', 'api.json'), { force: true });
@@ -325,8 +309,9 @@ async function main() {
   if (!fs.existsSync(descPath)) throw new Error('engine descriptor not written: ' + descPath);
   desc = JSON.parse(fs.readFileSync(descPath, 'utf8'));
   evidence.engine = { pid: engine.pid, port: desc.port, descriptor: descPath, startedAt: nowIso() };
-  const sid = (sh('whoami', ['/user']).stdout.match(/S-1-[0-9-]+/) || [null])[0];
-  if (sid) { const ic = sh('icacls', [descPath, '/grant', '*' + sid + ':(R)']); evidence.engineAclGrant = { sid: sid, exit: ic.status, out: (ic.stdout || '').split('\n')[0] }; }
+  const aclRead = sh('icacls', [descPath]);
+  evidence.engine.apiAcl = { command: 'icacls <api.json> (read-only audit, no /grant)', exit: aclRead.status, output: (aclRead.stdout || '').trim() };
+  if (!/INTERACTIVE:\(R\)/.test(aclRead.stdout || '')) throw new Error('api.json ACL lacks INTERACTIVE read: ' + (aclRead.stdout || ''));
 
   chromeUA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36';
   if (!skipRef) {
@@ -346,20 +331,37 @@ async function main() {
     } catch (e) {}
   }
 
-  const sw = sh('reg', ['add', REG_KEY, '/ve', '/t', 'REG_SZ', '/d', proxyManifest, '/f']);
-  swapped = sw.status === 0;
-  evidence.registry.swappedTo = proxyManifest; evidence.registry.swapExit = sw.status;
-  if (!swapped) throw new Error('registry swap failed: ' + (sw.stdout || '') + (sw.stderr || ''));
-
   const prof = path.join(RUN, 'chrome-profile');
-  chromeProc = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + prof, '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--no-sandbox', '--enable-unsafe-extension-debugging', 'about:blank'], { env: BASE_ENV, stdio: ['ignore', 'pipe', 'pipe'] });
-  chromeProc.stderr.on('data', (d) => { chromeStderr += d; });
+  chromeLauncher = path.join(os.tmpdir(), 'bloodidm-pk-matrix-launch-' + process.pid + '.cmd');
+  const chromeArgs = ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + prof, '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--no-sandbox', '--enable-unsafe-extension-debugging', 'about:blank'];
+  const qarg = (a) => (/[ \t]/.test(a) ? '"' + a + '"' : a);
+  // ponytail: the launcher overrides only LOCALAPPDATA (the native host reads api.json from it).
+  // USERPROFILE and TEMP/TMP stay inherited: Chrome 159 headless + --enable-unsafe-extension-debugging
+  // exits with "DevTools remote debugging requires a non-default data directory" when USERPROFILE is
+  // overridden, and rejects TEMP inside the repo path.
+  const launchLines = [
+    '@echo off',
+    'setlocal DisableDelayedExpansion',
+    'set "LOCALAPPDATA=' + isoDir + '"',
+    '"' + CHROME + '" ' + chromeArgs.map(qarg).join(' '),
+  ];
+  fs.writeFileSync(chromeLauncher, launchLines.join('\r\n') + '\r\n', 'ascii');
+  const taskCreate = sh('schtasks', ['/Create', '/TN', CHROME_TASK, '/TR', chromeLauncher, '/SC', 'ONCE', '/ST', '23:59', '/RL', 'LIMITED', '/IT', '/F']);
+  if (taskCreate.status !== 0) throw new Error('schtasks create failed: ' + (taskCreate.stdout || '') + (taskCreate.stderr || ''));
+  const taskRun = sh('schtasks', ['/Run', '/TN', CHROME_TASK]);
+  if (taskRun.status !== 0) throw new Error('schtasks run failed: ' + (taskRun.stdout || '') + (taskRun.stderr || ''));
+  evidence.chromeLaunch = { method: 'schtasks /RL LIMITED /IT (Medium-integrity token, Administrators deny-only); launcher sets isolated LOCALAPPDATA', task: CHROME_TASK, launcher: chromeLauncher, create: (taskCreate.stdout || '').trim(), run: (taskRun.stdout || '').trim(), env: { LOCALAPPDATA: isoDir, USERPROFILE: '(inherited)', TEMP: '(inherited)' } };
   const portFile = path.join(prof, 'DevToolsActivePort');
-  for (let i = 0; i < 100 && !fs.existsSync(portFile); i++) await sleep(250);
+  for (let i = 0; i < 200 && !fs.existsSync(portFile); i++) await sleep(250);
   if (!fs.existsSync(portFile)) throw new Error('Chrome DevToolsActivePort not written; stderr=' + chromeStderr.slice(-500));
   const bport = fs.readFileSync(portFile, 'utf8').trim().split(/\r?\n/)[0];
   const ver = await (await fetch('http://127.0.0.1:' + bport + '/json/version')).json();
-  evidence.chrome = { browser: ver.Browser, ws: ver.webSocketDebuggerUrl, pid: chromeProc.pid };
+  try {
+    const pidOut = sh('powershell.exe', ['-NoProfile', '-Command', "Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'chrome.exe' -and $_.CommandLine -match 'pk-matrix' -and $_.CommandLine -notmatch '--type=' } | Select-Object -ExpandProperty ProcessId"]);
+    const pids = (pidOut.stdout || '').trim().split(/\r?\n/).map((x) => Number(x)).filter((x) => x > 0);
+    chromePid = pids.length ? pids[0] : null;
+  } catch (e) { chromePid = null; }
+  evidence.chrome = { browser: ver.Browser, ws: ver.webSocketDebuggerUrl, pid: chromePid };
   B = await cdpConnect(ver.webSocketDebuggerUrl);
   const loaded = await B.send('Extensions.loadUnpacked', { path: EXT });
   evidence.chrome.loadUnpacked = loaded.result || loaded;
@@ -380,6 +382,12 @@ async function main() {
   const popupTab = await B.send('Target.createTarget', { url: 'chrome-extension://' + derivedId + '/popup.html' });
   evidence.chrome.popupTab = (popupTab.result && popupTab.result.targetId) || popupTab;
   await sleep(1200);
+  try {
+    const helloRaw = await evalIn("new Promise((resolve) => { const port = chrome.runtime.connectNative('com.bloodidm.nmh'); let done = false; let timer = null; const finish = (o) => { if (done) return; done = true; clearTimeout(timer); try { port.disconnect(); } catch (e) {} resolve(JSON.stringify(o)); }; timer = setTimeout(() => finish({ timeout: true }), 8000); port.onMessage.addListener((m) => { if (m && m.id === 'g2-hello') finish(m); }); port.onDisconnect.addListener(() => { if (!done) finish({ disconnected: true, error: chrome.runtime.lastError ? chrome.runtime.lastError.message : null }); }); port.postMessage({ v: 1, id: 'g2-hello', type: 'request', method: 'hello', params: { client: { name: 'blood-ext-chrome', version: '1.0.0' } } }); })");
+    evidence.nativeHello = JSON.parse(helloRaw || 'null');
+  } catch (e) { evidence.nativeHello = { error: String(e) }; }
+  const helloOk = !!(evidence.nativeHello && evidence.nativeHello.ok && evidence.nativeHello.result && evidence.nativeHello.result.engine && evidence.nativeHello.result.engine.status === 'ready');
+  if (!helloOk) throw new Error('native hello not ready (real host/manifest): ' + JSON.stringify(evidence.nativeHello));
 
   const rowsToRun = ROWS.filter((r) => (!only || only.indexOf(r.id) >= 0) && !(skipBig && r.big));
   for (const row of rowsToRun) {
@@ -443,10 +451,11 @@ function writeOutputs() {
   L.push('');
   L.push('- Browser: ' + (evidence.chrome ? evidence.chrome.browser : 'not launched') + ' (headless=new, real Chrome from ' + q('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe') + '), isolated ' + q('--user-data-dir') + ' under ' + q('tests/fixtures/pk-matrix/run/chrome-profile') + ' (removed after the run unless --keep-profile).');
   L.push('- Extension: unpacked ' + q('ext/dist/chrome') + ', loaded with CDP ' + q('Extensions.loadUnpacked') + ' (required on Chrome 137+: ' + q('--load-extension') + ' is ignored by branded Chrome). Manifest key derived ID ' + q(evidence.binaries.extension.derivedId) + '; CDP returned ' + q(String(evidence.chrome && evidence.chrome.extensionIdReturned)) + '.');
-  L.push('- Native host: ' + q(NMH) + ' (sha256 ' + q(evidence.binaries.nmh.sha256) + ', ' + evidence.binaries.nmh.bytes + ' bytes) - the copy the HKCU manifest resolves to.');
-  L.push('- Engine: ' + q(ENGINE) + ' (sha256 ' + q(evidence.binaries.engine.sha256) + ', ' + evidence.binaries.engine.bytes + ' bytes), started with LOCALAPPDATA=<run>/LocalAppData and USERPROFILE=<run>, so engine data and downloads (<run>/Downloads/BloodIDM/...) are isolated.');
-  L.push('- HKCU registry: during the run ' + q(REG_KEY) + ' points to a harness manifest (<run>/bin/pk-nmh-manifest.json) whose host is a tiny C# proxy (<run>/bin/pk-nmh-proxy.exe). The proxy relays stdin/stdout byte-for-byte to the real nmh with only LOCALAPPDATA overridden to <run>/LocalAppData. Original value ' + q(evidence.registry ? evidence.registry.originalManifest : '') + ' is restored in the finally block.');
-  L.push('- Why the proxy: (a) Chrome launched from this elevated session relaunches itself de-elevated and resets its environment - an envdump native host confirmed the Chrome-spawned host received the real LOCALAPPDATA=C:\\Users\\morsh\\AppData\\Local, not the launch override; (b) the engine running elevated writes api.json owned by BUILTIN\\Administrators with a single OWNER RIGHTS:(F) ACE, which the de-elevated Chrome host cannot read (UnauthorizedAccessException in envdump). The harness grants the logged-in user read on the isolated api.json (icacls) and uses the proxy for env isolation. Both are test-environment artefacts of running elevated; see Findings.');
+  L.push('- Native host: ' + q(NMH) + ' (sha256 ' + q(evidence.binaries.nmh.sha256) + ', ' + evidence.binaries.nmh.bytes + ' bytes) - resolved from the repo manifest ' + q(REPO_MANIFEST) + ' (path ' + q(evidence.registry && evidence.registry.hostFromManifest || '') + '), the manifest the HKCU key points to.');
+  L.push('- Engine: ' + q(ENGINE) + ' (sha256 ' + q(evidence.binaries.engine.sha256) + ', ' + evidence.binaries.engine.bytes + ' bytes), started elevated (inherits the admin test runner token) with LOCALAPPDATA=<run>/LocalAppData and USERPROFILE=<run>, so engine data and downloads (<run>/Downloads/BloodIDM/...) are isolated.');
+  L.push('- api.json ACL (read-only audit, no harness grant): ' + q(String((evidence.engine && evidence.engine.apiAcl && evidence.engine.apiAcl.output) || '').replace(/\s+/g, ' ')));
+  L.push('- HKCU registry: NOT modified. ' + q(REG_KEY) + ' points at repo manifest ' + q(REPO_MANIFEST) + ' before and after the run; the real host ' + q(NMH) + ' is used. No harness proxy.');
+  L.push('- Chrome launch: temporary Scheduled Task ' + q(CHROME_TASK) + ' with /RL LIMITED /IT launches Chrome with a Medium-integrity token (Administrators deny-only, de-elevated); the task launcher sets LOCALAPPDATA to the isolated run dir, which the native host inherits (USERPROFILE/TEMP inherited). No env proxy, no ACL grant, no registry override.');
   L.push('');
   L.push('## Gate summary');
   L.push('');
@@ -459,7 +468,8 @@ function writeOutputs() {
   L.push('| Extension / native host crashes | 0 | engineAlive=' + evidence.engineAliveAtEnd + ', swResponsive=' + evidence.swStillResponsive + ', appErrorEvents=' + (evidence.appErrorEvents ? evidence.appErrorEvents.length : 'n/a') + ' |');
   const pvSum = evidence.postRunVerify;
   L.push('| Post-run re-hash of archived files | all match | ' + (pvSum ? pvSum.ok + '/' + pvSum.checked : 'n/a') + ' |');
-  L.push('| Registry restored to pre-run value | yes | ' + (evidence.registryRestored === true ? 'yes' : String(evidence.registryRestored)) + ' (' + String(evidence.registryValueAfterRun || '') + ') |');
+  L.push('| Registry unchanged during run | yes | ' + (evidence.registryUnchanged === true ? 'yes' : String(evidence.registryUnchanged)) + ' (' + String(evidence.registryValueAfterRun || '') + ') |');
+  L.push('| Native hello (real Chrome extension -> real repo manifest/host -> elevated engine) | engine.status=ready | ' + (evidence.nativeHello && evidence.nativeHello.ok && evidence.nativeHello.result && evidence.nativeHello.result.engine ? evidence.nativeHello.result.engine.status : JSON.stringify(evidence.nativeHello)) + ' |');
   L.push('');
   L.push('## Matrix rows');
   L.push('');
@@ -494,11 +504,11 @@ function writeOutputs() {
   L.push('## Findings / notes');
   L.push('');
   L.push('- Chrome 137+ branded build ignores --load-extension; the real extension was loaded via CDP Extensions.loadUnpacked on the browser websocket with --enable-unsafe-extension-debugging (PK-1 confirmed the same).');
-  L.push('- Chrome launched from an elevated process de-elevates itself; the native host receives the real user environment and a medium-integrity token. Env override on Chrome did not reach the host; a proxy manifest was used only to force the isolated LOCALAPPDATA on the host process (byte-for-byte stdio relay).');
-  L.push('- Engine write_owner_only writes api.json with a single OWNER RIGHTS:(F) ACE. When the engine runs elevated (owner = BUILTIN\\Administrators), a normally-launched (de-elevated) browser native host cannot read the descriptor: hello works but engine.status=unavailable. The harness grants the current user read on the isolated descriptor; this is worth a product fix (explicit user SID ACE or inherit owner) when engine and browser run at different integrity levels.');
+  L.push('- Chrome is launched de-elevated by a temporary /RL LIMITED scheduled task so it does not self-de-elevate/reset the environment; the native host therefore sees the isolated LOCALAPPDATA from the launcher and uses the real repo manifest/host.');
+  L.push('- G2 product fix: engine/os/os.blood write_api_readable writes api.json with SDDL D:P(A;;GA;;;OW)(A;;GR;;;IU), so the elevated engine owner (BUILTIN\\Administrators) plus NT AUTHORITY\\INTERACTIVE read is present. The de-elevated native host reads api.json without any harness icacls grant; credentials.json keeps write_owner_only owner-only.');
   L.push('- Engine naming: HTML/extensionless downloads are saved as the same basename (e.g. Other/download); a later HTML row overwrote the earlier file on disk. The harness archived each row completed file immediately under tests/fixtures/pk-matrix/files/<row>__<name>, recorded its SHA-256 at completion, and post-run re-hashes those archived copies only.');
   L.push('- Full raw evidence (headers, redirect chains, onChanged deltas, timelines, reference fetches): tests/fixtures/pk-matrix/evidence.json.');
-  L.push('- Isolated downloads kept under tests/fixtures/pk-matrix/run/Downloads/BloodIDM/... for re-hashing. HKCU registry value restored to ' + (evidence.registry ? evidence.registry.originalManifest : '') + '.');
+  L.push('- Isolated downloads kept under tests/fixtures/pk-matrix/run/Downloads/BloodIDM/... for re-hashing. HKCU registry value left untouched at ' + (evidence.registry ? evidence.registry.originalManifest : '') + '.');
   L.push('');
   if (rowsRun.some((r) => !r.pass)) {
     L.push('## Failures');
@@ -512,12 +522,13 @@ function writeOutputs() {
 async function cleanup() {
   try { if (S) S.close(); } catch (e) {}
   try { if (B) B.close(); } catch (e) {}
-  killPid(chromeProc && chromeProc.pid);
+  killPid(chromePid);
+  try { sh('schtasks', ['/Delete', '/TN', CHROME_TASK, '/F']); } catch (e) {}
+  if (chromeLauncher) { try { fs.rmSync(chromeLauncher, { force: true }); } catch (e) {} }
   killPid(engine && engine.pid);
   const ck = cleanupChrome();
   evidence.cleanupChromeExit = ck.status;
-  if (swapped && origManifest) { const r = sh('reg', ['add', REG_KEY, '/ve', '/t', 'REG_SZ', '/d', origManifest, '/f']); evidence.registryRestored = r.status === 0; swapped = false; }
-  try { const qr2 = sh('reg', ['query', REG_KEY, '/ve']); const m2 = (qr2.stdout || '').match(/REG_SZ\s+(.+)/); evidence.registryValueAfterRun = m2 ? m2[1].trim() : null; } catch (e) {}
+  try { const qr2 = sh('reg', ['query', REG_KEY, '/ve']); const m2 = (qr2.stdout || '').match(/REG_SZ\s+(.+)/); evidence.registryValueAfterRun = m2 ? m2[1].trim() : null; evidence.registryUnchanged = !!evidence.registry && evidence.registryValueAfterRun === evidence.registry.originalManifest; } catch (e) { evidence.registryUnchanged = false; }
   if (!argv.includes('--keep-profile')) {
     try { fs.rmSync(path.join(RUN, 'chrome-profile'), { recursive: true, force: true }); } catch (e) {}
     try { fs.rmSync(path.join(RUN, 'BrowserDL'), { recursive: true, force: true }); } catch (e) {}

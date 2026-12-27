@@ -27,5 +27,11 @@ test "free_space returns bytes on the temp drive and write_owner_only writes own
         assert std.sys.Fs.exists(path)?
         let back: str = std.sys.Fs.read_text(path)?
         assert back == "secret-bytes"
+        let api_path: str = td.join("api.json")?
+        let api_raw: [u8] = "descriptor-bytes"
+        bloodidm.os.write_api_readable(api_path, api_raw)?
+        assert std.sys.Fs.exists(api_path)?
+        let api_back: str = std.sys.Fs.read_text(api_path)?
+        assert api_back == "descriptor-bytes"
     }
 }
