@@ -85,3 +85,10 @@ Notes:
   (`.gitignore` lines 22-24 negations for `*.lib`, `*.obj`, `*.exp`).
 - Not committed/pushed by G1 (root agent owns git plus CI trigger).
 
+## GitHub Actions CI green (2026-12-27)
+
+- Run `52180448242` at `602c4f8`: **success**.
+- `native-windows` job: Blood 0.0.25 installed from verified release zip, `blood pkg fetch` ok, cold native tests via vendored CRT shim: `ok listed=0 picked=150 executed=150 passed=150 failed=0 skipped=0 refused=0`.
+- `test` job (Ubuntu): upstream `install.sh` 0.0.25, `blood pkg fetch`, `blood check` -> ok. (VM engine refuses host-effect tests on Linux; full cold suite runs in native-windows.)
+- Fixes required on the way: `.gitattributes` pins `nmh/manifests/*.json` to LF (Windows checkout CRLF failed the generator byte comparison); CI runs `blood pkg fetch` before tests; Linux installer replaced the placeholder step.
+- Evidence: https://github.com/morshedmilton/blood-idm/actions/runs/52180448242
