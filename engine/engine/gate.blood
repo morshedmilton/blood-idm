@@ -107,6 +107,20 @@ priv fn run_gate(data_dir: str, downloads_dir: str, ui_root: str, marker_path: s
     ok
 }
 
+// Shared result mapping so both root-store variants (system vs test PEM) report the same exit codes.
+priv fn gate_call(data_dir: str, downloads_dir: str, ui_root: str, marker_path: str) -> Result<bool, GateErr>
+    needs { std.sys.Fs, std.sys.Net, std.sys.Clock, std.sys.Dns, std.sys.Random, bloodidm.os, std.tasks.Tasks, bloodidm.queue.JobExec } {
+    try {
+        Result<bool, GateErr>.Ok { value: run_gate(data_dir, downloads_dir, ui_root, marker_path)? }
+    } catch {
+        bloodidm.queue.AlreadyRunning { .. } => Result<bool, GateErr>.Err { error: GateErr.AlreadyRunning },
+        std.sys.IoError { .. } => Result<bool, GateErr>.Err { error: GateErr.Io },
+        bloodidm.store.StoreError.Corrupt { .. } | bloodidm.store.StoreError.UnsupportedVersion { .. }
+        | bloodidm.store.StoreError.NotComplete { .. } | bloodidm.store.StoreError.SizeMismatch { .. }
+        | bloodidm.store.StoreError.PartMissing { .. } | bloodidm.store.StoreError.BadPath { .. } => Result<bool, GateErr>.Err { error: GateErr.Store },
+    }
+}
+
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Net, std.sys.Clock, std.sys.Dns, std.sys.Random } {
     let args: Vec<str> = std.os.args()
     if args.len() != 4 {
@@ -117,16 +131,28 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Net,
     let downloads_dir: str = args[1].clone()
     let ui_root: str = args[2].clone()
     let marker_path: str = args[3].clone()
-    let r: Result<bool, GateErr> = provide { std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32, std.sys.TlsRoots.Live, bloodidm.queue.LiveExec } {
-        try {
-            Result<bool, GateErr>.Ok { value: run_gate(data_dir.clone(), downloads_dir.clone(), ui_root.clone(), marker_path.clone())? }
-        } catch {
-            bloodidm.queue.AlreadyRunning { .. } => Result<bool, GateErr>.Err { error: GateErr.AlreadyRunning },
-            std.sys.IoError { .. } => Result<bool, GateErr>.Err { error: GateErr.Io },
-            bloodidm.store.StoreError.Corrupt { .. } | bloodidm.store.StoreError.UnsupportedVersion { .. }
-            | bloodidm.store.StoreError.NotComplete { .. } | bloodidm.store.StoreError.SizeMismatch { .. }
-            | bloodidm.store.StoreError.PartMissing { .. } | bloodidm.store.StoreError.BadPath { .. } => Result<bool, GateErr>.Err { error: GateErr.Store },
-        }
+    // Test seam: the gate driver can trust one local root PEM so the TLS fixture,
+    // which is signed by a throwaway CA, can be exercised without touching the OS trust store.
+    let root_pem: Option<str> = std.sys.Env.var("BLOODIDM_TLS_ROOT_PEM".clone())
+    let r: Result<bool, GateErr> = match root_pem {
+        .Some(pem_path) => provide { std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32, std.sys.TlsRoots.Test, bloodidm.queue.LiveExec } {
+            let got: Result<std.bytes.Bytes, GateErr> = try {
+                let pem_text: str = std.sys.Fs.read_text(pem_path.clone())?
+                Result<std.bytes.Bytes, GateErr>.Ok { value: std.text.into_bytes(move pem_text) }
+            } catch {
+                _ => Result<std.bytes.Bytes, GateErr>.Err { error: GateErr.Io },
+            }
+            match got {
+                .Ok(pem) => {
+                    std.sys.TlsRoots.Test.set_pem(pem.view_of())
+                    gate_call(data_dir.clone(), downloads_dir.clone(), ui_root.clone(), marker_path.clone())
+                },
+                .Err(e) => Result<bool, GateErr>.Err { error: e },
+            }
+        },
+        .None => provide { std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32, std.sys.TlsRoots.Live, bloodidm.queue.LiveExec } {
+            gate_call(data_dir.clone(), downloads_dir.clone(), ui_root.clone(), marker_path.clone())
+        },
     }
     match move r {
         .Ok(ok) => if ok { 0u8 } else { 1u8 },

@@ -1,7 +1,7 @@
 {
   "project": "blood-idm",
   "phase": "v0.2",
-  "currentTask": "PJ gate completion (local TLS fixture, 3rd real URL) then PK",
+  "currentTask": "PK real browser E2E (extension IDs, 20-site matrix)",
   "gates": {
     "P0": "blocked",
     "PA": "done",
@@ -13,7 +13,7 @@
     "PG": "done",
     "PH": "done",
     "PI": "done",
-    "PJ": "in-progress",
+    "PJ": "done",
     "PK": "in-progress",
     "PL": "pending",
     "PM": "pending"
@@ -21,9 +21,9 @@
   "lastGreenCommit": "c43904f",
   "updated": "2026-12-27",
   "blockers": [
-    "Native `blood test engine` links only with a local CRT shim (Lib/INCLUDE pointing at TEMP\\blood-msvc-shim + SDK libs); the pure `blood test` default fails with \"could not open legacy_stdio_definitions.lib\". CI/native.cmd needs the same shim.",
+    "Native `blood test`/build links only with a local CRT shim (LIB/INCLUDE pointing at TEMP\\blood-msvc-shim + Windows SDK libs); default link fails with \"could not open legacy_stdio_definitions.lib\". CI/native.cmd needs the same shim.",
     "No C++ desktop workload installed (VS 18.13.12503.80 with 0 components; ScopeCppSDK v15 has no x64 libs), so real WebView2 (.NET/C++) builds and MSVC FFI builds are unavailable; clang-only builds work.",
-    "PK needs a real Chrome (not installed) or Playwright to read a real extension ID and run the 20-site matrix."
+    "PK needs a real Chrome extension load + 20-site matrix; Chrome exists at C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe (earlier note said not installed — verify before PK)."
   ],
-  "pjStatus": "HTTPS wired via tls.io + tls.TrustStore.system(); blood check ok; blood test engine 105/105 with local CRT shim; 2 real HTTPS downloads hash-matched (logs/pj-realworld.md). Not yet done: pd-gate TLS 1GiB/16-part/resume/pause/speed-cap leg and a 3rd real URL."
+  "pjStatus": "done: TLS 1.3 wired via tls.io + tls.TrustStore.system(); blood check ok; blood test engine 105/105 (local CRT shim); 3 public https downloads SHA-256 matched (example.com, pinned GitHub README, jsDelivr jquery 3.7.1); local TLS 1.3 fixture 1 GiB gate (fresh/resume/pause/speed) PASS in logs/pd-gate.md. Gaps: TLS 1.2-only, session resumption, 0-RTT, proxy CONNECT; TLS speed-cap run slower than HTTP (132.3 s vs 36.3 s)."
 }
