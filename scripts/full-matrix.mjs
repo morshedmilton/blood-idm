@@ -14,13 +14,17 @@ const TIMEOUT_MS = 600_000;
 // `cmd` is the exact command line shown in the log; `.cmd` wrappers go through cmd.exe.
 const STEPS = [
   { key: 'check', name: 'blood check', cmd: 'blood check' },
-  { key: 'native', name: 'native blood test', cmd: 'cmd /c scripts\\native.cmd test' },
+  { key: 'native', name: 'native blood test (cold)', cmd: 'cmd /c scripts\\native.cmd test' },
+  { key: 'nmh', name: 'nmh tests', cmd: 'cmd /c scripts\\native.cmd test nmh' },
   { key: 'ui', name: 'ui tests', cmd: 'node --test ui/tests' },
   { key: 'ext', name: 'ext tests', cmd: 'node --test ext/tests' },
+  { key: 'extlint', name: 'ext lint', cmd: 'node ext/scripts/lint.mjs' },
   { key: 'extbuild', name: 'ext build', cmd: 'node ext/scripts/build.mjs' },
   { key: 'spike', name: 'spike tests', cmd: 'cmd /c scripts\\native.cmd test spike' },
   { key: 'fuzz', name: 'nmh fuzz (blood test --fuzz 50 nmh)', cmd: 'cmd /c scripts\\native.cmd test --fuzz 50 nmh' },
-  { key: 'pdgate', name: 'pd-gate (1 GiB e2e)', cmd: 'cmd /c scripts\\pd-gate.cmd' },
+  { key: 'acl', name: 'api.json ACL regression (elevated engine -> de-elevated reader)', cmd: 'pwsh -NoProfile -File tests/acl_regression.ps1 -Engine build\\BloodIDM.exe', timeoutMs: 300_000 },
+  { key: 'firefox', name: 'firefox runtime takeover (5 sites)', cmd: 'node scripts/firefox-runtime.mjs', timeoutMs: 900_000 },
+  { key: 'pdgate', name: 'pd-gate (1 GiB HTTP + TLS e2e)', cmd: 'cmd /c scripts\\pd-gate.cmd', timeoutMs: 900_000 },
 ];
 
 function parseCmd(cmd) {
@@ -36,6 +40,8 @@ function brief(step, raw) {
   if (step.key === 'pdgate') {
     const i = lines.findIndex((l) => l.startsWith('## Summary'));
     picked = i >= 0 ? lines.slice(i) : lines.slice(-20);
+  } else if (step.key === 'firefox' || step.key === 'acl') {
+    picked = lines.slice(-14);
   } else if (step.key === 'fuzz') {
     picked = lines.filter((l) => /^(bloodidm\.nmh\.fuzz|ok |failed |refused )|\b(pass|gap|fail) cases=/.test(l.trim()));
     if (picked.length === 0) picked = lines.slice(-15);
@@ -57,9 +63,16 @@ function metric(step, raw, code) {
   }
   if (step.key === 'extbuild') return s.split('\n').filter((l) => l.startsWith('built ')).join(', ') || `exit ${code}`;
   if (step.key === 'pdgate') {
-    const overall = /Overall HTTP gate: [^\n]+/.exec(s);
+    const overall = /\*\*Overall gate: [^\n*]+\*\*/.exec(s);
     const wall = /Total wall time: [^\n]+/.exec(s);
     return [overall ? overall[0] : 'no overall line', wall ? wall[0] : ''].filter(Boolean).join('; ');
+  }
+  if (step.key === 'firefox') {
+    const g3 = /G3 PASS \{[^\n]+/.exec(s);
+    return g3 ? g3[0] : (code === 0 ? 'PASS' : 'exit ' + code);
+  }
+  if (step.key === 'acl') {
+    return code === 0 ? 'PASS (regression + negative control)' : 'exit ' + code;
   }
   const ok = /ok listed=\d+ picked=\d+ executed=\d+ passed=\d+ failed=\d+[^\n]*/.exec(s);
   return ok ? ok[0] : `exit ${code}`;
@@ -73,7 +86,7 @@ for (const step of STEPS) {
   const res = spawnSync(file, args, {
     cwd: ROOT,
     encoding: 'utf8',
-    timeout: TIMEOUT_MS,
+    timeout: step.timeoutMs || TIMEOUT_MS,
     maxBuffer: 64 * 1024 * 1024,
     env: { ...process.env, MSYS_NO_PATHCONV: '1' },
   });
@@ -124,8 +137,9 @@ results.forEach((r, i) => {
 lines.push('## Notes');
 lines.push('');
 lines.push('- NMH fuzz tests live in `nmh/nmh_fuzz_tests.blood` (`std.Tape`, 8 seeds each by default; `--fuzz 50` runs the candidate search).');
-lines.push('- pd-gate writes its full report to `logs/pd-gate.md`; the block above is its Summary section (1 GiB fixture over loopback HTTP).');
-lines.push('- Native tests run through `scripts/native.cmd` (MSVC environment, `BLOOD_TEST_COHORT=0`).');
+lines.push('- pd-gate writes its full report to `logs/pd-gate.md`; the block above is its Summary section (1 GiB fixture over loopback HTTP + TLS 1.3 fixture, speed-cap scenarios).');
+lines.push('- Native tests run through `scripts/native.cmd` (vendored CRT shim, `BLOOD_TEST_COHORT=0`, `BLOOD_NO_VERDICT_CACHE=1`).');
+lines.push('- ACL regression runs elevated; Firefox runtime uses `.tools/firefox/core/firefox.exe` and `build/BloodIDM.exe` by default.');
 lines.push('');
 
 mkdirSync(OUT_DIR, { recursive: true });

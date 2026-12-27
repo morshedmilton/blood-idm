@@ -7,6 +7,8 @@ REM prompts for it every run (new path = new app). BLOOD_TEST_COHORT=0
 REM keeps tests single-process. BLOOD_NO_VERDICT_CACHE=1 forces every test
 REM to re-execute under the currently installed compiler.
 pushd "%~dp0.." >nul || exit /b 1
+if not defined ProgramFiles(x86) set "ProgramFiles(x86)=C:\Program Files (x86)"
+if not defined ProgramFiles set "ProgramFiles=C:\Program Files"
 set "SHIM=%CD%\tools\crt-shim"
 set "LIB="
 set "INCLUDE="
