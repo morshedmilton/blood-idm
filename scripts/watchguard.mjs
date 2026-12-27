@@ -181,9 +181,7 @@ function evaluate(ctx, prev, opt, now) {
   let lastMovementAtMs = prevMovement;
   if (!prevMovement) lastMovementAtMs = now;              // first check: baseline starts now
   if (moved) lastMovementAtMs = now;                      // signal moved since last check
-  const firstEver = !prev || !prev.fingerprint;
   if (firstEver) lastMovementAtMs = Date.parse(runState.startedAt || "") || now;   // baseline: run start counts as last movement
-  if (firstEver) lastMovementAtMs = Date.parse(runState.startedAt || "") || now;   // baseline: clock start counts as the last movement
   if (startedAtMs && startedAtMs > lastMovementAtMs) lastMovementAtMs = startedAtMs;
   const idleMs = Math.max(0, now - lastMovementAtMs);
   const backoffUntilMs = Date.parse(runState.backoffUntil || "") || 0;
