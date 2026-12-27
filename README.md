@@ -131,7 +131,7 @@ The extension talks to the native messaging host `com.bloodidm.nmh`:
    `"path": "blood-nmh.exe"`, relative to the manifest directory).
 2. Set `allowed_origins` in `nmh\manifests\com.bloodidm.nmh.chrome.json` to your extension's ID
    (`chrome-extension://<id>/`, shown on `chrome://extensions`), and keep
-   `allowed_extensions: ["blood-idm@bloodidm.example"]` for Firefox.
+   `allowed_extensions: ["{bd2f9483-8522-42f4-a849-9ae97a8a22d8}"]` for Firefox.
 3. Register the manifest path in the per-user registry key (details in `nmh\manifests\registry.json`
    and `docs/specs/nmh-protocol.md` §13.4):
    - Chrome: `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.bloodidm.nmh`

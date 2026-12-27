@@ -16,7 +16,7 @@ Listing text for addons.mozilla.org. Source: `ext/src` → build → `ext/dist/f
 | Language | English |
 | Version | 1.0.0 (`ext/dist/firefox/manifest.json`) |
 | Compatibility | Firefox 112.0 and later (`browser_specific_settings.gecko.strict_min_version` = `"112.0"`) |
-| Add-on ID | `{bd2f9483-8522-42f4-a849-9ae97a8a22d8}` (placeholder in the built manifest — confirm before first upload; see [`owner-actions.md`](owner-actions.md)) |
+| Add-on ID | `{bd2f9483-8522-42f4-a849-9ae97a8a22d8}` (permanent PK-1 ID in the built manifest — keep `allowed_extensions` in sync) |
 | License | Apache License 2.0 — https://github.com/morshedmilton/blood-idm/blob/main/LICENSE |
 | Homepage | https://github.com/morshedmilton/blood-idm |
 | Support site / email | https://github.com/morshedmilton/blood-idm/issues |

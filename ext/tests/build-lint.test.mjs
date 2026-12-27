@@ -7,6 +7,9 @@ import { fileURLToPath } from 'node:url';
 import {
   BROWSERS,
   buildExtension,
+  CHROME_EXTENSION_ID,
+  CHROME_EXTENSION_KEY,
+  chromeExtensionId,
   EXPECTED_PERMISSIONS,
   FIREFOX_ADDON_ID,
   manifestFor,
@@ -77,6 +80,15 @@ test('build produces dist/chrome and dist/firefox: valid MV3 manifests, identica
     assert.equal(firefox.browser_specific_settings.gecko.id, FIREFOX_ADDON_ID);
     assert.equal(firefox.browser_specific_settings.gecko.strict_min_version, '112.0');
     assert.equal(chrome.browser_specific_settings, undefined);
+    // PK-1: stable Chrome ID derived from the manifest key; nmh allowed_origins must match it.
+    assert.equal(chrome.key, CHROME_EXTENSION_KEY);
+    assert.equal(chromeExtensionId(chrome.key), CHROME_EXTENSION_ID);
+    assert.match(CHROME_EXTENSION_ID, /^[a-p]{32}$/);
+    assert.equal(firefox.key, undefined);
+    const nmhChrome = JSON.parse(await readFile(path.join(EXT, '..', 'nmh', 'manifests', 'com.bloodidm.nmh.chrome.json'), 'utf8'));
+    const nmhFirefox = JSON.parse(await readFile(path.join(EXT, '..', 'nmh', 'manifests', 'com.bloodidm.nmh.firefox.json'), 'utf8'));
+    assert.deepEqual(nmhChrome.allowed_origins, [`chrome-extension://${CHROME_EXTENSION_ID}/`]);
+    assert.deepEqual(nmhFirefox.allowed_extensions, [FIREFOX_ADDON_ID]);
     // T-FR03-AC2: the two builds differ only in manifest.json
     const cFiles = await listRel(path.join(outDir, 'chrome'));
     const fFiles = await listRel(path.join(outDir, 'firefox'));

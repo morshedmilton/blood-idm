@@ -294,35 +294,35 @@ test "error codes: §9.1 table is known and anything else is not" {
 }
 
 test "caller allowlist: Chrome origin shape accepts exact id with optional trailing slash" {
-    let origin_ok: str = "chrome-extension://bloodidmbloodidmbloodidmbloodidm/"
+    let origin_ok: str = "chrome-extension://caggjiglglibaojhnehgfphmopcmapab/"
     assert chrome_origin_ok(origin_ok.clone())
-    assert chrome_origin_ok("chrome-extension://bloodidmbloodidmbloodidmbloodidm".clone())
-    assert !chrome_origin_ok("chrome-extension://bloodidmbloodidmbloodidmbloodidn/".clone())
-    assert !chrome_origin_ok("chrome-extension://bloodidmbloodidmbloodidmbloodidm//".clone())
-    assert !chrome_origin_ok("chrome-extension://bloodidmbloodidmbloodidmbloodidm/extra".clone())
-    assert !chrome_origin_ok("http://bloodidmbloodidmbloodidmbloodidm/".clone())
+    assert chrome_origin_ok("chrome-extension://caggjiglglibaojhnehgfphmopcmapab".clone())
+    assert !chrome_origin_ok("chrome-extension://caggjiglglibaojhnehgfphmopcmapaa/".clone())
+    assert !chrome_origin_ok("chrome-extension://caggjiglglibaojhnehgfphmopcmapab//".clone())
+    assert !chrome_origin_ok("chrome-extension://caggjiglglibaojhnehgfphmopcmapab/extra".clone())
+    assert !chrome_origin_ok("http://caggjiglglibaojhnehgfphmopcmapab/".clone())
     assert CHROME_EXTENSION_ID.len() == 32
 }
 
 test "caller allowlist: Chrome and Firefox argv shapes pass, everything else exits 2" {
-    let chrome_ok: str = "chrome-extension://bloodidmbloodidmbloodidmbloodidm/"
-    assert caller_ok(["chrome-extension://bloodidmbloodidmbloodidmbloodidm/".clone()])
+    let chrome_ok: str = "chrome-extension://caggjiglglibaojhnehgfphmopcmapab/"
+    assert caller_ok(["chrome-extension://caggjiglglibaojhnehgfphmopcmapab/".clone()])
     assert caller_ok([
-        "chrome-extension://bloodidmbloodidmbloodidmbloodidm/".clone(),
+        "chrome-extension://caggjiglglibaojhnehgfphmopcmapab/".clone(),
         "--parent-window=12345".clone(),
     ])
     assert caller_ok([
         "--parent-window=12345".clone(),
-        "chrome-extension://bloodidmbloodidmbloodidmbloodidm".clone(),
+        "chrome-extension://caggjiglglibaojhnehgfphmopcmapab".clone(),
     ])
     // Firefox: manifest path ending .json then the add-on id
     assert caller_ok([
         "C:\\Users\\u\\AppData\\Local\\BloodIDM\\com.bloodidm.nmh.firefox.json".clone(),
-        "blood-idm@bloodidm.example".clone(),
+        "{bd2f9483-8522-42f4-a849-9ae97a8a22d8}".clone(),
     ])
     assert caller_ok([
         "C:\\Users\\u\\AppData\\Local\\BloodIDM\\com.bloodidm.nmh.firefox.json".clone(),
-        "blood-idm@bloodidm.example".clone(),
+        "{bd2f9483-8522-42f4-a849-9ae97a8a22d8}".clone(),
         "--parent-window=7".clone(),
     ])
     // Rejections
@@ -330,12 +330,12 @@ test "caller allowlist: Chrome and Firefox argv shapes pass, everything else exi
     assert !caller_ok(["--parent-window=1".clone()])
     assert !caller_ok(["chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/".clone()])
     assert !caller_ok(["C:\\m.json".clone(), "other@example.com".clone()])
-    assert !caller_ok(["C:\\m.txt".clone(), "blood-idm@bloodidm.example".clone()])
-    assert !caller_ok([".json".clone(), "blood-idm@bloodidm.example".clone()])
+    assert !caller_ok(["C:\\m.txt".clone(), "{bd2f9483-8522-42f4-a849-9ae97a8a22d8}".clone()])
+    assert !caller_ok([".json".clone(), "{bd2f9483-8522-42f4-a849-9ae97a8a22d8}".clone()])
     assert !caller_ok(["a".clone(), "b".clone(), "c".clone()])
     assert !caller_ok([
-        "chrome-extension://bloodidmbloodidmbloodidmbloodidm/".clone(),
-        "blood-idm@bloodidm.example".clone(),
+        "chrome-extension://caggjiglglibaojhnehgfphmopcmapab/".clone(),
+        "{bd2f9483-8522-42f4-a849-9ae97a8a22d8}".clone(),
     ])
     let _ = chrome_ok
 }
@@ -379,7 +379,7 @@ test "manifests: generators match §13.2/§13.3 shapes and registry contract" {
     assert ch.contains("\"description\": \"Blood IDM native messaging host\"")
     assert ch.contains("\"path\": \"blood-nmh.exe\"")
     assert ch.contains("\"type\": \"stdio\"")
-    assert ch.contains("\"allowed_origins\": [\"chrome-extension://bloodidmbloodidmbloodidmbloodidm/\"]")
+    assert ch.contains("\"allowed_origins\": [\"chrome-extension://caggjiglglibaojhnehgfphmopcmapab/\"]")
     assert !ch.contains("allowed_extensions")
     let cc: std.json.Cursor = std.json.Cursor.new(ch.clone())
     assert cc.kind()? == .Object
@@ -387,7 +387,7 @@ test "manifests: generators match §13.2/§13.3 shapes and registry contract" {
     assert cc.field("path")?.as_str()? == "blood-nmh.exe"
     assert cc.field("type")?.as_str()? == "stdio"
     let fo: str = firefox_manifest_json()
-    assert fo.contains("\"allowed_extensions\": [\"blood-idm@bloodidm.example\"]")
+    assert fo.contains("\"allowed_extensions\": [\"{bd2f9483-8522-42f4-a849-9ae97a8a22d8}\"]")
     assert !fo.contains("allowed_origins")
     let fc: std.json.Cursor = std.json.Cursor.new(fo.clone())
     assert fc.field("name")?.as_str()? == "com.bloodidm.nmh"

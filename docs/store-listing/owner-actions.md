@@ -12,12 +12,8 @@ after the owner has actually done it. Store URLs are recorded only after the sto
   current size requirements in each dashboard. None produced yet.
 - [ ] **Extension version**: `ext/src/manifest.json` says `1.0.0` while the project release is
   `v0.2.0`; decide the version before uploading / zipping (code change belongs to engineering).
-- [ ] **Firefox add-on ID**: confirm or replace the placeholder `blood-idm@bloodidm.example` in
-  `ext/src/manifest.json`; keep `allowed_extensions` in `nmh/manifests/com.bloodidm.nmh.firefox.json`
-  in sync.
-- [ ] **Real extension IDs + host allowlist (PK-1)**: real Chrome unpacked ID read in a real Chrome;
-  update `nmh/manifests/com.bloodidm.nmh.chrome.json` `allowed_origins` and the HKCU
-  `NativeMessagingHosts` registry values; rebuild affected installer assets.
+- [x] **Firefox add-on ID**: permanent PK-1 ID `{bd2f9483-8522-42f4-a849-9ae97a8a22d8}` is set in `ext/scripts/build.mjs` (written to the Firefox manifest) and synced with `nmh/manifests/com.bloodidm.nmh.firefox.json` and `nmh/caller.blood`. Firefox runtime is not verified here (browser not installed).
+- [x] **Real extension IDs + host allowlist (PK-1)**: real Chrome ID `caggjiglglibaojhnehgfphmopcmapab` (pinned by the Chrome manifest `key`; read from real Chrome 159 via CDP `Extensions.loadUnpacked` + `chrome.runtime.id`) is in `nmh/manifests/com.bloodidm.nmh.chrome.json` `allowed_origins`; HKCU `NativeMessagingHosts` values point at `nmh/manifests/com.bloodidm.nmh.chrome.json` / `...firefox.json`; installer manifest generator updated. Evidence: `logs/pk-1-ids.md`.
 - [ ] **Edge native messaging host**: `nmh/manifests/registry.json` and `installer/bloodidm.iss`
   currently register the host only for Chrome and Firefox. Add Edge host manifest/registry support
   (engineering change) before claiming Edge takeover works. See `README.md` open gaps.

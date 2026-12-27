@@ -34,8 +34,7 @@ store requirements that are not listed here.
 - **Store screenshots**: not produced yet.
 - **Version alignment**: `ext/src/manifest.json` says `1.0.0` while the project release is
   `v0.2.0`. Decide the extension version before uploading / zipping.
-- **Firefox add-on ID** is still the placeholder `blood-idm@bloodidm.example` (also in the native
-  messaging host manifest). Finalise before the first AMO upload and keep `allowed_extensions` in sync.
+- **Firefox add-on ID** is the permanent PK-1 ID `{bd2f9483-8522-42f4-a849-9ae97a8a22d8}` (also in the native messaging host manifest and `nmh/caller.blood`). Keep `allowed_extensions` in sync if it ever changes.
 - **Edge native messaging host**: `nmh/manifests/registry.json` and `installer/bloodidm.iss` register
   the host only for Chrome and Firefox. There is no Edge host manifest entry or Edge registry key yet.
   Edge takeover needs an engineering change before it can work; the Edge store listing is independent

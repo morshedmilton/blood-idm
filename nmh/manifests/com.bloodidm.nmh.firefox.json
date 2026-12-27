@@ -3,5 +3,5 @@
   "description": "Blood IDM native messaging host",
   "path": "blood-nmh.exe",
   "type": "stdio",
-  "allowed_extensions": ["blood-idm@bloodidm.example"]
+  "allowed_extensions": ["{bd2f9483-8522-42f4-a849-9ae97a8a22d8}"]
 }

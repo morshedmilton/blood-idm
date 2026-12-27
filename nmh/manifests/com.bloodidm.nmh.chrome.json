@@ -3,5 +3,5 @@
   "description": "Blood IDM native messaging host",
   "path": "blood-nmh.exe",
   "type": "stdio",
-  "allowed_origins": ["chrome-extension://bloodidmbloodidmbloodidmbloodidm/"]
+  "allowed_origins": ["chrome-extension://caggjiglglibaojhnehgfphmopcmapab/"]
 }

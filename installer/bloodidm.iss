@@ -59,8 +59,8 @@ var
 begin
   Dir := ExpandConstant('{app}\nmh\manifests');
   HostPath := JsonEsc(ExpandConstant('{app}\blood-nmh.exe'));
-  ChromeJson := '{"name": "com.bloodidm.nmh", "description": "Blood IDM native messaging host", "path": "' + HostPath + '", "type": "stdio", "allowed_origins": ["chrome-extension://bloodidmbloodidmbloodidmbloodidm/"]}' + #13#10;
-  FirefoxJson := '{"name": "com.bloodidm.nmh", "description": "Blood IDM native messaging host", "path": "' + HostPath + '", "type": "stdio", "allowed_extensions": ["blood-idm@bloodidm.example"]}' + #13#10;
+  ChromeJson := '{"name": "com.bloodidm.nmh", "description": "Blood IDM native messaging host", "path": "' + HostPath + '", "type": "stdio", "allowed_origins": ["chrome-extension://caggjiglglibaojhnehgfphmopcmapab/"]}' + #13#10;
+  FirefoxJson := '{"name": "com.bloodidm.nmh", "description": "Blood IDM native messaging host", "path": "' + HostPath + '", "type": "stdio", "allowed_extensions": ["{bd2f9483-8522-42f4-a849-9ae97a8a22d8}"]}' + #13#10;
   SaveStringToFile(Dir + '\com.bloodidm.nmh.chrome.json', ChromeJson, False);
   SaveStringToFile(Dir + '\com.bloodidm.nmh.firefox.json', FirefoxJson, False);
 end;

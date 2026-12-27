@@ -1,0 +1,6 @@
+{
+  "browser": "Chrome/159.0.8154.113",
+  "id": "caggjiglglibaojhnehgfphmopcmapab",
+  "runtime": "{\"id\":\"caggjiglglibaojhnehgfphmopcmapab\",\"name\":\"Blood IDM\",\"hasKey\":true}",
+  "hello": "{\"msg\":{\"v\":1,\"id\":\"h1\",\"type\":\"response\",\"ok\":true,\"result\":{\"protocol\":1,\"host\":{\"name\":\"blood-nmh\",\"version\":\"1.0.0\"},\"engine\":{\"status\":\"unavailable\",\"version\":null}}}}"
+}

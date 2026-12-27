@@ -467,7 +467,7 @@ manifests — MUST use the same values; changing one requires a new host build a
 |---|---|
 | host name | `com.bloodidm.nmh` |
 | Chrome extension ID | `<chrome-extension-id>` — 32 chars `a`–`p`, fixed by the `key` field in the Chrome extension manifest (Chromium derives the ID from the public key) |
-| Firefox add-on ID | `blood-idm@bloodidm.example` — `browser_specific_settings.gecko.id` in the Firefox extension manifest (placeholder until the AMO listing; fixed once shipped) |
+| Firefox add-on ID | `{bd2f9483-8522-42f4-a849-9ae97a8a22d8}` — `browser_specific_settings.gecko.id` in the Firefox extension manifest (permanent PK-1 ID; must match `FIREFOX_ADDON_ID` in `ext/scripts/build.mjs` and `nmh/caller.blood`) |
 
 Gates:
 
@@ -536,7 +536,7 @@ Gates:
   "description": "Blood IDM native messaging host",
   "path": "blood-nmh.exe",
   "type": "stdio",
-  "allowed_extensions": ["blood-idm@bloodidm.example"]
+  "allowed_extensions": ["{bd2f9483-8522-42f4-a849-9ae97a8a22d8}"]
 }
 ```
 
@@ -576,7 +576,7 @@ On macOS/Linux the manifest file MUST be `<host-name>.json` and `path` MUST be a
 - Chrome MV3: permission `nativeMessaging`; a `key` field in the manifest fixes the extension ID to
   `<chrome-extension-id>`; connects with `chrome.runtime.connectNative("com.bloodidm.nmh")`.
 - Firefox: permission `nativeMessaging`; `browser_specific_settings.gecko.id` =
-  `blood-idm@bloodidm.example`; connects with `browser.runtime.connectNative("com.bloodidm.nmh")`.
+  `{bd2f9483-8522-42f4-a849-9ae97a8a22d8}`; connects with `browser.runtime.connectNative("com.bloodidm.nmh")`.
 - Only the extension's background context opens the port; content scripts and injected page scripts
   never talk to native messaging directly — they message the background context.
 - The extension sends envelopes as objects, enforces the 1 MiB bound before `postMessage`, sends

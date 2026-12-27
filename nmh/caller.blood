@@ -3,9 +3,9 @@ namespace bloodidm.nmh
 
 pub const HOST_NAME: str = "com.bloodidm.nmh"
 pub const HOST_VERSION: str = "1.0.0"
-/// Placeholder Chrome extension ID (32 chars a-p; fixed by the extension `key` in PF, §17 Q1).
-pub const CHROME_EXTENSION_ID: str = "bloodidmbloodidmbloodidmbloodidm"
-pub const FIREFOX_ADDON_ID: str = "blood-idm@bloodidm.example"
+/// Real Chrome extension ID (32 chars a-p): SHA-256 of the extension manifest `key` (PK-1, see ext/scripts/build.mjs).
+pub const CHROME_EXTENSION_ID: str = "caggjiglglibaojhnehgfphmopcmapab"
+pub const FIREFOX_ADDON_ID: str = "{bd2f9483-8522-42f4-a849-9ae97a8a22d8}"
 pub const CHROME_ORIGIN_PREFIX: str = "chrome-extension://"
 pub const HOST_BINARY: str = "blood-nmh.exe"
 pub const CHROME_MANIFEST_FILE: str = "com.bloodidm.nmh.chrome.json"
@@ -44,7 +44,7 @@ pub fn chrome_manifest_json() -> str {
     l.push("  \"description\": \"Blood IDM native messaging host\",".clone())
     l.push("  \"path\": \"blood-nmh.exe\",".clone())
     l.push("  \"type\": \"stdio\",".clone())
-    l.push("  \"allowed_origins\": [\"chrome-extension://bloodidmbloodidmbloodidmbloodidm/\"]".clone())
+    l.push("  \"allowed_origins\": [\"chrome-extension://caggjiglglibaojhnehgfphmopcmapab/\"]".clone())
     l.push("}".clone())
     std.text.join(l, "\n".clone())
 }
@@ -56,7 +56,7 @@ pub fn firefox_manifest_json() -> str {
     l.push("  \"description\": \"Blood IDM native messaging host\",".clone())
     l.push("  \"path\": \"blood-nmh.exe\",".clone())
     l.push("  \"type\": \"stdio\",".clone())
-    l.push("  \"allowed_extensions\": [\"blood-idm@bloodidm.example\"]".clone())
+    l.push("  \"allowed_extensions\": [\"{bd2f9483-8522-42f4-a849-9ae97a8a22d8}\"]".clone())
     l.push("}".clone())
     std.text.join(l, "\n".clone())
 }

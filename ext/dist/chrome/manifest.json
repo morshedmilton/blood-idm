@@ -45,5 +45,6 @@
   "background": {
     "service_worker": "background.js",
     "type": "module"
-  }
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsSiTozZePS9AdNP3sCyiEXNy/ch3SpvoWvzV/OsKNU5EfpbkLatGqyZFLfVQrAwkmdZJX/EIgePpI4bnYi9uMurznhW7PnroG4owYfJHxkGx7vpcSpRjkOidapzqS2lzAplDsIYmNwTUYKdmFTQS3xHIAOLV7gBZgLuLEuLCyexTFpg9VSaIwX9/bH8Y5oNMNecDaQfupqAot2CfU8kQIKxYPhSbBaMPc13Aofpnp6twW0aDvXQmrmMusqmWnB171tRv2/bI/oOnVxY0TcyBLFl+6V3MeMa1oJFWkQbDNEWBPvtagmf0OU0dBin37ndTej9Cerqigk9VOlCqrdyQ4QIDAQAB"
 }

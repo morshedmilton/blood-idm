@@ -50,7 +50,7 @@
   },
   "browser_specific_settings": {
     "gecko": {
-      "id": "blood-idm@bloodidm.example",
+      "id": "{bd2f9483-8522-42f4-a849-9ae97a8a22d8}",
       "strict_min_version": "112.0"
     }
   }

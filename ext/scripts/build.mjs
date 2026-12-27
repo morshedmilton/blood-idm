@@ -1,6 +1,7 @@
 // Builds ext/dist/chrome and ext/dist/firefox from the shared src/ tree.
 // The only per-browser difference is manifest.json (background key + Firefox gecko id).
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -8,7 +9,14 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const EXT_ROOT = path.resolve(HERE, '..');
 export const BROWSERS = ['chrome', 'firefox'];
 export const HOST_NAME = 'com.bloodidm.nmh';
-export const FIREFOX_ADDON_ID = 'blood-idm@bloodidm.example';
+// Permanent Firefox add-on ID (AMO identity, PK-1). Mirrors nmh/caller.blood FIREFOX_ADDON_ID.
+export const FIREFOX_ADDON_ID = '{bd2f9483-8522-42f4-a849-9ae97a8a22d8}';
+// Public-key manifest "key" (PK-1): pins the unpacked Chrome extension ID to the same
+// chrome-extension://<id> that nmh/manifests/com.bloodidm.nmh.chrome.json allows, no matter
+// where the checkout lives. Only the public key lives here; the matching private key is not
+// needed for unpacked installs and is not committed.
+export const CHROME_EXTENSION_KEY = 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsSiTozZePS9AdNP3sCyiEXNy/ch3SpvoWvzV/OsKNU5EfpbkLatGqyZFLfVQrAwkmdZJX/EIgePpI4bnYi9uMurznhW7PnroG4owYfJHxkGx7vpcSpRjkOidapzqS2lzAplDsIYmNwTUYKdmFTQS3xHIAOLV7gBZgLuLEuLCyexTFpg9VSaIwX9/bH8Y5oNMNecDaQfupqAot2CfU8kQIKxYPhSbBaMPc13Aofpnp6twW0aDvXQmrmMusqmWnB171tRv2/bI/oOnVxY0TcyBLFl+6V3MeMa1oJFWkQbDNEWBPvtagmf0OU0dBin37ndTej9Cerqigk9VOlCqrdyQ4QIDAQAB';
+export const CHROME_EXTENSION_ID = 'caggjiglglibaojhnehgfphmopcmapab';
 // Kept in the case-sensitive sorted order of `[...permissions].sort()`.
 export const EXPECTED_PERMISSIONS = ['contextMenus', 'cookies', 'downloads', 'nativeMessaging', 'storage', 'tabs', 'webRequest'];
 export const REQUIRED_CSP = "script-src 'self'; object-src 'self'";
@@ -17,6 +25,7 @@ export function manifestFor(base, browser) {
   const m = structuredClone(base);
   if (browser === 'chrome') {
     m.background = { service_worker: 'background.js', type: 'module' };
+    m.key = CHROME_EXTENSION_KEY;
   } else if (browser === 'firefox') {
     // Firefox MV3 uses an event page (background.scripts); service_worker is not supported there.
     m.background = { scripts: ['background.js'], type: 'module' };
@@ -25,6 +34,12 @@ export function manifestFor(base, browser) {
     throw new Error(`unknown browser: ${browser}`);
   }
   return m;
+}
+
+/// Chrome's unpacked/packed extension ID: SHA-256 of the DER public key, first 32 hex digits mapped 0-f -> a-p.
+export function chromeExtensionId(keyBase64) {
+  const hex = createHash('sha256').update(Buffer.from(keyBase64, 'base64')).digest('hex').slice(0, 32);
+  return [...hex].map((c) => 'abcdefghijklmnop'[Number.parseInt(c, 16)]).join('');
 }
 
 export function validateManifest(m, browser) {
@@ -44,6 +59,7 @@ export function validateManifest(m, browser) {
     need(m.background.service_worker === 'background.js', 'chrome background.service_worker must be background.js');
     need(m.background.type === 'module', 'chrome background.type must be module');
     need(m.background.scripts === undefined, 'chrome background must not use scripts');
+    need(typeof m.key === 'string' && chromeExtensionId(m.key) === CHROME_EXTENSION_ID, `chrome manifest key must derive extension id ${CHROME_EXTENSION_ID}`);
   }
   if (m.background && browser === 'firefox') {
     need(Array.isArray(m.background.scripts) && m.background.scripts.length === 1 && m.background.scripts[0] === 'background.js', 'firefox background.scripts must be ["background.js"]');
