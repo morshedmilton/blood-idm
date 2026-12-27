@@ -76,3 +76,5 @@ Source inspection and runtime probes (`tools/g4_tls_limits_probe.py` → `logs/g
 - Evidence: `logs/g4-tls.md`, `logs/g4-tls-baseline-small.md`, `logs/g4-tls-profile-baseline.md`, `logs/g4-tls-profile-after.md`, `logs/g4-tls-after-small.md`, `logs/g4-tls-full-run.md`, `logs/g4-tls-batched-small.md`, `logs/g4-tls-batched-full.md`, `logs/g4-tls-limits-probe.json`.
 - Reusable probe: `tools/g4_tls_limits_probe.py` (TLS1.2-only, resumption, proxy env). Temporary profiling helper/script removed.
 - Built driver: `build/pd_gate-g4.exe` (not `build/pd_gate.exe` or `build/BloodIDM.exe`; root final rebuild handles product exe/installer).
+ 
+After the full gate run, a whitespace-only indentation fix on the existing `needs` line of `transfer.blood:run` was restored (no logic change); final `blood check` exit 0 and `build engine.gate.main -o build\pd_gate-g4.exe` exit 0.

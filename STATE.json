@@ -1,9 +1,9 @@
 {
   "project": "blood-idm",
-  "phase": "v0.2.0-ready",
-  "currentTask": "v0.2.0 draft release prepared (owner publishes; ADR 0003 owner confirmation pending)",
+  "phase": "v0.2.0-final",
+  "currentTask": "G1-G9 complete; draft release with final assets ready; owner actions remain (publish, ADR 0003 decision, firewall, store submissions)",
   "gates": {
-    "P0": "blocked",
+    "P0": "done",
     "PA": "done",
     "PB": "done",
     "PC": "done",
@@ -18,19 +18,69 @@
     "PL": "done",
     "PM": "done"
   },
-  "lastGreenCommit": "fccbbba",
+  "finalGates": {
+    "G1": "done",
+    "G2": "done",
+    "G3": "done",
+    "G4": "done",
+    "G5": "done",
+    "G6": "done",
+    "G7": "done",
+    "G8": "done",
+    "G9": "done"
+  },
+  "lastGreenCommit": "0d2054d",
   "updated": "2026-12-28",
   "blockers": [
-    "Owner-only: publish the v0.2.0 draft GitHub release (root tagged v0.2.0 + draft assets). Optional: confirm/reject ADR 0003 (.NET shell exception).",
-    "Windows Firewall is OFF for all profiles on this machine — owner action: netsh advfirewall set allprofiles state on.",
-    "Native build/test needs local CRT shim (LIB/INCLUDE -> TEMP\\blood-msvc-shim + Windows SDK); default scripts/native.cmd without shim fails; CI wiring follow-up.",
-    "TLS: speed-cap slower than HTTP (132.3 s vs 36.3 s, within bound); TLS 1.2-only, session resumption, 0-RTT, proxy CONNECT untested. Fresh-VM install not run; binaries unsigned.",
-    "PK finding: elevated engine api.json has OWNER RIGHTS/Administrators ACL, so de-elevated Chrome native host cannot read it (hello ok, engine unavailable). Harness test-only workaround; product follow-up: include interactive user SID or avoid elevation."
+    "Owner-only: publish the v0.2.0 draft GitHub release (tag v0.2.0, 3 final assets, isDraft=true): https://github.com/morshedmilton/blood-idm/releases/tag/untagged-34733ccdd7f35646bd6d — gh release edit v0.2.0 --draft=false",
+    "Owner-only: confirm or reject ADR 0003 (.NET 10 WinForms + WebView2 shell exception to ADR 0001); see docs/adr/0003-webview2-shell-host-exception.md.",
+    "Owner-only: Windows Firewall is OFF for all profiles on this machine — run (admin): netsh advfirewall set allprofiles state on",
+    "Owner-only: submit extensions to Firefox AMO and Edge Add-ons ($0 plan); Chrome/Brave/Vivaldi get zip + Load unpacked — docs/store-listing/owner-actions.md.",
+    "Optional owner: Chrome Web Store $5, code-signing certificate (binaries unsigned), fresh Windows VM test; leftover BloodFreshTmp* test profiles need admin logoff/removal (not a product defect)."
   ],
-  "pjStatus": "done: TLS 1.3 wired via tls.io + tls.TrustStore.system(); blood check ok; blood test engine 105/105 (local CRT shim); 3 public https downloads SHA-256 matched (example.com, pinned GitHub README, jsDelivr jquery 3.7.1); local TLS 1.3 fixture 1 GiB gate (fresh/resume/pause/speed) PASS in logs/pd-gate.md. Gaps: TLS 1.2-only, session resumption, 0-RTT, proxy CONNECT; TLS speed-cap run slower than HTTP (132.3 s vs 36.3 s).",
-  "plStatus": "done: thin .NET 10 WinForms + evergreen WebView2 host in ui/shell/ (self-contained build/BloodIDM-Shell.exe 50,111,195 B, sha256 9255a3ff38a658daf4450ae3609cc41bbe41612e162944dfe744cf143130c13b). Smoke 33/33 PASS (6 screens, tray, close-to-tray, single-instance focus exit 3, clean exit kills engine child + removes stale api.json); UI tests 73/73; engine/nmh untouched. ADR 0003 + ADR 0001 Amendment B document the .NET shell exception to the Blood-only rule (owner confirmation pending). Evidence logs/pl-shell.md, logs/pl-shell-smoke.json, logs/pl-shell-shots/.",
-  "pkStatus": "done: PK-1 bcd16c0 real Chrome 159 extension ID caggjiglglibaojhnehgfphmopcmapab (manifest public key; CDP Extensions.loadUnpacked), Firefox permanent ID {bd2f9483-8522-42f4-a849-9ae97a8a22d8} (not runtime verified, Firefox absent), nmh allowlists + host rebuilt, real connectNative hello ok; ext 62/62, nmh 33/33, lint clean. PK-2 7574c04: 20/20 site takeover PASS with SHA-256 match (5/5 media badge, E_DUPLICATE PASS, 0 crashes, 281MB ISO included), evidence logs/browser-matrix.md + tests/fixtures/pk-matrix/evidence.json; harness tests/browser_matrix.mjs. Finding: elevated engine api.json OWNER RIGHTS ACL blocks de-elevated Chrome native host reading it (harness test-only workaround; product follow-up).",
-  "pmStatus": "done: logs/p2-triage.md (H-03/H-07/H-09 fixed, H-08 fixed with ADR 0003 exception, H-04/05/06 WONTFIX reasons, H-02 fixed PH), logs/bench.md (HTTP 16=205.8 MiB/s vs 1=179.8, HTTPS 16=6.2 vs 1=4.9, peak 8.8-16.7 MiB), logs/av-scan.md (Defender 4 artifacts found no threats; NotSigned), logs/install-smoke-v0.2.md (installer 48,543,069 B sha C9A6B036...; silent install/uninstall clean, shell included, shortcuts -> shell, ui\\shell excluded; no fresh VM), CHANGELOG 0.2.0, docs/release-notes-v0.2.0.md, logs/workflow-v0.2-report.md. dist/BloodIDM-Setup-0.2.0.exe.",
+  "hashes": {
+    "BloodIDM_exe": {
+      "bytes": 2621440,
+      "sha256": "b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9"
+    },
+    "blood_nmh_exe": {
+      "bytes": 612864,
+      "sha256": "1312919baab2e59bfeb874fe001a8100b50c5176272c6f27a38f93919d2d5cda"
+    },
+    "BloodIDM_Shell_exe": {
+      "bytes": 50111195,
+      "sha256": "1a73edac8b5a1c7c22d56e242e687f792a88fdd95b185ba4cc9e69cc66d1d8b9"
+    },
+    "BloodIDM_Setup_0_2_0_exe": {
+      "bytes": 48542908,
+      "sha256": "e68b30b5486d01eb4a5be5de118c8e78fe3cea7408c816507519e408060e5fd7"
+    },
+    "extension_chrome_zip": {
+      "bytes": 194510,
+      "sha256": "7c9e89e7bc24500a4d18bae4bc223cb7738773e07476423c240d0e3a2d26b826"
+    },
+    "extension_firefox_zip": {
+      "bytes": 194236,
+      "sha256": "95a66f0f7ba9d1ce26a5671983ff25145f5a795fa4663c4b935f69be3fe8e78d"
+    }
+  },
+  "pjStatus": "done: TLS 1.3 via tls.io + system trust store; 3 public HTTPS URLs SHA-256 matched; local TLS 1.3 gate PASS (logs/pj-realworld.md, logs/pd-gate.md, logs/pj-engine-tests.md).",
+  "plStatus": "done: .NET 10 WinForms + WebView2 shell ui/shell -> BloodIDM-Shell.exe (final sha256 1a73edac...; smoke 33/33 on rebuilt shell); ADR 0003 exception pending owner confirmation; evidence logs/pl-shell.md, logs/pl-shell-smoke.json.",
+  "pkStatus": "done: PK-1 real Chrome ID caggjiglglibaojhnehgfphmopcmapab + Firefox gecko ID {bd2f9483-8522-42f4-a849-9ae97a8a22d8}; PK-2 20/20 real-site takeover with de-elevated Chrome after G2 ACL fix (no harness workaround); G3 real Firefox runtime 5/5 takeovers SHA-256 match; evidence logs/browser-matrix.md, logs/firefox-runtime.md, logs/g2-acl.md.",
+  "pmStatus": "done: P2 triage, 1 GiB HTTP+HTTPS bench, Defender clean (unsigned), installer 0.2.0; G7 final rebuild + draft assets replaced (installer e68b30b5..., engine b864910d..., shell 1a73edac..., nmh 1312919b...); G5 fresh-profile install/uninstall PASS on final installer; evidence logs/bench.md, logs/av-scan.md, logs/install-smoke-fresh.md.",
+  "finalEvidence": {
+    "fullMatrix": "logs/full-matrix.md: single run 12/12 PASS, 345.7 s (cold native 150, nmh 33, UI 73, ext 62, lint, build, spike 12, fuzz 4, ACL PASS, Firefox 5/5, pd-gate 1 GiB HTTP+TLS PASS 219.0 s)",
+    "g1": "logs/g1-native.md + GitHub Actions run 52180448242 success (native-windows 150/150; Ubuntu blood check ok); tools/crt-shim + scripts/native.cmd",
+    "g2": "logs/g2-acl.md: write_api_readable SDDL INTERACTIVE read; ACL regression PASS, old engine negative control FAIL; committed fdeb081",
+    "g3": "logs/firefox-runtime.md: Firefox 162.0.2, permanent ID, hello ready, 5/5 SHA-256 takeovers",
+    "g4": "logs/g4-tls.md: pacing 4.01x overcharge fixed; 1 GiB gate PASS 222.9 s, tls_speed 40.39 s vs 132.26 s; TLS1.2/resumption/proxy closed-with-limitation (KNOWN-LIMITATIONS)",
+    "g5": "logs/install-smoke-fresh.md: final installer e68b30b5... fresh-profile PASS (install, /ui/ 200, RPC ping, uninstall clean)",
+    "g6": "logs/full-matrix.md 12/12 PASS 345.7 s",
+    "g7": "final hashes in STATE.release + draft release assets replaced (isDraft=true, GitHub digests match); tag v0.2.0 re-pointed to final commit; never published",
+    "g8": "CHANGELOG.md, docs/release-notes-v0.2.0.md, STATE.json, AUTOLOOP.md, BLOCKED.md, AGENTS.md, docs/KNOWN-LIMITATIONS.md synced",
+    "g9": "docs/OWNER-ACTIONS.md + logs/FINAL-REPORT-v0.2.0.md (gates table G1-G9, gaps, evidence links)",
+    "independentVerifier": "logs/verifier-independent.md (see FINAL-REPORT)"
+  },
   "release": {
     "version": "0.2.0",
     "tag": "v0.2.0",
@@ -41,6 +91,6 @@
       "BloodIDM-Extension-Chrome-v0.2.0.zip",
       "BloodIDM-Extension-Firefox-v0.2.0.zip"
     ],
-    "installerSha256": "c9a6b03619b6b9670f1ccf10b577c1581447fc745fbca609987aa36e6c54bd9d"
+    "installerSha256": "e68b30b5486d01eb4a5be5de118c8e78fe3cea7408c816507519e408060e5fd7"
   }
 }

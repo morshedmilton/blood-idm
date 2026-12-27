@@ -17,20 +17,15 @@ Read `AUTOLOOP.md` and `BLOCKED.md` before continuing work. The loop keeps runni
 
 ## Current snapshot (as of 2026-12-28)
 
-- Work is in **v0.2** (plan: `C:\Users\morsh\Downloads\blood-idm-v0.2-workflow-plan.md`). PJ TLS **done** (`d74ddfa` engine; `e7847d4` gate; evidence in `logs/pd-gate.md`, `logs/pj-realworld.md`, `logs/pj-engine-tests.md`). PK-1 **done** (`bcd16c0`: real Chrome ID caggjiglglibaojhnehgfphmopcmapab + Firefox gecko ID; native handshake ok). PL **done** (`c008a4c`: .NET 10 WinForms + WebView2 thin shell, smoke 33/33, UI 73/73; ADR 0003 exception pending owner confirmation). PK-2 **done** (`7574c04`: 20/20 real-site takeover PASS, SHA-256 match, media 5/5, E_DUPLICATE, 0 crashes). PM **done** (`4b645d5`: P2 triage, 1 GiB HTTP+HTTPS bench, Defender clean, installer 0.2.0 with shell, default-path install/uninstall, CHANGELOG, release notes, report). Tag `v0.2.0` pushed; draft GitHub release with installer + extension zips created (owner publishes). HEAD `fccbbba` + final state commit.
-- Product as of latest release: **Blood IDM v0.1.0** — free, open-source IDM-class download manager for Windows; engine + native messaging host + local API in **Blood**; glassmorphism UI; Chrome MV3 + Firefox MV3 extensions. v0.2.0 prep in progress.
-- Repo: https://github.com/morshedmilton/blood-idm · branch `main` · remote `origin` set.
-- `STATE.json`: phase `v0.2.0-ready`, gates PA..PM `done`; tag `v0.2.0`; draft release created (owner publishes). Blood compiler v0.0.25 at `C:\Users\morsh\AppData\Local\Programs\Blood\bin\blood.exe`.
-- Recent commits: `c008a4c` (PL shell + evidence), `8fe930d` (ADR 0003 + README), `bcd16c0` (PK-1 real IDs), `b631be2` (state sync).
-- ADR 0001 says the WebView2 shell process is **Blood only**; a .NET/C# shell would be an exception needing owner approval — do not add one silently.
-
-## Known gaps / natural next tasks
-
-- Done in v0.2.0: PK (IDs + 20/20 matrix), PL (shell, ADR 0003 exception pending owner confirmation), PM (triage, bench, installer, AV, CHANGELOG, tag, draft release).
-- Owner remains: publish the draft release; confirm/reject ADR 0003; re-enable Windows Firewall (currently OFF); submit extensions to Firefox AMO/Edge Add-ons (docs/store-listing/owner-actions.md); optional code signing + fresh-VM pass.
-- Code signing not done — unsigned warning stays in release notes. Fresh-VM install check still pending.
-- Extension distribution: **$0 plan** in `docs/store-listing/README.md` — Firefox AMO + Edge Add-ons (free), Chrome/Brave/Vivaldi via GitHub Release zip + Load unpacked. Store submissions are owner-only; see `docs/store-listing/owner-actions.md`.
-- `gh` CLI works when `GH_TOKEN` is read in-process from `git credential fill`; never print or store the token.
+- Work is **v0.2.0-final**: PJ, PK, PL, PM and G1–G9 complete; independent verifier cross-check in `logs/verifier-independent.md`; final report `logs/FINAL-REPORT-v0.2.0.md`.
+- Final artifacts (SHA-256): `BloodIDM.exe` 2,621,440 B `b864910d...`; `blood-nmh.exe` 612,864 B `1312919b...`; `BloodIDM-Shell.exe` 50,111,195 B `1a73edac...`; `BloodIDM-Setup-0.2.0.exe` 48,542,908 B `e68b30b5...`; extension zips `7c9e89e7...` (Chrome) and `95a66f0f...` (Firefox) — full hashes in `STATE.json` / `docs/release-notes-v0.2.0.md`.
+- Tag `v0.2.0` re-pointed to final commit; **draft** GitHub release (isDraft=true) with final installer + extension zips: https://github.com/morshedmilton/blood-idm/releases/tag/untagged-34733ccdd7f35646bd6d — owner publishes only.
+- Evidence: `logs/full-matrix.md` (single run 12/12 PASS, 345.7 s: cold native 150, nmh 33, UI 73, ext 62, lint, build, spike 12, fuzz, ACL regression, Firefox 5/5, 1 GiB HTTP+TLS pd-gate); `logs/g1-native.md` + CI run `52180448242`; `logs/g2-acl.md`; `logs/browser-matrix.md` (20/20 de-elevated Chrome); `logs/firefox-runtime.md` (5/5); `logs/g4-tls.md`; `logs/install-smoke-fresh.md` (final installer); `logs/pl-shell-smoke.json` (33/33 rebuilt shell).
+- `STATE.json`: phase `v0.2.0-final`, gates P0..PM done, finalGates G1..G9 done, blockers owner-only.
+- Product: v0.2.0 draft (last published v0.1.0); engine/NMH/API 100% Blood; shell is .NET exception (ADR 0003 Proposed, owner decision).
+- Owner remains: publish draft release; confirm/reject ADR 0003; firewall ON (currently OFF); AMO + Edge submissions; optional CWS $5 / code signing / fresh VM; leftover `BloodFreshTmp*` profile cleanup. See `docs/OWNER-ACTIONS.md`.
+- Verified commands: `cmd /c scripts\native.cmd test` (cold 150/150; needs vendored CRT shim + Windows SDK 10 + clang; bare `blood test` needs env); `node scripts/full-matrix.mjs`; `node scripts/firefox-runtime.mjs`; `node tests/browser_matrix.mjs`; `node scripts/shell-smoke.mjs`; `ISCC.exe installer\bloodidm.iss`.
+- `gh` CLI works with `GH_TOKEN` read in-process from `git credential fill`; never print or store the token.
 
 ## Non-negotiable rules (summary — `AGENT.md` wins on conflict)
 
@@ -46,10 +41,10 @@ Read `AUTOLOOP.md` and `BLOCKED.md` before continuing work. The loop keeps runni
 
 - Blood: `"C:\Users\morsh\AppData\Local\Programs\Blood\bin\blood.exe" --version` / `blood check` / `blood test`
 - Whole test matrix: `node scripts/full-matrix.mjs` (writes `logs/full-matrix.md`)
-- Native build/test wrapper: `scripts/native.cmd`; PD e2e gate: `scripts/pd-gate.cmd`
-- Extension: `pnpm --dir ext test && pnpm --dir ext lint`
-- UI: `pnpm --dir ui test`
-- Installer: Inno Setup 6 on `installer/bloodidm.iss` → `dist/BloodIDM-Setup-0.1.0.exe`
+- Native build/test wrapper: `cmd /c scripts\native.cmd test`; PD e2e gate (1 GiB HTTP+TLS): `cmd /c scripts\pd-gate.cmd`; shell smoke: `node scripts/shell-smoke.mjs`; installer build: `"C:\Users\morsh\AppData\Local\Programs\Inno Setup 6\ISCC.exe" installer\bloodidm.iss`
+- Extension: `node --test ext/tests` and `node ext/scripts/lint.mjs` (and `node ext/scripts/build.mjs`)
+- UI: `node --test ui/tests`
+- Installer: Inno Setup 6 on `installer/bloodidm.iss` → `dist/BloodIDM-Setup-0.2.0.exe`
 
 ## MCP, skills, tools in DeepSeek Harness
 

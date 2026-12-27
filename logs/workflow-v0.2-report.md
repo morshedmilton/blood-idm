@@ -1,3 +1,5 @@
+> **Superseded by `logs/FINAL-REPORT-v0.2.0.md`** — historical PM draft-stage report; its artifact hashes are pre-G6/G7. Use FINAL-REPORT for final hashes, gates and owner actions.
+
 # Blood IDM v0.2 workflow report — final (draft release prep)
 
 - Date (UTC): 2026-12-28

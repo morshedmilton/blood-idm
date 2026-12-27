@@ -1,5 +1,7 @@
 # AUTOLOOP — nonstop autonomous workflow rules
 
+> **Final status: G1–G9 COMPLETE.** Evidence: `logs/FINAL-REPORT-v0.2.0.md`; independent verifier: `logs/verifier-independent.md`. Only owner-only actions remain (`docs/OWNER-ACTIONS.md`).
+
 Source of truth: `STATE.json` + `BLOCKED.md` + `logs/workflow-v0.2-report.md` must match reality after every phase. Owner checklist: `docs/OWNER-ACTIONS.md`.
 Plan: `C:\Users\morsh\Downloads\blood-idm-v0.2-workflow-plan.md` (PJ → PK → PL → PM). Nonstop goal prompt: `C:\Users\morsh\Downloads\blood-idm-nonstop-autoloop-prompt.md` (G1–G9).
 
@@ -11,15 +13,15 @@ Plan: `C:\Users\morsh\Downloads\blood-idm-v0.2-workflow-plan.md` (PJ → PK → 
 
 All unchecked initially. Tick only after the deterministic gate + an independent verifier cross-check of claim vs real log.
 
-- [ ] **G1 — P0/native fix:** default `cmd /c scripts\native.cmd test` passes with no temp hacks (vendor CRT shim in `tools/crt-shim/` + `scripts/native.cmd` path, or install VS Build Tools C++ workload); `STATE.json` P0 → `done`. Try CI (GitHub Actions); if the Blood runner is unavailable, record it in KNOWN-LIMITATIONS — CI does not block the goal.
-- [ ] **G2 — api.json ACL product fix:** `write_owner_only` DACL grants INTERACTIVE USER read access (or engine enforces non-elevated), so elevated engine + normal browser native host works; remove the harness workaround; regression test: elevated engine + de-elevated reader → hello success.
-- [ ] **G3 — Firefox runtime verify:** install Firefox (portable/zip enough) → load extension → permanent ID `{bd2f9483-8522-42f4-a849-9ae97a8a22d8}` matches → `connectNative` hello → real takeover ≥3 sites with SHA-256 → `logs/firefox-runtime.md`.
-- [ ] **G4 — TLS hardening:** find TLS speed-cap slowness root cause (profile/benchmark evidence) + fix. TLS 1.2-only, session resumption, proxy CONNECT: implement if `pkg/tls` supports; after 3 different strategies truly infeasible → verify fail-closed behaviour and write it precisely in KNOWN-LIMITATIONS; status "closed-with-limitation", not blocked.
-- [ ] **G5 — Fresh profile install test:** fresh/clean Windows user profile (least-intrusive isolation) → default-path install → engine up → `/ui/` 200 → RPC ping → clean uninstall → `logs/install-smoke-fresh.md`.
-- [ ] **G6 — Full matrix green in one run:** cold native test (`BLOOD_NO_VERDICT_CACHE=1`, `BLOOD_TEST_COHORT=0`) + ui 73/73 + ext 62/62 + nmh + fuzz + 1 GiB pd-gate + G3 Firefox log — all in one `scripts/full-matrix.mjs` run → log file.
-- [ ] **G7 — Rebuild + draft release update:** rebuild `BloodIDM.exe`, `BloodIDM-Shell.exe`, installer; update release-notes SHA-256 table; replace draft release assets (delete old, upload new). Publish NEVER. Tag re-point/force-push or v0.2.1 is root's decision.
-- [ ] **G8 — Docs/state sync:** CHANGELOG, release notes (new hashes), STATE.json (P0..PM done + phase `v0.2.1-ready` or `v0.2.0-final`), AUTOLOOP.md, BLOCKED.md (no machine-fixable items — owner-only only); small commits + push by root.
-- [ ] **G9 — Final packet:** `docs/OWNER-ACTIONS.md` one page (publish command + URL, ADR 0003 confirm/reject, firewall ON command, AMO + Edge Add-ons steps with zip paths, optional CWS $5 + code signing) + final report artifact: gates table (G1–G9), gaps, evidence links.
+- [x] **G1 — P0/native fix:** default `cmd /c scripts\native.cmd test` passes with no temp hacks (vendor CRT shim in `tools/crt-shim/` + `scripts/native.cmd` path, or install VS Build Tools C++ workload); `STATE.json` P0 → `done`. Try CI (GitHub Actions); if the Blood runner is unavailable, record it in KNOWN-LIMITATIONS — CI does not block the goal.
+- [x] **G2 — api.json ACL product fix:** `write_owner_only` DACL grants INTERACTIVE USER read access (or engine enforces non-elevated), so elevated engine + normal browser native host works; remove the harness workaround; regression test: elevated engine + de-elevated reader → hello success.
+- [x] **G3 — Firefox runtime verify:** install Firefox (portable/zip enough) → load extension → permanent ID `{bd2f9483-8522-42f4-a849-9ae97a8a22d8}` matches → `connectNative` hello → real takeover ≥3 sites with SHA-256 → `logs/firefox-runtime.md`.
+- [x] **G4 — TLS hardening:** find TLS speed-cap slowness root cause (profile/benchmark evidence) + fix. TLS 1.2-only, session resumption, proxy CONNECT: implement if `pkg/tls` supports; after 3 different strategies truly infeasible → verify fail-closed behaviour and write it precisely in KNOWN-LIMITATIONS; status "closed-with-limitation", not blocked.
+- [x] **G5 — Fresh profile install test:** fresh/clean Windows user profile (least-intrusive isolation) → default-path install → engine up → `/ui/` 200 → RPC ping → clean uninstall → `logs/install-smoke-fresh.md`.
+- [x] **G6 — Full matrix green in one run:** cold native test (`BLOOD_NO_VERDICT_CACHE=1`, `BLOOD_TEST_COHORT=0`) + ui 73/73 + ext 62/62 + nmh + fuzz + 1 GiB pd-gate + G3 Firefox log — all in one `scripts/full-matrix.mjs` run → log file.
+- [x] **G7 — Rebuild + draft release update:** rebuild `BloodIDM.exe`, `BloodIDM-Shell.exe`, installer; update release-notes SHA-256 table; replace draft release assets (delete old, upload new). Publish NEVER. Tag re-point/force-push or v0.2.1 is root's decision.
+- [x] **G8 — Docs/state sync:** CHANGELOG, release notes (new hashes), STATE.json (P0..PM done + phase `v0.2.1-ready` or `v0.2.0-final`), AUTOLOOP.md, BLOCKED.md (no machine-fixable items — owner-only only); small commits + push by root.
+- [x] **G9 — Final packet:** `docs/OWNER-ACTIONS.md` one page (publish command + URL, ADR 0003 confirm/reject, firewall ON command, AMO + Edge Add-ons steps with zip paths, optional CWS $5 + code signing) + final report artifact: gates table (G1–G9), gaps, evidence links.
 
 ## Execution rules
 

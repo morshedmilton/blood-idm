@@ -59,7 +59,7 @@ shell, and registers the native messaging host `com.bloodidm.nmh` for Chrome and
 `blood-nmh.exe`. Uninstalling removes the files, shortcuts and registry keys and asks whether to keep
 `%LOCALAPPDATA%\BloodIDM` user data (kept by default in a silent uninstall).
 
-The binaries are not code-signed yet, so Windows SmartScreen may warn. Defender on-demand scan results and SHA-256 hashes are in `logs/av-scan.md`; release notes and known limitations are in [`docs/release-notes-v0.2.0.md`](docs/release-notes-v0.2.0.md) and `CHANGELOG.md`. To build the installer:
+The binaries are not code-signed yet, so Windows SmartScreen may warn. Defender on-demand scan results are in `logs/av-scan.md`; final SHA-256 hashes and evidence are in `docs/release-notes-v0.2.0.md` and `logs/FINAL-REPORT-v0.2.0.md`; release notes and known limitations are in [`docs/release-notes-v0.2.0.md`](docs/release-notes-v0.2.0.md) and `CHANGELOG.md`. To build the installer:
 ```bat
 "C:\Users\morsh\AppData\Local\Programs\Inno Setup 6\ISCC.exe" installer\bloodidm.iss
 ```

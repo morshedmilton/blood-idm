@@ -1,62 +1,30 @@
 # Known limitations
 
-## G1 — Windows native link environment (2026-12-28)
+## G1 — Windows native build/test and CI (2026-12-28)
+- **Windows SDK 10/11 x64 + LLVM clang are required; Visual Studio Build Tools are NOT.**
+  `scripts/native.cmd` prepends the vendored CRT shim `tools/crt-shim/` to `LIB`/`INCLUDE`, auto-detects the newest Windows Kits 10 x64 `um`/`ucrt` libs/headers, sets `BLOOD_CC` when `%ProgramFiles%\LLVM\bin\clang.exe` exists, sets `BLOOD_TEST_COHORT=0` and `BLOOD_NO_VERDICT_CACHE=1`, and falls back to `C:\Program Files (x86)` if the env var is missing. It runs `blood %*` from the repo root.
+- **Use `scripts\native.cmd` (or `blood check` for typecheck only).** Bare `blood test` does not set `LIB`/`INCLUDE` and fails to link. The shim is a compatibility stub (startup, printf/snprintf, memory helpers, __chkstk, TLS dir, UCRT/vcruntime import libs; no C++ exception runtime/SEH/full stdio). Sufficient for the native Blood test binaries here.
+- **CI is green:** GitHub Actions run `52180448242` (commit `602c4f8`) succeeded — `native-windows`: Blood 0.0.25 release install + `blood pkg fetch` + `scripts\native.cmd test` cold = `150/150 passed`; `test` (Ubuntu): upstream `install.sh` 0.0.25 + `blood pkg fetch` + `blood check` ok. Ubuntu does NOT run `blood test --engine vm`: the VM engine refuses host-effect tests on Linux (Windows-first repo); the full cold suite runs in `native-windows`. `.gitattributes` pins `nmh/manifests/*.json` to LF because the generator byte-comparison test fails on CRLF Windows checkouts.
+- Local CI-equivalent clean-env cold run evidence: `logs/g1-native.md`, `logs/full-matrix.md`.
 
-- **Visual Studio Build Tools are not required, but the Windows 10/11 SDK is.**
-  `scripts/native.cmd` links with the vendored CRT shim in `tools/crt-shim/` plus
-  the newest installed Windows Kits 10 x64 `um`/`ucrt` libraries and headers
-  (`Lib\<ver>\um\x64`, `Lib\<ver>\ucrt\x64`, `Include\<ver>\{ucrt,um,shared}`).
-  A machine without that SDK still fails to link; the wrapper prints
-  `native.cmd: Windows SDK 10 x64 libs not found under ...` and lets the linker error out.
-- **Use `scripts\native.cmd`, or `blood check` for the typecheck-only step.** Running bare `blood test`
-  from a plain prompt does not set `LIB`/`INCLUDE`, so link still fails with
-  `could not open 'legacy_stdio_definitions.lib' / 'msvcrt.lib' / 'vcruntime.lib'`.
-  `scripts\native.cmd` also sets `BLOOD_CC` (default LLVM path), `BLOOD_TEST_COHORT=0`,
-  and `BLOOD_NO_VERDICT_CACHE=1`; bare `blood test` does not.
-- **The shim is a test/link compatibility stub, not a full MSVC CRT.** It provides
-  startup, `printf`/`snprintf`, memory helpers, `__chkstk`, TLS directory, and import
-  libraries for UCRT/vcruntime exports. No C++ exception runtime, SEH, or full stdio.
-  It is sufficient for the native Blood test binaries built and run here.
-- **CI Windows job is committed to the workflow file but not executed in this session.**
-  `.github/workflows/ci.yml` now has `native-windows` on `windows-latest`: downloads the
-  pinned Blood 0.0.25 release archive through upstream `tools/install/install.ps1`
-  (verified by upstream SHA-256), adds Blood to `GITHUB_PATH`, then runs
-  `scripts\native.cmd test`. Local repo policy gave git write/push/trigger to the root agent,
-  so no workflow run exists yet. The job assumes standard `windows-latest` image content
-  (LLVM clang + Windows SDK); that assumption is unverified until the workflow is pushed
-  and triggered (`workflow_dispatch` added).
-- **Existing Ubuntu `test` job is still the P0 placeholder** (installs nothing, then runs
-  `blood check`). Left unchanged by G1; the Windows native job is the G1 CI item.
+## G2 — api.json ACL and secrets (2026-12-28)
+- `api.json` is written with SDDL `D:P(A;;GA;;;OW)(A;;GR;;;IU)` (owner full control + `NT AUTHORITY\INTERACTIVE` read) via `bloodidm.os.write_api_readable`, used only by `engine/api/http.blood`. This lets a de-elevated interactive Chrome/Firefox native host read the descriptor and reach an elevated engine.
+- INTERACTIVE read applies to interactive logons only; service / non-interactive sessions are not granted read (not needed for the desktop browser host). Loopback bearer-token auth is unchanged.
+- `credentials.json` and other owner-only files still use `write_owner_only` (`D:P(A;;GA;;;OW)`). Evidence: `logs/g2-acl.md`; regression `tests/acl_regression.ps1`; Chrome matrix `logs/browser-matrix.md`.
+
+## G3 — Firefox runtime verification (2026-12-28)
+- Official Firefox 162.0.2 portable was extracted to `.tools/firefox/core` (gitignored); the user's own Firefox Beta was untouched. The run used a temporary add-on via WebDriver BiDi because release Firefox refuses unsigned persistent add-ons; the permanent gecko ID `{bd2f9483-8522-42f4-a849-9ae97a8a22d8}` was verified at runtime (`runtime.id` + `management.getSelf().id`). A test-only observer extension and `MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1` are automation enablers (no product code change). The media badge was not exercised in Firefox. Results: `logs/firefox-runtime.md` (5/5 SHA-256 takeovers); script `scripts/firefox-runtime.mjs`.
 
 ## G4 — TLS 1.2, session resumption, proxy CONNECT (2026-12-28)
+- **TLS 1.2 and older are unsupported; TLS 1.3 only.** `pkg/tls` is RFC 8446 TLS 1.3 (`HS_TLS13 = 0x0304`; ClientHello requires `supported_versions 0x0304`). `tls.ClientConfig` has no version/fallback knob. `tls_connect` maps every handshake failure to `ProtoError.Tls` and never falls back to plaintext. Unit test `open fails https closed when the peer answers plaintext` passed (1/1). Runtime probe against a TLS 1.2-only Python server: server logged `SSLError: [SSL: UNSUPPORTED_PROTOCOL]` twice, 0 HTTP requests, 0 bytes sent; job stayed `connecting` with `bytesDone=0` and was cancelled by the probe; no plaintext downgrade. Note: the protocol failure is retried, not surfaced as a terminal error immediately. Adding TLS 1.2 requires changing the external `pkg/tls` package. Strategies: (1) source/API inspection, (2) package knob search, (3) runtime TLS1.2-only probe + fail-closed unit test. Closed-with-limitation.
+- **TLS session resumption (and 0-RTT) is unsupported.** `pkg/tls/handshake/client.blood` parses NewSessionTicket but never caches it; no ticket/PSK config knob. Runtime probe: two Blood downloads against the same TLS 1.3 fixture both completed with matching SHA-256; server recorded two TLSv1.3 handshakes, `session_reused=false` both times. Closed-with-limitation.
+- **HTTP proxy CONNECT is unsupported and proxy environment variables are ignored (not fail-closed).** No proxy settings/fields in engine/API/job; `engine/protocols/http.blood` `open` connects directly to the target; only `Proxy-Authorization` header filtering exists. Runtime probe with `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` set to a local recorder: recorder saw 0 connections, target fixture saw a direct 1 MiB request with SHA-256 match. There is no CONNECT path to fail closed; proxy env vars are not read. Needs a proxy setting + CONNECT transport. Closed-with-limitation.
+- **Speed-cap fix (G4):** the old pacer charged a fixed 64 KiB per read while `tls.io.Stream.read` delivers at most one <=16 KiB record (4.01x overcharge). `engine/engine/transfer.blood` now paces actual delivered bytes in 64 KiB batches. Batched small gate PASS; full 1 GiB HTTP+TLS gate PASS 222.9 s; `tls_speed` 40.39 s vs 132.26 s baseline. Evidence: `logs/g4-tls.md`, `logs/g4-tls-batched-full.md`, `logs/g4-tls-limits-probe.json`; probe `tools/g4_tls_limits_probe.py`.
 
-- **TLS 1.2 and older are unsupported; TLS 1.3 only.** `pkg/tls` is a TLS 1.3 (RFC 8446) implementation
-  (`handshake.blood:148 HS_TLS13 = 0x0304`; `handshake/client.blood:179-184` requires `supported_versions` 0x0304).
-  `tls.ClientConfig` (`types.blood`) exposes only `server_name`, `roots`, `alpn`, `sig_schemes` — no version/fallback knob.
-  `engine/protocols/http.blood:1122-1180 tls_connect` maps every handshake failure to `ProtoError.Tls` and never falls
-  back to plaintext. Existing unit test `open fails https closed when the peer answers plaintext` passed
-  (`blood test engine -k 'open fails https closed'` → `listed=0 picked=1 executed=1 passed=1 failed=0`, exit 0).
-  Runtime probe (`tools/g4_tls_limits_probe.py`) against a TLS 1.2-only Python server: server logged two
-  `SSLError: [SSL: UNSUPPORTED_PROTOCOL] unsupported protocol` handshake failures, 0 HTTP requests, 0 bytes sent;
-  the job stayed `connecting` with `bytesDone=0` and was cancelled by the probe. No plaintext downgrade occurred,
-  but note the engine retries this protocol failure instead of reaching a terminal `error` state immediately.
-  Strategies tried: (1) inspect `pkg/tls` source/API and confirm TLS 1.3 only, (2) search the package for version,
-  fallback and resumption knobs (none), (3) runtime TLS1.2-only server probe plus fail-closed unit test. Adding TLS 1.2
-  needs changes inside the external `pkg/tls` package (not in this repo); closed-with-limitation.
-- **TLS session resumption (and 0-RTT) is unsupported.** `pkg/tls/handshake/client.blood:459` says NewSessionTicket is
-  "Parse but never cache it"; `tls.ClientConfig` has no ticket/PSK/resumption field. Runtime probe: two independent
-  Blood downloads against one TLS 1.3 fixture both completed with matching SHA-256 (2 MiB each); the server recorded
-  two TLSv1.3 handshakes with `session_reused=false` both times. No ticket cache exists to use in engine-only scope;
-  closed-with-limitation.
-- **HTTP proxy CONNECT is unsupported and proxy environment variables are ignored (not fail-closed).** Engine
-  settings/job/API have no proxy fields; `engine/protocols/http.blood:1257+ open` resolves and connects directly to
-  the target (`tls_connect` wraps that socket); only `Proxy-Authorization` header filtering exists
-  (`engine/engine/transfer.blood:402`, `engine/statestore/store.blood:98`). Runtime probe with `HTTPS_PROXY`,
-  `HTTP_PROXY` and `ALL_PROXY` set to a local recording proxy: the proxy received 0 connections, the engine made a
-  direct request to the target fixture and completed the 1 MiB download with matching SHA-256. There is no CONNECT
-  code path to fail closed, and proxy environment variables are not read. Do not rely on proxy env vars; support needs
-  a proxy setting plus CONNECT transport in `engine/protocols`. Strategies tried: (1) inspect settings/API/job schema
-  and HTTP open path, (2) search for `proxy`/CONNECT handling, (3) runtime env-var proxy probe. Closed-with-limitation.
-- Evidence: `logs/g4-tls-limits-probe.json`, `logs/g4-tls.md`; rerun
-  `python tools/g4_tls_limits_probe.py build/pd_gate-g4.exe`.
+## G5 — fresh-profile install test scope (2026-12-28)
+- Verified with a temporary local admin user (new empty `C:\Users\BloodFreshTmp*` profile) on this host, Actor run through a non-interactive `schtasks /RL HIGHEST` task. It is not a fresh Windows VM; `Program Files`, `HKLM` and runtimes are shared machine state. The shell GUI was not launched in this test; the installed shell exe hash and shortcut target were verified. Installer is unsigned; no code-signing validation. `%LOCALAPPDATA%\BloodIDM` user data is kept by the Uninstall default (recorded, not a failure).
+- **Cleanup limitation:** the scheduled-task logoff does not unload temporary profiles (Loaded=True); leftover `BloodFreshTmp*` local users/profiles need admin logoff/`Remove-CimInstance` or reboot. Not a product defect; the app dir, shortcuts, HKCU/HKLM keys were removed cleanly. Evidence: `logs/install-smoke-fresh.md` (final installer `e68b30b5...`).
 
+## G6/G7 — full matrix and rebuilt artifacts (2026-12-28)
+- `node scripts/full-matrix.mjs` runs 12 steps and writes `logs/full-matrix.md`: single final run 12/12 PASS, 345.7 s (cold native 150, nmh 33, UI 73, ext 62, ext lint/build, spike 12, fuzz, ACL regression, Firefox 5/5, 1 GiB HTTP+TLS pd-gate 219.0 s). It needs Windows SDK + LLVM clang (via `scripts/native.cmd`), `.tools/firefox/core/firefox.exe`, Chrome (ACL/Firefox tests use scheduled tasks; run elevated), and network access for public Firefox takeover sites.
+- Rebuilt binaries change hash on each rebuild (PE timestamps); final SHA-256 values are pinned in `docs/release-notes-v0.2.0.md`, `STATE.json` and `logs/FINAL-REPORT-v0.2.0.md`. Shell smoke was re-run on the rebuilt shell: 33/33. Tag `v0.2.0` was moved to the final commit; the release remains a **draft** (owner publishes). AV scan `logs/av-scan.md` predates the final rebuild (same source plus G2/G4 fixes; final installer installed/uninstalled cleanly by G5). Binaries are unsigned.

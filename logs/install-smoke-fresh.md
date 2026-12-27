@@ -1,14 +1,31 @@
-# Blood IDM - fresh Windows profile default-path install / engine / uninstall smoke (FINAL)
+# Blood IDM - fresh Windows profile default-path install / engine / uninstall smoke (FINAL INSTALLER)
+
+- Started (UTC): 2026-12-27T23:24:44.4763263Z; finished (UTC): 2026-12-27T23:24:58.0017464Z
+- Host: DESKTOP-83D0CKH; operator: DESKTOP-83D0CKH\morsh
+- Installer: C:\ProgramData\blood-fresh-7d5883\Setup.exe - bytes=48542908, SHA-256 e68b30b5486d01eb4a5be5de118c8e78fe3cea7408c816507519e408060e5fd7
+- Isolation: temporary local admin user + scheduled task (LogonType Password, RunLevel Highest); user BloodFreshTmp7d5883 (SID S-1-5-21-348888795-2965151470-1904744919-1011)
+- Overall: **PASS** - all actor checks green, installed binaries match build/, orchestrator checks green
+
+## What was executed as the fresh user
+
+1. Create temporary local admin user; profile absent before first logon.
+2. Register + start scheduled task RunLevel Highest (LogonType Password) running powershell.exe -File install-fresh.ps1 -Role Actor; password generated in memory, never logged.
+3. Silent install: Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /LOG=%TEMP%\blood-install.log
+4. Verify installed files/hashes, shortcuts, HKCU native-host keys, uninstall key.
+5. Start engine: BloodIDM.exe --ui <install dir>\ui ; wait ready line + %LOCALAPPDATA%\BloodIDM\api.json.
+6. GET http://127.0.0.1:<port>/ui/ ; POST http://127.0.0.1:<port>/rpc with Authorization: Bearer <redacted> ping body; also no-token request expecting 401.
+7. Stop engine; silent uninstall unins000.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART ; wait for app dir removal; check shortcuts, HKCU keys, uninstall key.
+8. Cleanup: unregister task, remove user, wait profile unload, remove workdir.
 
 ## Actor results
 
 | Check | Result | Detail |
 |---|---|---|
-| actor.fresh-identity | PASS | user=BloodFreshTmp8a79f8 profile=C:\Users\BloodFreshTmp8a79f8 localAppData=C:\Users\BloodFreshTmp8a79f8\AppData\Local |
+| actor.fresh-identity | PASS | user=BloodFreshTmp7d5883 profile=C:\Users\BloodFreshTmp7d5883 localAppData=C:\Users\BloodFreshTmp7d5883\AppData\Local |
 | actor.elevated-admin | PASS | isAdmin=True |
 | actor.fresh-no-prior-appdata | PASS | LOCALAPPDATA\BloodIDM existed=False |
 | install.exit-code-0 | PASS | exit=0 |
-| install.log-succeeded | PASS | log=C:\Users\BloodFreshTmp8a79f8\AppData\Local\Temp\blood-install.log bytes=32799 |
+| install.log-succeeded | PASS | log=C:\Users\BloodFreshTmp7d5883\AppData\Local\Temp\blood-install.log bytes=32799 |
 | install.app-dir-exists | PASS | appDir=C:\Program Files\Blood IDM |
 | files.required-present | PASS | present=10/10 missing= |
 | files.no-ui-shell-dev-folder | PASS | ui\shell present=False |
@@ -18,16 +35,16 @@
 | hkcu.chrome-native-host | PASS | value=C:\Program Files\Blood IDM\nmh\manifests\com.bloodidm.nmh.chrome.json expected=C:\Program Files\Blood IDM\nmh\manifests\com.bloodidm.nmh.chrome.json |
 | hkcu.firefox-native-host | PASS | value=C:\Program Files\Blood IDM\nmh\manifests\com.bloodidm.nmh.firefox.json expected=C:\Program Files\Blood IDM\nmh\manifests\com.bloodidm.nmh.firefox.json |
 | uninstall-key.present-0.2.0 | PASS | DisplayVersion=0.2.0 InstallLocation=C:\Program Files\Blood IDM\ |
-| engine.api-json-written | PASS | path=C:\Users\BloodFreshTmp8a79f8\AppData\Local\BloodIDM\api.json |
-| engine.descriptor-pid-matches | PASS | descriptor pid=39424 started pid=39424 port=57944 |
+| engine.api-json-written | PASS | path=C:\Users\BloodFreshTmp7d5883\AppData\Local\BloodIDM\api.json |
+| engine.descriptor-pid-matches | PASS | descriptor pid=74184 started pid=74184 port=49847 |
 | engine.descriptor-version-and-token | PASS | version=1 tokenLength=64 |
-| engine.ready-line | PASS | stdout=Blood IDM ready at http://127.0.0.1:57944/ui/ |
+| engine.ready-line | PASS | stdout=Blood IDM ready at http://127.0.0.1:49847/ui/ |
 | engine.still-running | PASS | HasExited=False |
 | http.ui-get-200 | PASS | GET /ui/ -> HTTP 200, 10377 bytes |
 | rpc.ping-ok-true | PASS | POST /rpc ping -> HTTP 200 body={"jsonrpc":"2.0","id":1,"result":{"ok":true,"engine":"1.0.0"}} |
 | rpc.without-token-401 | PASS | POST /rpc without Authorization -> HTTP 401 |
-| shell.exe-present-with-hash | PASS | C:\Program Files\Blood IDM\BloodIDM-Shell.exe bytes=50111195 sha256=9255a3ff38a658daf4450ae3609cc41bbe41612e162944dfe744cf143130c13b |
-| engine.stopped-after-test | PASS | pid=39424 stillAlive=False |
+| shell.exe-present-with-hash | PASS | C:\Program Files\Blood IDM\BloodIDM-Shell.exe bytes=50111195 sha256=1a73edac8b5a1c7c22d56e242e687f792a88fdd95b185ba4cc9e69cc66d1d8b9 |
+| engine.stopped-after-test | PASS | pid=74184 stillAlive=False |
 | uninstall.app-dir-removed | PASS | appDir exists=False |
 | uninstall.desktop-shortcut-removed | PASS | C:\Users\Public\Desktop\Blood IDM.lnk exists=False |
 | uninstall.start-menu-shortcut-removed | PASS | C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Blood IDM.lnk exists=False |
@@ -35,11 +52,27 @@
 | uninstall.hkcu-firefox-key-removed | PASS | keyExists=False value= |
 | uninstall.uninstall-key-removed | PASS | key=HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{33736BFC-484A-4C7C-9A26-8F67C83942F9}_is1 exists=False |
 
-## Build-hash reconciliation (environment drift, not product defect)
+## Engine / HTTP / RPC
 
-- Installed (fresh run):  BloodIDM.exe=a071b4ec6fee53bc64a7881115348ccaf7f806349047a769996ea837ab546ff8, BloodIDM-Shell.exe=9255a3ff38a658daf4450ae3609cc41bbe41612e162944dfe744cf143130c13b, blood-nmh.exe=28cd2b2df235e2e69f5192d8d2fa83076e63a7ef7762c02c315a3e3775ef86f5, unins000.exe=8a6b99885e51736bacc06dbef9dac66e1395b0774174e20af1ae3a3ce1f1ab4a, ui\index.html=bf6e62b61baa1ce8535644b013f8b51ec11119768ba8a18417132c4c4cc63d34, ui\assets\icon.ico=08404bfaa0b785dc681e2fa8da293bff1ec681aeb24fa9941c7c885ea802daba, nmh\manifests\com.bloodidm.nmh.chrome.json=7f6c2b80c4a67840e5fb3f5e2a05daeb6ea850ad27a6a1e9ed0914aa1cc13436, nmh\manifests\com.bloodidm.nmh.firefox.json=5f637aeb2491e43479cb645ef63ee45dccbe6c17fc03ec83353aa77c29e14f7c, README.md=9b293501779833aac9c8dd2608a06c9165d0628f07c5218961da0b3fe04237dd, LICENSE=cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
-- Current build/: b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9 / 1a73edac8b5a1c7c22d56e242e687f792a88fdd95b185ba4cc9e69cc66d1d8b9 / 1312919baab2e59bfeb874fe001a8100b50c5176272c6f27a38f93919d2d5cda
-- Root rebuilt build/ after this installer was tested; installed binaries come from dist\BloodIDM-Setup-0.2.0.exe (SHA-256 c9a6b03619b6b9670f1ccf10b577c1581447fc745fbca609987aa36e6c54bd9d). Re-run with -Installer <final build> if build/ changes.
+- Engine pid=74184, descriptor pid=74184, port=49847, descriptor version=1, token length=64 (value redacted)
+- Ready line: Blood IDM ready at http://127.0.0.1:49847/ui/
+- GET /ui/: HTTP 200, 10377 bytes
+- POST /rpc ping Bearer token: HTTP 200 body={"jsonrpc":"2.0","id":1,"result":{"ok":true,"engine":"1.0.0"}}
+- POST /rpc ping without token: HTTP 401
+- Shell exe: installed SHA-256 verified by actor check hash.installed-BloodIDM-Shell.exe-matches-build (1a73edac8b5a1c7c22d56e242e687f792a88fdd95b185ba4cc9e69cc66d1d8b9); bytes from build/BloodIDM-Shell.exe 50111195
+- Engine stopped after test: True
+
+## Cleanup + post-state (orchestrator)
+
+- Temp user BloodFreshTmp7d5883 removed; profile C:\Users\BloodFreshTmp7d5883 removed; task removed; workdir removed
+- App dir absent=True; Public Desktop shortcut absent=True; Public Start Menu shortcut absent=True; HKLM uninstall key absent=True
+- Current user HKCU unchanged: Chrome=E:\! Don't Sleep\Blood IDM\mh\manifests\com.bloodidm.nmh.chrome.json; Firefox=E:\! Don't Sleep\Blood IDM\mh\manifests\com.bloodidm.nmh.firefox.json
+
+## Build-hash reconciliation
+
+- Installed (fresh run): BloodIDM.exe=b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9, BloodIDM-Shell.exe=1a73edac8b5a1c7c22d56e242e687f792a88fdd95b185ba4cc9e69cc66d1d8b9, blood-nmh.exe=1312919baab2e59bfeb874fe001a8100b50c5176272c6f27a38f93919d2d5cda, unins000.exe=8a6b99885e51736bacc06dbef9dac66e1395b0774174e20af1ae3a3ce1f1ab4a, ui\index.html=bf6e62b61baa1ce8535644b013f8b51ec11119768ba8a18417132c4c4cc63d34, ui\assets\icon.ico=08404bfaa0b785dc681e2fa8da293bff1ec681aeb24fa9941c7c885ea802daba, nmh\manifests\com.bloodidm.nmh.chrome.json=7f6c2b80c4a67840e5fb3f5e2a05daeb6ea850ad27a6a1e9ed0914aa1cc13436, nmh\manifests\com.bloodidm.nmh.firefox.json=5f637aeb2491e43479cb645ef63ee45dccbe6c17fc03ec83353aa77c29e14f7c, README.md=d0efad1f722175368e2d2740faaee6c685cef0b60598dd2f0eee2305ed8c7f23, LICENSE=cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+- build/: b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9 / 1a73edac8b5a1c7c22d56e242e687f792a88fdd95b185ba4cc9e69cc66d1d8b9 / 1312919baab2e59bfeb874fe001a8100b50c5176272c6f27a38f93919d2d5cda
+- Installed == build/ for all three binaries; installer SHA-256 e68b30b5486d01eb4a5be5de118c8e78fe3cea7408c816507519e408060e5fd7.
 
 ## Limitations
 

@@ -24,3 +24,4 @@ dist/*.zip
 !tools/crt-shim/*.exp
 tests/fixtures/fx-tmp/
 tests/fixtures/fx-run/
+__pycache__/

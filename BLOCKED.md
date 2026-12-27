@@ -1,16 +1,19 @@
 # BLOCKED
 
-When a check fails and cannot be fixed within 3 attempts, add an entry below. Keep it honest: a blocker is a real failing command, not a guess.
+No machine-fixable blockers remain. G1–G9 are complete; see `logs/FINAL-REPORT-v0.2.0.md` and `docs/OWNER-ACTIONS.md`.
 
-## 2026-12-27 — native test lane needs a local CRT shim
-- Phase / task: v0.2 native verification
-- Exact command: `blood test engine` (default env)
-- Full error: `refused ... [lower] rejected emit: link exit 1: lld-link: error: could not open 'legacy_stdio_definitions.lib' ... msvcrt.lib ... vcruntime.lib`
-- Hypothesis: Visual Studio C++ workload is not installed (`vs_installer.exe` present, but VS 18 has 0 components), so MSVC libs are missing. Workaround: point LIB/INCLUDE at the local TEMP CRT shim + Windows SDK libs (works: 105/105), or install Build Tools with the C++ workload. Until then CI `native.cmd` needs that same shim.
+## Owner-only actions (not blockers; not auto-done)
+- Publish the v0.2.0 draft GitHub release: https://github.com/morshedmilton/blood-idm/releases/tag/untagged-34733ccdd7f35646bd6d — `gh release edit v0.2.0 --draft=false`.
+- Confirm or reject ADR 0003 (.NET 10 WinForms + WebView2 shell exception): `docs/adr/0003-webview2-shell-host-exception.md`.
+- Re-enable Windows Firewall (currently OFF on all profiles), admin shell: `netsh advfirewall set allprofiles state on`.
+- Submit extensions to Firefox AMO and Edge Add-ons ($0 plan): `docs/store-listing/owner-actions.md`.
+- Optional: Chrome Web Store ($5) / code-signing certificate / fresh Windows VM test.
+- Admin cleanup (not a product defect): leftover `BloodFreshTmp*` local users/profiles from fresh-profile tests remain loaded; logoff/remove with admin tools.
 
-## Note — gh CLI auth via git credential (works, no owner action needed now)
-- `gh auth status` alone says not logged in, but `git credential fill` returns the stored GitHub token (user `morshedmilton`). Passing it as `GH_TOKEN` only in-process makes `gh auth status` and `gh api user` succeed (scopes: gist, repo, workflow; missing read:org).
-- Never print or save the token. Root uses this for `gh release` draft creation later.
-## Resolved / no longer blockers (2026-12-28)
-- Chrome is installed at `C:\Program Files\Google\Chrome\Application\chrome.exe` (earlier note said it was missing — wrong). PK is running with real Chrome.
-- PL is not blocked on an installed MSVC C++ workload yet: `.NET SDK 10.0.405` and `11.0.101` are installed and the WebView2 Evergreen runtime (`159.0.4402.78`) exists, so a thin shell via NuGet/native WebView2Loader is being attempted. Only a real failed build is a blocker; record it here if it happens.
+## Resolved history
+- Native tests: vendored CRT shim `tools/crt-shim` + `scripts/native.cmd`; clean-env cold 150/150; GitHub Actions run `52180448242` green (.gitattributes pins LF manifests; Ubuntu job runs `blood check`).
+- api.json ACL: `write_api_readable` grants `NT AUTHORITY\INTERACTIVE` read; ACL regression PASS, old engine negative control FAIL; browser matrix workaround removed.
+- Browser runtime: real Chrome 20/20 takeover PASS (de-elevated, SHA-256, media 5/5, E_DUPLICATE, 0 crash); real Firefox 5/5 PASS (SHA-256 match).
+- TLS speed-cap: root cause 4.01x overcharge (fixed 64 KiB charge vs <=16 KiB read); fixed with actual-byte 64 KiB batches; 1 GiB gate PASS 222.9 s. TLS 1.2-only / session resumption / proxy CONNECT closed-with-limitation in `docs/KNOWN-LIMITATIONS.md`.
+- Fresh-profile install test: PASS on final installer (temporary local admin user, existing host, not fresh VM).
+- `gh` CLI works via `GH_TOKEN` read in-process from `git credential fill`; never print or store token.

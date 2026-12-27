@@ -4,34 +4,44 @@ All notable changes to Blood IDM are recorded in this file. The format is based 
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.2.0] — 2026-12-28 (draft release prep; tag/publish owner action)
+## [0.2.0] — `D` (final draft; owner publishes)
 
 ### Added
-- **PJ — TLS/HTTPS downloads.** `https://` now dials TCP, completes a TLS 1.3 handshake through `tls.io` with the system trust store, verifies hostname/expiry/chain, negotiates ALPN `http/1.1`, and streams over `tls.io.Stream`; TLS failures return `ProtoError.Tls` with no plaintext fallback. Verified against 3 public HTTPS URLs (SHA-256 matched) and a local TLS 1.3 fixture gate (8 scenarios, 1 GiB, resume, pause, speed cap — `logs/pd-gate.md`, `logs/pj-realworld.md`, `logs/pj-engine-tests.md`).
-- **PK-1 — real browser identities.** Chrome extension ID `caggjiglglibaojhnehgfphmopcmapab` and Firefox add-on ID `{bd2f9483-8522-42f4-a849-9ae97a8a22d8}` are wired through the extension manifests, NMH caller allowlist and host manifests; native-messaging handshake verified (`logs/pk-1-ids.md`, `logs/pk-native-handshake.json`).
-- **PL — desktop shell.** Thin .NET 10 WinForms + WebView2 host `ui/shell/` → `build/BloodIDM-Shell.exe` (single-file self-contained): engine child lifecycle, WebView2 UI, token config injection, tray icon/close-to-tray, single-instance focus, open/reveal/folder picker. Smoke **33/33** (`logs/pl-shell-smoke.json`, `logs/pl-shell.md`, screenshots `logs/pl-shell-shots/`). Installer 0.2.0 ships the shell and points Start Menu/Desktop shortcuts to it.
-- **Watchguard.** `scripts/watchguard.mjs` supervisor polls workflow progress signals (source mtimes, git HEAD, run state, hook state), emits ALIVE / WAITING / STALLED / DEAD verdicts, enforces the hard caps (3 recoveries/phase, 6 total, 12 h, 3 consecutive failures) and writes `logs/watchguard.md` / `.jsonl`; fixed a duplicate `firstEver` declaration so the loop runs (`80d0934`).
-- **Release engineering (PM).** Windows installer `installer/bloodidm.iss` bumped to 0.2.0, rebuilt `dist/BloodIDM-Setup-0.2.0.exe` (Inno Setup 6); includes engine, NMH, shell, UI assets and extensions (excludes `ui/shell` source/bin/obj); default-path install at `C:\Program Files\Blood IDM`, shell shortcuts, HKCU native-host registration. AV scan clean and bench evidence in `logs/av-scan.md`, `logs/bench.md`.
+- **PJ — TLS/HTTPS downloads.** `https://` dials TCP, completes a TLS 1.3 handshake through `tls.io` with the system trust store, verifies hostname/expiry/chain, negotiates ALPN `http/1.1`, streams over `tls.io.Stream`; TLS failures return `ProtoError.Tls` with no plaintext fallback. Verified with 3 public HTTPS URLs (SHA-256 matched) and the local TLS 1.3 gate.
+- **PK-1 — real browser identities.** Chrome extension ID `caggjiglglibaojhnehgfphmopcmapab` and Firefox add-on ID `{bd2f9483-8522-42f4-a849-9ae97a8a22d8}` wired through extension manifests, NMH caller allowlist and host manifests.
+- **PL — desktop shell.** Thin .NET 10 WinForms + WebView2 host `ui/shell/` -> `BloodIDM-Shell.exe`: engine child lifecycle, WebView2 UI, token config injection, tray icon/close-to-tray, single-instance focus, open/reveal/folder picker. Smoke **33/33** (`logs/pl-shell-smoke.json`, `logs/pl-shell.md`).
+- **G3 — Firefox runtime verification.** Official Firefox 162.0.2 portable; permanent gecko ID verified at runtime; `connectNative` hello ready; 5/5 real HTTPS takeovers with SHA-256+bytes match; 0 crash (`logs/firefox-runtime.md`, `scripts/firefox-runtime.mjs`).
+- **G5 — fresh-profile install test.** Temporary local admin user -> default-path install (`C:\Program Files\Blood IDM`) -> engine -> `/ui/` 200 -> RPC ping ok -> clean uninstall; final installer PASS (`logs/install-smoke-fresh.md`, `scripts/install-fresh.ps1`).
+- **G6 — one-command full matrix.** `scripts/full-matrix.mjs` now runs 12 steps: check, cold native, nmh, UI, ext tests/lint/build, spike, fuzz, ACL regression, Firefox runtime, 1 GiB HTTP+TLS pd-gate. Single run **12/12 PASS, 345.7 s** (`logs/full-matrix.md`).
+- **Watchguard / agent inventory.** `scripts/watchguard.mjs` progress monitor with strategy-change on cap breach; `logs/agency-agents-inventory.md`; `AUTOLOOP.md`; `docs/OWNER-ACTIONS.md`.
+- **Release engineering (PM/G7).** Installer 0.2.0 (Inno Setup 6) ships engine, NMH, shell, UI assets and extensions; final binaries rebuilt and draft release assets replaced (installer `e68b30b5...`, shell `1a73edac...`, engine `b864910d...`, host `1312919b...`; zips `7c9e89e7...`, `95a66f0f...`). Bench `logs/bench.md`, AV `logs/av-scan.md`.
 
 ### Fixed
-- **H-03 (P2)** — `download.add` now persists secret headers per host into owner-only `credentials.json` (engine-spec §5.3.7 / FR-55); `state.json` still holds no secrets.
-- **H-07 (P2)** — oversized engine replies that cannot fit one 1 MiB NMH frame now map to an `E_TOO_LARGE` error frame instead of closing the port.
-- **H-09 (P2)** — `ui_file_path` rejects Windows trailing-space/dot segments and colon/ADS names after percent-decoding; tests added.
-- H-04/H-05/H-06 (P2) reviewed and accepted as WONTFIX with reasons in `logs/p2-triage.md` (no secrets in state/log files; DACL test needs new FFI outside scope; single-instance TOCTOU matches frozen spec).
+- **G2 — api.json ACL:** elevated engine writes `api.json` with SDDL `D:P(A;;GA;;;OW)(A;;GR;;;IU)` via `write_api_readable`; de-elevated native host reads it and hello returns `engine.status=ready`. `write_owner_only` unchanged for `credentials.json`. Harness workaround removed from `tests/browser_matrix.mjs`; regression `tests/acl_regression.ps1` PASS, old engine negative control FAIL. Real Chrome matrix 20/20 PASS de-elevated.
+- **G4 — TLS speed cap:** `engine/engine/transfer.blood` charged fixed 64 KiB per read while TLS reads return <=16 KiB records (4.01x overcharge). Now paces actual bytes in 64 KiB batches; 1 GiB TLS speed scenario 132.3 s -> 40.4 s; batched full 1 GiB HTTP+TLS gate PASS 222.9 s. TLS 1.2-only / resumption / proxy CONNECT remain unsupported (closed-with-limitation, documented).
+- **G1 — native test/CI:** vendored CRT shim `tools/crt-shim` + rewritten `scripts/native.cmd` (auto Windows SDK + clang, `BLOOD_TEST_COHORT=0`, `BLOOD_NO_VERDICT_CACHE=1`); clean-env cold native 150/150; GitHub Actions green run `52180448242`; `.gitattributes` pins LF manifests; Ubuntu CI installs Blood and runs `blood check`.
+- **H-03 (P2):** `download.add` persists secret headers per host into owner-only `credentials.json`; `state.json` holds no secrets.
+- **H-07 (P2):** oversized engine replies that cannot fit one 1 MiB NMH frame map to an `E_TOO_LARGE` error frame.
+- **H-09 (P2):** `ui_file_path` rejects Windows trailing-space/dot segments and colon/ADS names after percent-decoding; tests added.
+- H-04/H-05/H-06 (P2) reviewed and accepted WONTFIX with reasons in `logs/p2-triage.md`.
 
 ### Verified in 0.2.0
-- `blood check` exit 0; native `blood test engine` 105/105 passed (with local CRT shim env); targeted H-03 and H-07 tests pass.
-- **PK-2:** real Chrome 20-site takeover matrix **20/20 PASS**, SHA-256 matches, media badge 5/5, duplicate guard pass, 0 crashes (`logs/browser-matrix.md`).
-- **Benchmark (1 GiB):** local HTTP 16 conns 4.98 s / 205.8 MiB/s / 10.1 MiB peak vs 1 conn 5.70 s / 179.8 MiB/s / 8.8 MiB peak; public HTTPS 16 conns 164.24 s / 6.2 MiB/s / 16.7 MiB vs 1 conn 210.51 s / 4.9 MiB/s / 10.9 MiB (`logs/bench.md`).
-- **Installer 0.2.0:** silent default-path install + uninstall verified on this machine; app dir, shortcuts, HKCU keys and uninstall key removed cleanly, `%LOCALAPPDATA%\BloodIDM` user data kept; installed shell hash/version and shortcut targets checked. No fresh Windows VM/profile was available (gap).
-- **Defender:** on-demand scans of `BloodIDM.exe`, `blood-nmh.exe`, `BloodIDM-Shell.exe` and the installer found no threats (`logs/av-scan.md`).
+- `blood check` exit 0; cold native 150/150; nmh 33/33; UI 73/73; ext 62/62; spike 12/12; fuzz 50 nmh 4/4; ACL regression PASS; Firefox 5/5; pd-gate 1 GiB HTTP+TLS PASS; all in one `logs/full-matrix.md` run.
+- **PK-2:** real Chrome 20-site takeover matrix 20/20 PASS, SHA-256 match, media badge 5/5, duplicate guard pass, 0 crashes (`logs/browser-matrix.md`).
+- **G3 Firefox:** 5/5 takeovers SHA-256+bytes match, real Firefox 162.0.2, permanent ID verified (`logs/firefox-runtime.md`).
+- **G4 TLS:** 1 GiB gate PASS in 222.9 s; tls_speed 40.39 s vs 132.26 s baseline (`logs/g4-tls.md`, `logs/g4-tls-batched-full.md`).
+- **G5 install:** fresh-profile default-path install/uninstall PASS on final installer (`logs/install-smoke-fresh.md`).
+- **Shell:** smoke 33/33 on rebuilt shell; 6 screens, tray, close-to-tray, single-instance focus, clean exit + engine stop + stale `api.json` removal.
+- **Benchmark (1 GiB):** local HTTP 16 conns 4.98 s / 205.8 MiB/s / 10.1 MiB peak vs 1 conn 5.70 s / 179.8 MiB/s / 8.8 MiB; public HTTPS 16 conns 164.24 s / 6.2 MiB/s / 16.7 MiB vs 1 conn 210.51 s / 4.9 MiB/s / 10.9 MiB (`logs/bench.md`).
+- **Defender:** scans of the four pre-rebuild artifacts found no threats; NotSigned (`logs/av-scan.md`).
+- **Draft release:** tag `v0.2.0` + draft release with final installer and extension zips; `isDraft=true`; owner publishes.
 
 ### Known gaps / warnings in 0.2.0
-- **Unsigned:** binaries and installer have no Authenticode signature (`NotSigned`); Windows SmartScreen may warn about an unknown publisher. Verify SHA-256 hashes in `logs/av-scan.md`.
-- **ADR 0003 exception:** the desktop shell is .NET/C# WinForms + WebView2, not Blood — an explicit interim exception to ADR 0001, pending owner confirmation. Engine/NMH/API remain 100% Blood.
-- **TLS limits:** TLS 1.3 only (no TLS 1.2-only servers), no session resumption/0-RTT/HTTP/2/proxy CONNECT; HTTPS bench used a public host because the local test CA is trusted only by the gate driver.
-- **Install test limits:** same Windows user profile, not a fresh VM; H-04/H-05/H-06 P2 residuals remain accepted.
-- **Distribution:** store submissions (Firefox AMO, Edge Add-ons) and publishing the release/tag are owner-only actions; see `docs/store-listing/owner-actions.md`.
+- **Unsigned:** binaries and installer have no Authenticode signature (NotSigned); SmartScreen may warn. Verify SHA-256 in `docs/release-notes-v0.2.0.md`.
+- **ADR 0003 exception:** desktop shell is .NET/C# WinForms + WebView2, explicit interim exception to ADR 0001, pending owner confirmation. Engine/NMH/API remain 100% Blood.
+- **TLS limits:** TLS 1.3 only (no TLS 1.2-only servers), no session resumption/0-RTT/HTTP/2; proxy CONNECT unsupported and env proxy vars ignored (not fail-closed). See `docs/KNOWN-LIMITATIONS.md`.
+- **Install test scope:** fresh empty Windows user profile on the same host (non-interactive scheduled task), not a fresh VM; shell GUI not launched there; leftover temp profiles need admin cleanup.
+- **Distribution:** Firefox AMO and Edge Add-ons submissions are owner-only steps (`docs/store-listing/owner-actions.md`); Chrome/Brave/Vivaldi zip + Load unpacked.
 
 [0.2.0]: https://github.com/morshedmilton/blood-idm/releases/tag/v0.2.0
 
