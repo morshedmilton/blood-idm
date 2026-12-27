@@ -18,3 +18,8 @@ tests/fixtures/pk-matrix/files/
 tests/fixtures/pk-matrix/run2.log
 tests/fixtures/pk-matrix/run3.log
 dist/*.zip
+.tools/
+!tools/crt-shim/*.lib
+!tools/crt-shim/*.obj
+!tools/crt-shim/*.exp
+tests/fixtures/fx-tmp/
