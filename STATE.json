@@ -29,7 +29,7 @@
     "G8": "done",
     "G9": "done"
   },
-  "lastGreenCommit": "0d2054d",
+  "lastGreenCommit": "2883f7a",
   "updated": "2026-12-28",
   "blockers": [
     "Owner-only: publish the v0.2.0 draft GitHub release (tag v0.2.0, 3 final assets, isDraft=true): https://github.com/morshedmilton/blood-idm/releases/tag/v0.2.0 — gh release edit v0.2.0 --draft=false",
