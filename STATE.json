@@ -1,7 +1,7 @@
 {
   "project": "blood-idm",
-  "phase": "PI",
-  "currentTask": "released (draft)",
+  "phase": "v0.2",
+  "currentTask": "PJ gate completion (local TLS fixture, 3rd real URL) then PK",
   "gates": {
     "P0": "blocked",
     "PA": "done",
@@ -12,8 +12,18 @@
     "PF": "done",
     "PG": "done",
     "PH": "done",
-    "PI": "done"
+    "PI": "done",
+    "PJ": "in-progress",
+    "PK": "in-progress",
+    "PL": "pending",
+    "PM": "pending"
   },
-  "lastGreenCommit": "30f9265fe4faf93632c8380fe7e5c34760d9d4ff",
-  "updated": "2026-12-26"
+  "lastGreenCommit": "c43904f",
+  "updated": "2026-12-27",
+  "blockers": [
+    "Native `blood test engine` links only with a local CRT shim (Lib/INCLUDE pointing at TEMP\\blood-msvc-shim + SDK libs); the pure `blood test` default fails with \"could not open legacy_stdio_definitions.lib\". CI/native.cmd needs the same shim.",
+    "No C++ desktop workload installed (VS 18.13.12503.80 with 0 components; ScopeCppSDK v15 has no x64 libs), so real WebView2 (.NET/C++) builds and MSVC FFI builds are unavailable; clang-only builds work.",
+    "PK needs a real Chrome (not installed) or Playwright to read a real extension ID and run the 20-site matrix."
+  ],
+  "pjStatus": "HTTPS wired via tls.io + tls.TrustStore.system(); blood check ok; blood test engine 105/105 with local CRT shim; 2 real HTTPS downloads hash-matched (logs/pj-realworld.md). Not yet done: pd-gate TLS 1GiB/16-part/resume/pause/speed-cap leg and a 3rd real URL."
 }
