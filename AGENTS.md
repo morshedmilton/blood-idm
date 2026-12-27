@@ -13,6 +13,8 @@ Before doing anything, read these in order:
 
 ## Current snapshot (as of 2026-12-27)
 
+- PJ TLS **done** (`d74ddfa` engine; `e7847d4` PD gate fixture + evidence): 3 public HTTPS URLs SHA-256 matched; local TLS 1.3 1 GiB gate (`scripts/pd-gate.cmd` + `tests/fixtures/tls/`) PASS in `logs/pd-gate.md` (8 scenarios, 315.3 s). PK next.
+
 - Product: **Blood IDM v0.1.0** — free, open-source IDM-class download manager for Windows; core engine + native messaging host + local JSON-RPC API written 100% in **Blood**; glassmorphism web UI; Chrome MV3 + Firefox MV3 extensions.
 - Repo: https://github.com/morshedmilton/blood-idm · branch `main` · remote `origin` set.
 - `STATE.json`: phase `PI`, currentTask `released (draft)`, gates PA..PI = `done`, P0 recorded `blocked` (legacy marker — verify with a real command before treating it as a blocker), `lastGreenCommit` 30f9265.

@@ -18,7 +18,7 @@
     "PL": "pending",
     "PM": "pending"
   },
-  "lastGreenCommit": "c43904f",
+  "lastGreenCommit": "e7847d4",
   "updated": "2026-12-27",
   "blockers": [
     "Native `blood test`/build links only with a local CRT shim (LIB/INCLUDE pointing at TEMP\\blood-msvc-shim + Windows SDK libs); default link fails with \"could not open legacy_stdio_definitions.lib\". CI/native.cmd needs the same shim.",
