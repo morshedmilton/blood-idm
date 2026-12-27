@@ -733,7 +733,7 @@ priv fn read_loop(mut conn: Conn, max_step: u64, idle_ns: u64) -> Result<ReadBod
     Result<ReadBody, str>.Ok { value: ReadBody { body, reads, extra_zero } }
 }
 
-priv fn fetch_body_t(url_text: str, max_step: u64, idle_ns: u64, t: Timeouts) -> Result<FetchOut, str> needs { std.sys.Net, std.sys.Clock, std.sys.Dns } {
+priv fn fetch_body_t(url_text: str, max_step: u64, idle_ns: u64, t: Timeouts) -> Result<FetchOut, str> needs { std.sys.Net, std.sys.Clock, std.sys.Dns, std.sys.Random, std.sys.TlsRoots } {
     let u: bloodidm.url.Url = try {
         bloodidm.url.parse(url_text)?
     } catch {
@@ -769,7 +769,7 @@ priv fn fetch_body_t(url_text: str, max_step: u64, idle_ns: u64, t: Timeouts) ->
     }
 }
 
-priv fn fetch_body(url_text: str, max_step: u64, idle_ns: u64) -> Result<FetchOut, str> needs { std.sys.Net, std.sys.Clock, std.sys.Dns } {
+priv fn fetch_body(url_text: str, max_step: u64, idle_ns: u64) -> Result<FetchOut, str> needs { std.sys.Net, std.sys.Clock, std.sys.Dns, std.sys.Random, std.sys.TlsRoots } {
     let t: Timeouts = Timeouts { connect_ns: 2_000_000_000, write_ns: 2_000_000_000, head_ns: 2_000_000_000 }
     fetch_body_t(url_text, max_step, idle_ns, t)
 }
@@ -778,7 +778,7 @@ priv fn read_scripted(move fd: std.os.Fd, framing: BodyFraming, rx_text: str, ma
     let rx: std.bytes.Bytes = std.bytes.Bytes.new()
     rx.push_str(rx_text)
     let conn: Conn = Conn {
-        fd,
+        ch: Channel.Plain { fd },
         framing,
         got: 0,
         chunk_step: .Size,
@@ -889,7 +889,7 @@ priv layer TestNet(data: [u64; 128], len: u64, mode: u64, chunk: u64): std.sys.N
 test "open and read return a Content-Length body through a scripted Net layer" {
     let reply: str = "HTTP/1.1 200 OK\r\nContent-Length: 5\r\nContent-Type: text/plain\r\nETag: \"e\"\r\nConnection: close\r\n\r\nhello"
     let words: [u64; 128] = pack_reply(reply)
-    provide { std.sys.Clock.Fixed, TestDns, TestNet(words, reply.len(), 0, 0) } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, std.sys.TlsRoots.Empty, TestDns, TestNet(words, reply.len(), 0, 0) } {
         let got: Result<FetchOut, str> = fetch_body("http://127.0.0.1:8080/file.bin", 2, 2_000_000_000)
         match got {
             .Ok(f) => {
@@ -909,7 +909,7 @@ test "open and read return a Content-Length body through a scripted Net layer" {
 test "open skips two interim 1xx heads and keeps body bytes sent with the head" {
     let reply: str = "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 102 Processing\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"
     let words: [u64; 128] = pack_reply(reply)
-    provide { std.sys.Clock.Fixed, TestDns, TestNet(words, reply.len(), 0, 0) } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, std.sys.TlsRoots.Empty, TestDns, TestNet(words, reply.len(), 0, 0) } {
         let got: Result<FetchOut, str> = fetch_body("http://127.0.0.1/x", 100, 2_000_000_000)
         match got {
             .Ok(f) => {
@@ -928,7 +928,7 @@ test "open skips two interim 1xx heads and keeps body bytes sent with the head" 
 test "read decodes chunked bodies with extensions and trailers" {
     let reply: str = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4;ext=1\r\nWiki\r\n5\r\npedia\r\n0\r\nX-Trailer: yes\r\n\r\n"
     let words: [u64; 128] = pack_reply(reply)
-    provide { std.sys.Clock.Fixed, TestDns, TestNet(words, reply.len(), 0, 0) } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, std.sys.TlsRoots.Empty, TestDns, TestNet(words, reply.len(), 0, 0) } {
         let got: Result<FetchOut, str> = fetch_body("http://127.0.0.1/c", 3, 2_000_000_000)
         match got {
             .Ok(f) => {
@@ -998,7 +998,7 @@ test "read decodes UntilClose and reports truncation and bad chunks" {
 test "open and read report TimedOut phases on a blocking scripted peer" {
     let zeros: [u64; 128] = [0u64; 128]
     // Head timeout: recv keeps returning WouldBlock and head_ns is already due.
-    provide { std.sys.Clock.Fixed, TestDns, TestNet(zeros, 0, 2, 0) } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, std.sys.TlsRoots.Empty, TestDns, TestNet(zeros, 0, 2, 0) } {
         let t: Timeouts = Timeouts { connect_ns: 2_000_000_000, write_ns: 2_000_000_000, head_ns: 0 }
         let got: Result<FetchOut, str> = fetch_body_t("http://127.0.0.1:8080/h", 100, 2_000_000_000, t)
         match got {
@@ -1007,7 +1007,7 @@ test "open and read report TimedOut phases on a blocking scripted peer" {
         }
     }
     // Write timeout: send_from keeps returning WouldBlock and write_ns is already due.
-    provide { std.sys.Clock.Fixed, TestDns, TestNet(zeros, 0, 5, 0) } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, std.sys.TlsRoots.Empty, TestDns, TestNet(zeros, 0, 5, 0) } {
         let t: Timeouts = Timeouts { connect_ns: 2_000_000_000, write_ns: 0, head_ns: 2_000_000_000 }
         let got: Result<FetchOut, str> = fetch_body_t("http://127.0.0.1:8080/h", 100, 2_000_000_000, t)
         match got {
@@ -1026,14 +1026,14 @@ test "open and read report TimedOut phases on a blocking scripted peer" {
 
 test "open reports ConnectionClosed and passes connect IoError through" {
     let zeros: [u64; 128] = [0u64; 128]
-    provide { std.sys.Clock.Fixed, TestDns, TestNet(zeros, 0, 1, 0) } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, std.sys.TlsRoots.Empty, TestDns, TestNet(zeros, 0, 1, 0) } {
         let got: Result<FetchOut, str> = fetch_body("http://127.0.0.1:8080/x", 100, 2_000_000_000)
         match got {
             .Ok(_) => assert false,
             .Err(e) => assert e == "ConnectionClosed",
         }
     }
-    provide { std.sys.Clock.Fixed, TestDns, TestNet(zeros, 0, 4, 0) } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, std.sys.TlsRoots.Empty, TestDns, TestNet(zeros, 0, 4, 0) } {
         let got: Result<FetchOut, str> = fetch_body("http://127.0.0.1:8080/x", 100, 2_000_000_000)
         match got {
             .Ok(_) => assert false,
@@ -1042,14 +1042,16 @@ test "open reports ConnectionClosed and passes connect IoError through" {
     }
 }
 
-test "open fails https with ProtoError.Tls and never sends plaintext" {
+test "open fails https closed when the peer answers plaintext" {
+    // A TLS ClientHello goes out first; a plaintext HTTP reply is not a TLS record, so the
+    // handshake must fail with ProtoError.Tls and never fall back to parsing it as HTTP.
     let reply: str = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"
     let words: [u64; 128] = pack_reply(reply)
-    provide { std.sys.Clock.Fixed, TestDns, TestNet(words, reply.len(), 0, 0) } {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Fixed, std.sys.TlsRoots.Empty, TestDns, TestNet(words, reply.len(), 0, 0) } {
         let got: Result<FetchOut, str> = fetch_body("https://127.0.0.1:443/x", 100, 2_000_000_000)
         match got {
             .Ok(_) => assert false,
-            .Err(e) => assert e == "Tls:https is not supported in this build",
+            .Err(e) => assert e == "Tls:handshake protocol error",
         }
     }
 }

@@ -160,7 +160,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Net,
             return 2u8
         }
     }
-    let r: Result<bool, AppErr> = provide { std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32, bloodidm.queue.LiveExec } {
+    let r: Result<bool, AppErr> = provide { std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32, std.sys.TlsRoots.Live, bloodidm.queue.LiveExec } {
         try {
             let cfg: bloodidm.queue.BootConfig = bloodidm.queue.BootConfig {
                 data_dir: data_dir.clone(),

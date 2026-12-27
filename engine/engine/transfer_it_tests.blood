@@ -441,7 +441,7 @@ priv fn it_has_range(logs: Vec<ItLog>, needle: str) -> bool {
 test "fresh 200 with ranges splits, grows and assembles the file" {
     provide {
         std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Live, std.sys.Dns.Live,
-        std.tasks.Tasks = std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32
+        std.sys.Random.Live, std.sys.TlsRoots.Live, std.tasks.Tasks = std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32
     } {
         let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("transfer-fresh")?
         defer { std.r#test.TempDir.close_quiet(move td) }
@@ -494,7 +494,7 @@ test "fresh 200 with ranges splits, grows and assembles the file" {
 test "resume from part files continues offsets and assembles" {
     provide {
         std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Live, std.sys.Dns.Live,
-        std.tasks.Tasks = std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32
+        std.sys.Random.Live, std.sys.TlsRoots.Live, std.tasks.Tasks = std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32
     } {
         let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("transfer-resume")?
         defer { std.r#test.TempDir.close_quiet(move td) }
@@ -548,7 +548,7 @@ test "resume from part files continues offsets and assembles" {
 test "200 on a ranged request falls back to one non-range connection" {
     provide {
         std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Live, std.sys.Dns.Live,
-        std.tasks.Tasks = std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32
+        std.sys.Random.Live, std.sys.TlsRoots.Live, std.tasks.Tasks = std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32
     } {
         let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("transfer-fallback")?
         defer { std.r#test.TempDir.close_quiet(move td) }
@@ -605,7 +605,7 @@ test "200 on a ranged request falls back to one non-range connection" {
 test "416 reconciliation clips the plan and finishes with the new size" {
     provide {
         std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Live, std.sys.Dns.Live,
-        std.tasks.Tasks = std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32
+        std.sys.Random.Live, std.sys.TlsRoots.Live, std.tasks.Tasks = std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32
     } {
         let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("transfer-416")?
         defer { std.r#test.TempDir.close_quiet(move td) }
@@ -660,7 +660,7 @@ test "416 reconciliation clips the plan and finishes with the new size" {
 test "redirect drops Authorization, Proxy-Authorization and Cookie on origin change" {
     provide {
         std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Live, std.sys.Dns.Live,
-        std.tasks.Tasks = std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32
+        std.sys.Random.Live, std.sys.TlsRoots.Live, std.tasks.Tasks = std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32
     } {
         let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("transfer-redirect")?
         defer { std.r#test.TempDir.close_quiet(move td) }
@@ -733,7 +733,7 @@ test "redirect drops Authorization, Proxy-Authorization and Cookie on origin cha
 test "404 fails with EngineError.PermanentHttp" {
     provide {
         std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Live, std.sys.Dns.Live,
-        std.tasks.Tasks = std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32
+        std.sys.Random.Live, std.sys.TlsRoots.Live, std.tasks.Tasks = std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32
     } {
         let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("transfer-404")?
         defer { std.r#test.TempDir.close_quiet(move td) }
@@ -778,7 +778,7 @@ test "404 fails with EngineError.PermanentHttp" {
 test "503 Retry-After delays the retry by about one second" {
     provide {
         std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Live, std.sys.Dns.Live,
-        std.tasks.Tasks = std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32
+        std.sys.Random.Live, std.sys.TlsRoots.Live, std.tasks.Tasks = std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32
     } {
         let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("transfer-retry")?
         defer { std.r#test.TempDir.close_quiet(move td) }
@@ -826,7 +826,7 @@ test "503 Retry-After delays the retry by about one second" {
 test "stop cancels mid-transfer and keeps committed bytes" {
     provide {
         std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Live, std.sys.Dns.Live,
-        std.tasks.Tasks = std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32
+        std.sys.Random.Live, std.sys.TlsRoots.Live, std.tasks.Tasks = std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32
     } {
         let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("transfer-stop")?
         defer { std.r#test.TempDir.close_quiet(move td) }

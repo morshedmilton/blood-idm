@@ -435,7 +435,7 @@ priv fn wait_tokens(ctl_stop: std.tasks.CancelToken, shared: std.sync.Shared<std
 
 // --- result wrappers --------------------------------------------------------
 
-priv fn try_open(req: bloodidm.http.Request, t: bloodidm.http.Timeouts) -> Result<bloodidm.http.Response, RunFail> needs { std.sys.Net, std.sys.Clock, std.sys.Dns } {
+priv fn try_open(req: bloodidm.http.Request, t: bloodidm.http.Timeouts) -> Result<bloodidm.http.Response, RunFail> needs { std.sys.Net, std.sys.Clock, std.sys.Dns, std.sys.Random, std.sys.TlsRoots } {
     let r: Result<bloodidm.http.Response, RunFail> = try {
         Result<bloodidm.http.Response, RunFail>.Ok { value: bloodidm.http.open(req, t)? }
     } catch {
@@ -602,7 +602,7 @@ priv fn open_once(
     move url_in: bloodidm.url.Url,
     move hdrs_in: Vec<bloodidm.job.Header>,
     retry: RetryPolicy,
-) -> OpenOnce needs { std.sys.Net, std.sys.Clock, std.sys.Dns, std.tasks.Tasks } {
+) -> OpenOnce needs { std.sys.Net, std.sys.Clock, std.sys.Dns, std.tasks.Tasks, std.sys.Random, std.sys.TlsRoots } {
     let url_cur: bloodidm.url.Url = url_in
     let hdrs: Vec<bloodidm.job.Header> = hdrs_in
     let hop: u32 = 0
@@ -756,7 +756,7 @@ priv fn acquire_conn(
     shared: std.sync.Shared<std.sync.Mutex<RunShared>>,
     ctl_stop: std.tasks.CancelToken,
     mut fx: WorkerFx,
-) -> Result<Acquire, RunFail> needs { std.sys.Net, std.sys.Clock, std.sys.Dns, std.tasks.Tasks } {
+) -> Result<Acquire, RunFail> needs { std.sys.Net, std.sys.Clock, std.sys.Dns, std.tasks.Tasks, std.sys.Random, std.sys.TlsRoots } {
     loop {
         if ctl_stop.is_cancelled() { return Result<Acquire, RunFail>.Ok { value: Acquire.Stopped } }
         let snap: (u64, Option<Segment>, bool, Option<u64>) = std.sync.Shared.with_mutex<RunShared, (u64, Option<Segment>, bool, Option<u64>)>(shared, |mut st: RunShared| -> (u64, Option<Segment>, bool, Option<u64>) {
@@ -1039,7 +1039,7 @@ priv fn worker_loop(
     sink: std.sync.Sink<ConnEvent>,
     ctl_stop: std.tasks.CancelToken,
     rx: std.sync.Receiver<bloodidm.http.Conn>,
-) -> () needs { std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Dns, std.tasks.Tasks } fails { RunFail } {
+) -> () needs { std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Dns, std.tasks.Tasks, std.sys.Random, std.sys.TlsRoots } fails { RunFail } {
     let fx: WorkerFx = WorkerFx { failures: 0, bad416: 0 }
     if spec.fresh0 {
         let first_r: Result<bloodidm.http.Conn, std.sync.TryRecvError> = rx.try_recv()
@@ -1202,7 +1202,7 @@ priv fn probe_request(
     ctl_stop: std.tasks.CancelToken,
     range_opt: Option<bloodidm.http.ByteRange>,
     retry: RetryPolicy,
-) -> Result<ProbeStep, RunFail> needs { std.sys.Net, std.sys.Clock, std.sys.Dns, std.tasks.Tasks } {
+) -> Result<ProbeStep, RunFail> needs { std.sys.Net, std.sys.Clock, std.sys.Dns, std.tasks.Tasks, std.sys.Random, std.sys.TlsRoots } {
     let fx: WorkerFx = WorkerFx { failures: 0, bad416: 0 }
     let epoch: u64 = shared_epoch(shared)
     loop {
@@ -1383,7 +1383,7 @@ priv fn download_loop(
     fresh_flag: bool,
     next_id_in: u32,
     probe_ch: std.sync.Channel<bloodidm.http.Conn>,
-) -> Result<DlResult, RunFail> needs { std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Dns, std.tasks.Tasks } {
+) -> Result<DlResult, RunFail> needs { std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Dns, std.tasks.Tasks, std.sys.Random, std.sys.TlsRoots } {
     let ev_ch: std.sync.Channel<ConnEvent> = std.sync.Channel.new<ConnEvent>(0)
     defer std.sync.Channel.release(move ev_ch)
     let ev_snk: std.sync.Sink<ConnEvent> = ev_ch.sink()
@@ -1789,7 +1789,7 @@ priv fn fetch_prefix(
     ctl_stop: std.tasks.CancelToken,
     retry: RetryPolicy,
     n: u64,
-) -> Result<Vec<u8>, RunFail> needs { std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Dns, std.tasks.Tasks } {
+) -> Result<Vec<u8>, RunFail> needs { std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Dns, std.tasks.Tasks, std.sys.Random, std.sys.TlsRoots } {
     let rng: bloodidm.http.ByteRange = bloodidm.http.ByteRange { start: 0, end: .Some(n - 1) }
     let pr: Result<ProbeStep, RunFail> = probe_request(shared, ctl_stop, .Some(rng), retry)
     let step: ProbeStep = match move pr {
@@ -1843,7 +1843,7 @@ pub fn run(
     store: bloodidm.store.Store,
     move progress: std.sync.Sink<Progress>,
 ) -> RunOutcome
-    needs { std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Dns, bloodidm.os, std.tasks.Tasks }
+    needs { std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Dns, bloodidm.os, std.tasks.Tasks, std.sys.Random, std.sys.TlsRoots }
     fails { bloodidm.http.ProtoError, bloodidm.store.StoreError, std.sys.IoError, EngineError } {
     defer close_progress(move progress)
     let my_job: bloodidm.job.Job = job.clone()

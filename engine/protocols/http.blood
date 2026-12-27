@@ -66,9 +66,15 @@ pub struct ResponseHead {
 @derive(Copy, Eq, Show)
 priv enum ChunkStep { Size, Data, DataCrlf, Trailers, Done }
 
+priv enum Channel {
+    Plain { fd: std.os.Fd }
+    Tls { stream: tls.io.Stream }
+    Closed
+}
+
 /// Opaque, linear: owns the socket (and TLS state) positioned at the first body byte.
 pub linear struct Conn {
-    priv fd: std.os.Fd
+    priv ch: Channel
     priv framing: BodyFraming
     priv got: u64
     priv chunk_step: ChunkStep
@@ -988,6 +994,14 @@ priv fn recv_before(fd: std.os.Fd, mut buf: std.bytes.Bytes, max_bytes: u64, dea
     }
 }
 
+priv fn ch_close(move ch: Channel) needs { std.sys.Net } {
+    match move ch {
+        Channel.Plain { fd } => close_quiet(move fd),
+        Channel.Tls { stream } => tls.io.Stream.close(move stream),
+        Channel.Closed => (),
+    }
+}
+
 priv fn send_wire(fd: std.os.Fd, tx: std.bytes.Bytes, write_ns: u64) -> Result<(), NetFail> needs { std.sys.Net, std.sys.Clock } {
     let deadline: u64 = add_deadline(std.sys.Clock.now(), write_ns)
     let total: u64 = tx.len()
@@ -1024,13 +1038,161 @@ priv fn send_wire(fd: std.os.Fd, tx: std.bytes.Bytes, write_ns: u64) -> Result<(
     Result<(), NetFail>.Ok { value: () }
 }
 
-priv fn read_heads(fd: std.os.Fd, head_ns: u64) -> Result<HeadData, NetFail> needs { std.sys.Net, std.sys.Clock } {
+/// Seals and queues all plaintext through the TLS stream; backpressure on the socket is retried
+/// against the write deadline. Any ciphertext left queued drains on the next read or write.
+priv fn tls_send_all(mut stream: tls.io.Stream, plain: [u8], write_ns: u64) -> Result<(), NetFail> needs { std.sys.Net, std.sys.Clock } {
+    let deadline: u64 = add_deadline(std.sys.Clock.now(), write_ns)
+    let from: u64 = 0
+    let total: u64 = plain.len()
+    loop {
+        if from >= total { break Result<(), NetFail>.Ok { value: () } }
+        let cur: tls.io.Stream = move stream
+        let (next, flow) = cur.write(plain[from..])
+        stream = next
+        match move flow {
+            .Moved { n } => from += n,
+            .Blocked => {
+                if std.sys.Clock.now() >= deadline {
+                    break Result<(), NetFail>.Err { error: NetFail.Proto(ProtoError.TimedOut { phase: .Send }) }
+                }
+                std.sys.Clock.sleep(std.time.nanos(1_000_000))
+            }
+            .Ended => break Result<(), NetFail>.Err { error: NetFail.Proto(ProtoError.ConnectionClosed) },
+            .Failed { error } => break Result<(), NetFail>.Err { error: NetFail.Proto(ProtoError.Tls { reason: "${error}" }) },
+        }
+    }
+}
+
+priv fn ch_send(move ch: Channel, tx: std.bytes.Bytes, write_ns: u64) -> (Channel, Result<(), NetFail>) needs { std.sys.Net, std.sys.Clock } {
+    let result: Result<(), NetFail> = Result<(), NetFail>.Ok { value: () }
+    let next: Channel = match move ch {
+        Channel.Plain { fd } => {
+            result = send_wire(fd, tx, write_ns)
+            Channel.Plain { fd }
+        }
+        Channel.Tls { stream } => {
+            let st: tls.io.Stream = stream
+            result = tls_send_all(mut st, tx.view_of(), write_ns)
+            Channel.Tls { stream: st }
+        }
+        Channel.Closed => {
+            result = Result<(), NetFail>.Err { error: NetFail.Proto(ProtoError.ConnectionClosed) }
+            Channel.Closed
+        }
+    }
+    (next, result)
+}
+
+priv fn ch_recv(move ch: Channel, mut buf: std.bytes.Bytes, max_bytes: u64, deadline_ns: u64) -> (Channel, Result<Option<u64>, NetFail>) needs { std.sys.Net, std.sys.Clock } {
+    match move ch {
+        Channel.Plain { fd } => {
+            let res: Result<Option<u64>, NetFail> = try {
+                Result<Option<u64>, NetFail>.Ok { value: recv_before(fd, mut buf, max_bytes, deadline_ns)? }
+            } catch {
+                e => Result<Option<u64>, NetFail>.Err { error: NetFail.Io(e.clone()) },
+            }
+            (Channel.Plain { fd }, res)
+        }
+        Channel.Tls { stream } => {
+            let before: u64 = buf.len()
+            let st: tls.io.Stream = stream
+            let res: Result<Option<u64>, NetFail> = loop {
+                let cur: tls.io.Stream = move st
+                let (next, flow) = cur.read(mut buf)
+                st = next
+                match move flow {
+                    .Moved { .. } => break Result<Option<u64>, NetFail>.Ok { value: .Some(buf.len() - before) },
+                    .Ended => break Result<Option<u64>, NetFail>.Ok { value: .Some(0) },
+                    .Blocked => {
+                        if std.sys.Clock.now() >= deadline_ns { break Result<Option<u64>, NetFail>.Ok { value: .None } }
+                        std.sys.Clock.sleep(std.time.nanos(1_000_000))
+                    }
+                    .Failed { error } => break Result<Option<u64>, NetFail>.Err { error: NetFail.Proto(ProtoError.Tls { reason: "${error}" }) },
+                }
+            }
+            (Channel.Tls { stream: st }, res)
+        }
+        Channel.Closed => {
+            let res: Result<Option<u64>, NetFail> = Result<Option<u64>, NetFail>.Err { error: NetFail.Proto(ProtoError.ConnectionClosed) }
+            (Channel.Closed, res)
+        }
+    }
+}
+
+/// TLS 1.3 client handshake. System trust anchors, hostname match, expiry and chain checks are
+/// done by pkg/tls; any failure closes the socket and returns ProtoError.Tls (never plaintext).
+priv fn tls_connect(host: str, move fd: std.os.Fd, connect_ns: u64) -> Result<tls.io.Stream, ProtoError> needs { std.sys.Net, std.sys.Clock, std.sys.Random, std.sys.TlsRoots } {
+    let name: tls.ServerName = try {
+        tls.ServerName.parse(host)?
+    } catch {
+        tls.BadServerName { .. } => {
+            close_quiet(move fd)
+            return Result<tls.io.Stream, ProtoError>.Err { error: ProtoError.Tls { reason: "invalid server name" } }
+        }
+    }
+    let roots: tls.TrustStore = try {
+        tls.TrustStore.system()?
+    } catch {
+        _ => {
+            close_quiet(move fd)
+            return Result<tls.io.Stream, ProtoError>.Err { error: ProtoError.Tls { reason: "trust store unavailable" } }
+        }
+    }
+    let seed_v: Vec<u8> = try {
+        std.sys.Random.bytes(32)?
+    } catch {
+        _ => {
+            close_quiet(move fd)
+            return Result<tls.io.Stream, ProtoError>.Err { error: ProtoError.Tls { reason: "random unavailable" } }
+        }
+    }
+    let seed: [u8; 32] = tls.array32(seed_v.view_of())
+    let timeout_ms: u64 = connect_ns / 1_000_000
+    let cfg: tls.ClientConfig = tls.ClientConfig { server_name: name, roots, alpn: ["http/1.1"] }
+    let hs: tls.io.Handshake = tls.io.Handshake.client(cfg, move fd, seed, std.sys.Clock.wall(), std.sys.Clock.now() / 1_000_000, timeout_ms)
+    loop (cur: tls.io.Handshake = hs) {
+        let prog: Result<tls.io.Drive, tls.io.HandshakeError> = try {
+            Result<tls.io.Drive, tls.io.HandshakeError>.Ok { value: cur.drive(std.sys.Clock.now() / 1_000_000)? }
+        } catch {
+            e => Result<tls.io.Drive, tls.io.HandshakeError>.Err { error: e }
+        }
+        match move prog {
+            .Err(e) => {
+                let why: str = match e {
+                    .Timeout => "handshake timed out".clone(),
+                    .Io => "handshake io error".clone(),
+                    .Protocol => "handshake protocol error".clone(),
+                }
+                return Result<tls.io.Stream, ProtoError>.Err { error: ProtoError.Tls { reason: why } }
+            }
+            .Ok(nxt) => match move nxt {
+                tls.io.Drive.Open { stream } => {
+                    let alpn_ok: bool = match stream.alpn() {
+                        .None => true,
+                        .Some(p) => p == "http/1.1",
+                    }
+                    if !alpn_ok {
+                        tls.io.Stream.close(move stream)
+                        return Result<tls.io.Stream, ProtoError>.Err { error: ProtoError.Tls { reason: "unsupported ALPN" } }
+                    }
+                    return Result<tls.io.Stream, ProtoError>.Ok { value: stream }
+                }
+                tls.io.Drive.Waiting { hs: next } => {
+                    std.sys.Clock.sleep(std.time.nanos(1_000_000))
+                    continue(next)
+                }
+            }
+        }
+    }
+}
+
+priv fn read_heads(move initial: Channel, head_ns: u64) -> (Channel, Result<HeadData, NetFail>) needs { std.sys.Net, std.sys.Clock } {
     let buf: std.bytes.Bytes = std.bytes.Bytes.with_capacity(MAX_HEADER_BYTES)
     let deadline: u64 = add_deadline(std.sys.Clock.now(), head_ns)
     let pos: u64 = 0
     let searched_to: u64 = 0
     let skipped: u64 = 0
-    loop {
+    loop (ch: Channel = initial) {
         let found: Option<u64> = find_header_end(buf.view_of(), searched_to)
         if found is .Some(end) {
             let parse_res: Result<ResponseHead, ProtoError> = try {
@@ -1039,56 +1201,62 @@ priv fn read_heads(fd: std.os.Fd, head_ns: u64) -> Result<HeadData, NetFail> nee
                 e => Result<ResponseHead, ProtoError>.Err { error: e },
             }
             match move parse_res {
-                .Err(e) => return Result<HeadData, NetFail>.Err { error: NetFail.Proto(e.clone()) },
+                .Err(e) => return (ch, Result<HeadData, NetFail>.Err { error: NetFail.Proto(e.clone()) }),
                 .Ok(head) => {
                     let interim: bool = head.status >= 100 && head.status <= 199
                     if interim && skipped < 2 {
                         skipped += 1
                         pos = end
                         searched_to = end
+                        continue(ch)
                     } else {
                         let leftover: std.bytes.Bytes = std.bytes.Bytes.new()
                         leftover.push_bytes(buf.view_of()[end..buf.len()])
-                        return Result<HeadData, NetFail>.Ok { value: HeadData { head, leftover } }
+                        return (ch, Result<HeadData, NetFail>.Ok { value: HeadData { head, leftover } })
                     }
                 }
             }
         } else {
             if buf.len() >= MAX_HEADER_BYTES {
-                return Result<HeadData, NetFail>.Err {
+                return (ch, Result<HeadData, NetFail>.Err {
                     error: NetFail.Proto(ProtoError.HeadersTooLarge { max: MAX_HEADER_BYTES }),
-                }
+                })
             }
             let max_read: u64 = MAX_HEADER_BYTES - buf.len()
             let old_len: u64 = buf.len()
-            let recv_res: Result<Option<u64>, std.sys.IoError> = try {
-                Result<Option<u64>, std.sys.IoError>.Ok { value: recv_before(fd, mut buf, max_read, deadline)? }
-            } catch {
-                e => Result<Option<u64>, std.sys.IoError>.Err { error: e },
-            }
-            match move recv_res {
-                .Err(e) => return Result<HeadData, NetFail>.Err { error: NetFail.Io(e.clone()) },
-                .Ok(.None) => return Result<HeadData, NetFail>.Err {
+            let (next_ch, rr) = ch_recv(move ch, mut buf, max_read, deadline)
+            match move rr {
+                .Err(err) => return (next_ch, Result<HeadData, NetFail>.Err { error: err.clone() }),
+                .Ok(.None) => return (next_ch, Result<HeadData, NetFail>.Err {
                     error: NetFail.Proto(ProtoError.TimedOut { phase: .Head }),
-                },
-                .Ok(.Some(0)) => return Result<HeadData, NetFail>.Err {
+                }),
+                .Ok(.Some(0)) => return (next_ch, Result<HeadData, NetFail>.Err {
                     error: NetFail.Proto(ProtoError.ConnectionClosed),
-                },
+                }),
                 .Ok(.Some(_)) => {
                     let base: u64 = if old_len >= 3 { old_len - 3 } else { 0 }
                     searched_to = if base > pos { base } else { pos }
                 }
             }
+            continue(next_ch)
         }
     }
 }
 
-pub fn open(req: Request, t: Timeouts) -> Response needs { std.sys.Net, std.sys.Clock, std.sys.Dns } fails { ProtoError, std.sys.IoError } {
-    let wire: Vec<u8> = encode_request(req)?
-    // Never dial a plain socket for an https URL: fail closed with ProtoError.Tls.
-    if bloodidm.url.is_https(req.url) {
-        fail ProtoError.Tls { reason: "https is not supported in this build" }
+priv fn make_channel(use_tls: bool, host: str, move fd: std.os.Fd, connect_ns: u64) -> Channel needs { std.sys.Net, std.sys.Clock, std.sys.Random, std.sys.TlsRoots } fails { ProtoError } {
+    if use_tls {
+        match tls_connect(host, move fd, connect_ns) {
+            .Ok(stream) => Channel.Tls { stream },
+            .Err(e) => fail e,
+        }
+    } else {
+        Channel.Plain { fd }
     }
+}
+
+pub fn open(req: Request, t: Timeouts) -> Response needs { std.sys.Net, std.sys.Clock, std.sys.Dns, std.sys.Random, std.sys.TlsRoots } fails { ProtoError, std.sys.IoError } {
+    let wire: Vec<u8> = encode_request(req)?
+    let use_tls: bool = bloodidm.url.is_https(req.url)
     let addrs: Vec<std.sys.SocketAddr> = resolve_addrs(req.url)?
     let fd: std.os.Fd = connect_any(addrs, t.connect_ns)?
     let nb_res: Result<(), std.sys.IoError> = try {
@@ -1101,17 +1269,31 @@ pub fn open(req: Request, t: Timeouts) -> Response needs { std.sys.Net, std.sys.
         .Ok(_) => (),
         .Err(e) => fail close_io(move fd, e),
     }
+    let ch: Channel = make_channel(use_tls, req.url.host, move fd, t.connect_ns)?
     let tx: std.bytes.Bytes = std.bytes.Bytes.from_vec(move wire)
-    match send_wire(fd, tx, t.write_ns) {
+    let (after_send, sres) = ch_send(move ch, tx, t.write_ns)
+    match move sres {
         .Ok(_) => (),
-        .Err(NetFail.Proto(e)) => fail close_proto(move fd, e),
-        .Err(NetFail.Io(e)) => fail close_io(move fd, e),
+        .Err(NetFail.Proto(e)) => {
+            ch_close(move after_send)
+            fail e.clone()
+        }
+        .Err(NetFail.Io(e)) => {
+            ch_close(move after_send)
+            fail e.clone()
+        }
     }
-    let head_res: Result<HeadData, NetFail> = read_heads(fd, t.head_ns)
-    let hd: HeadData = match move head_res {
+    let (after_head, hres) = read_heads(move after_send, t.head_ns)
+    let hd: HeadData = match move hres {
         .Ok(h) => h,
-        .Err(NetFail.Proto(e)) => fail close_proto(move fd, e),
-        .Err(NetFail.Io(e)) => fail close_io(move fd, e),
+        .Err(NetFail.Proto(e)) => {
+            ch_close(move after_head)
+            fail e.clone()
+        }
+        .Err(NetFail.Io(e)) => {
+            ch_close(move after_head)
+            fail e.clone()
+        }
     }
     let head: ResponseHead = hd.head
     let leftover: std.bytes.Bytes = hd.leftover
@@ -1119,7 +1301,7 @@ pub fn open(req: Request, t: Timeouts) -> Response needs { std.sys.Net, std.sys.
     Response {
         head,
         conn: Conn {
-            fd,
+            ch: after_head,
             framing,
             got: 0,
             chunk_step: .Size,
@@ -1135,15 +1317,27 @@ pub fn open(req: Request, t: Timeouts) -> Response needs { std.sys.Net, std.sys.
 /// Waits for the next recv chunk for the body; fails TimedOut on idle.
 priv fn wait_more(mut c: Conn, idle_ns: u64) -> u64 needs { std.sys.Net, std.sys.Clock } fails { ProtoError, std.sys.IoError } {
     let deadline: u64 = add_deadline(std.sys.Clock.now(), idle_ns)
-    let res: Result<Option<u64>, std.sys.IoError> = try {
-        Result<Option<u64>, std.sys.IoError>.Ok { value: recv_before(c.fd, mut c.rx, BODY_READ_STEP, deadline)? }
-    } catch {
-        e => Result<Option<u64>, std.sys.IoError>.Err { error: e },
-    }
-    match move res {
-        .Err(e) => fail e.clone(),
-        .Ok(.None) => fail ProtoError.TimedOut { phase: .Body },
-        .Ok(.Some(n)) => n,
+    let Conn { ch, framing, got, chunk_step, chunk_remaining, chunk_total, chunk_have, rx, done } = move c
+    let (next_ch, rr) = ch_recv(move ch, mut rx, BODY_READ_STEP, deadline)
+    match move rr {
+        .Err(NetFail.Io(e)) => {
+            ch_close(move next_ch)
+            c = Conn { ch: Channel.Closed, framing, got, chunk_step, chunk_remaining, chunk_total, chunk_have, rx, done }
+            fail e.clone()
+        }
+        .Err(NetFail.Proto(e)) => {
+            ch_close(move next_ch)
+            c = Conn { ch: Channel.Closed, framing, got, chunk_step, chunk_remaining, chunk_total, chunk_have, rx, done }
+            fail e
+        }
+        .Ok(.None) => {
+            c = Conn { ch: next_ch, framing, got, chunk_step, chunk_remaining, chunk_total, chunk_have, rx, done }
+            fail ProtoError.TimedOut { phase: .Body }
+        }
+        .Ok(.Some(n)) => {
+            c = Conn { ch: next_ch, framing, got, chunk_step, chunk_remaining, chunk_total, chunk_have, rx, done }
+            n
+        }
     }
 }
 
@@ -1311,6 +1505,6 @@ pub fn read(mut c: Conn, mut out: std.bytes.Bytes, max: u64, idle_ns: u64) -> u6
 }
 
 pub fn close(move c: Conn) needs { std.sys.Net } {
-    let Conn { fd, .. } = c
-    close_quiet(move fd)
+    let Conn { ch, .. } = c
+    ch_close(move ch)
 }

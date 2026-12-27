@@ -117,7 +117,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Net,
     let downloads_dir: str = args[1].clone()
     let ui_root: str = args[2].clone()
     let marker_path: str = args[3].clone()
-    let r: Result<bool, GateErr> = provide { std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32, bloodidm.queue.LiveExec } {
+    let r: Result<bool, GateErr> = provide { std.tasks.PoolTasks, bloodidm.os.Live, bloodidm.os.Kernel32, bloodidm.os.Advapi32, std.sys.TlsRoots.Live, bloodidm.queue.LiveExec } {
         try {
             Result<bool, GateErr>.Ok { value: run_gate(data_dir.clone(), downloads_dir.clone(), ui_root.clone(), marker_path.clone())? }
         } catch {

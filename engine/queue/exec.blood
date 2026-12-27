@@ -41,7 +41,7 @@ pub fn run_config_for(reg: Registry, job: bloodidm.job.Job) -> bloodidm.transfer
     }
 }
 
-pub layer LiveExec: JobExec needs { std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Dns, std.tasks.Tasks, bloodidm.os } {
+pub layer LiveExec: JobExec needs { std.sys.Net, std.sys.Fs, std.sys.Clock, std.sys.Dns, std.tasks.Tasks, bloodidm.os, std.sys.Random, std.sys.TlsRoots } {
     fn run(
         job: bloodidm.job.Job,
         cfg: bloodidm.transfer.RunConfig,

@@ -15,4 +15,5 @@ Package {
         ]
         windows: Link { libs: ["kernel32", "advapi32"] }
     }
+    deps: [Dep { name: "tls", source: .Blood, caps: [.Fs] }, Dep { name: "tls.io", source: .Blood, caps: [.Fs, .Net] }]
 }
