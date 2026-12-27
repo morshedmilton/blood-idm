@@ -11,7 +11,11 @@ Before doing anything, read these in order:
 6. `docs/specs/*.md` — frozen specs (FRD, engine-spec, nmh-protocol, ui-spec); `docs/adr/*.md` — architecture decisions.
 7. `logs/*.md` — recorded verification evidence (full-matrix, hardening-review, install-smoke, release-draft, etc.).
 
-## Current snapshot (as of 2026-12-27)
+## Autonomous loop
+
+Read `AUTOLOOP.md` and `BLOCKED.md` before continuing work. The loop keeps running until the v0.2 plan is 100% done; never stop for a status reply.
+
+## Current snapshot (as of 2026-12-28)
 
 - PJ TLS **done** (`d74ddfa` engine; `e7847d4` PD gate fixture + evidence): 3 public HTTPS URLs SHA-256 matched; local TLS 1.3 1 GiB gate (`scripts/pd-gate.cmd` + `tests/fixtures/tls/`) PASS in `logs/pd-gate.md` (8 scenarios, 315.3 s). PK next.
 
