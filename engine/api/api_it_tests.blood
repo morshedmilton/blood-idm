@@ -317,8 +317,19 @@ priv fn it_controller(data_dir: str, ui_root: str, stop_tok: std.tasks.CancelTok
     let g6: (u16, str, str) = it_http(port, "GET".clone(), "/missing".clone(), host.clone(), .None, .None, .None, "".clone())
     if g6.0 != 404 { fails = it_fail_add(fails, "404") }
     // method matrix
-    let a1: (u16, str, str) = it_http(port, "POST".clone(), "/rpc".clone(), host.clone(), .Some(origin.clone()), .Some(auth.clone()), .Some("application/json".clone()), it_rpc("download.add".clone(), "{\"url\":\"http://example.com/a.bin\",\"start\":true}"))
+    let a1: (u16, str, str) = it_http(port, "POST".clone(), "/rpc".clone(), host.clone(), .Some(origin.clone()), .Some(auth.clone()), .Some("application/json".clone()), it_rpc("download.add".clone(), "{\"url\":\"http://example.com/a.bin\",\"start\":true,\"headers\":{\"Authorization\":\"Bearer apiSecret\"},\"cookies\":[{\"name\":\"sid\",\"value\":\"cookieSecret\"}]}"))
     if a1.0 != 200 || !a1.2.contains("\"jobId\":\"1\"") { fails = it_fail_add(fails, "add") }
+    // H-03: download.add persists secret headers in owner-only credentials.json, never state.json.
+    let cred_ok: bool = try {
+        let ct: str = std.sys.Fs.read_text(std.path.join(data_dir.clone(), "credentials.json".clone()))?
+        ct.contains("apiSecret") && ct.contains("cookieSecret")
+    } catch { _ => false }
+    if !cred_ok { fails = it_fail_add(fails, "secrets-persist") }
+    let state_clean: bool = try {
+        let stt: str = std.sys.Fs.read_text(std.path.join(data_dir.clone(), "state.json".clone()))?
+        !stt.contains("apiSecret") && !stt.contains("cookieSecret")
+    } catch { _ => false }
+    if !state_clean { fails = it_fail_add(fails, "secrets-not-in-state") }
     let s1: (u16, str, str) = it_http(port, "POST".clone(), "/rpc".clone(), host.clone(), .Some(origin.clone()), .Some(auth.clone()), .Some("application/json".clone()), it_rpc("job.status".clone(), "{\"jobId\":\"1\"}"))
     if s1.0 != 200 || !s1.2.contains("\"state\":\"queued\"") { fails = it_fail_add(fails, "status") }
     let l1: (u16, str, str) = it_http(port, "POST".clone(), "/rpc".clone(), host.clone(), .Some(origin.clone()), .Some(auth.clone()), .Some("application/json".clone()), it_rpc("job.list".clone(), "{}"))

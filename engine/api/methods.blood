@@ -70,7 +70,7 @@ pub fn method_known(method: str) -> bool {
         || method == "quota.status"
 }
 
-pub fn dispatch_method(method: str, params: std.json.Cursor, h: bloodidm.queue.EngineHandle) -> Result<str, bloodidm.api.ApiError> needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
+pub fn dispatch_method(method: str, params: std.json.Cursor, h: bloodidm.queue.EngineHandle) -> Result<str, bloodidm.api.ApiError> needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks, bloodidm.os } {
     if method == "ping" {
         return Result<str, bloodidm.api.ApiError>.Ok { value: "{\"ok\":true,\"engine\":\"1.0.0\"}".clone() }
     }
@@ -79,6 +79,16 @@ pub fn dispatch_method(method: str, params: std.json.Cursor, h: bloodidm.queue.E
         let now: u64 = now_s()
         let r: Result<bloodidm.job.Job, bloodidm.api.ApiError> = op_job(h, Op.AddJob { spec: spec.clone(), now: now })
         let j: bloodidm.job.Job = match move r { .Ok(v) => v, .Err(e) => return Result<str, bloodidm.api.ApiError>.Err { error: e } }
+        // §5.3.7 / FR-55: download.add upserts the job's sanitized secret headers per host (H-03);
+        // begin_job already folded cookies into j.headers, and save_secrets filters to secret names.
+        let hs: Vec<bloodidm.job.Header> = j.headers.clone()
+        let store: bloodidm.store.Store = bloodidm.store.Store { data_dir: h.store.data_dir.clone(), temp_root: h.store.temp_root.clone() }
+        let sr: Result<(), bloodidm.api.ApiError> = try {
+            Result<(), bloodidm.api.ApiError>.Ok { value: store.save_secrets(bloodidm.url.site_key(j.url.clone()), hs)? }
+        } catch {
+            _ => Result<(), bloodidm.api.ApiError>.Err { error: bloodidm.api.ApiError.Internal },
+        }
+        match move sr { .Ok(_) => (), .Err(e) => return Result<str, bloodidm.api.ApiError>.Err { error: e } }
         let s: str = "{\"jobId\":"
         s.push(jquote(bloodidm.job.JobId.to_wire(j.id)))
         s.push("}")

@@ -6,6 +6,10 @@ pub const HELLO_PING_TIMEOUT_NS: u64 = 2_000_000_000
 pub const PING_TIMEOUT_NS: u64 = 1_000_000_000
 pub const CALL_TIMEOUT_NS: u64 = 30_000_000_000
 priv const MAX_RESPONSE_BYTES: u64 = 2_097_152
+// Leave 1024 bytes for the JSON-RPC/response/event wrapper around the result body.
+pub fn reply_fits_frame(body_len: u64) -> bool {
+    body_len + 1024 <= MAX_MESSAGE_BYTES
+}
 
 pub enum RpcFail {
     /// Descriptor missing/invalid, connect/auth/timeout after one retry (E_ENGINE_UNAVAILABLE).
@@ -273,6 +277,10 @@ pub fn call_at(desc_path: str, method: str, params_raw: str, timeout_ns: u64) ->
                 } else if status != 200 {
                     return Result<str, RpcFail>.Err { error: RpcFail.Unavailable }
                 } else {
+                    // §3.2/§9: replies that cannot fit one ≤1 MiB frame get E_TOO_LARGE instead of closing the port.
+                    if !reply_fits_frame(body.len()) {
+                        return Result<str, RpcFail>.Err { error: RpcFail.Errored { message: "engine reply exceeds 1 MiB".clone(), data_raw: .Some("{\"code\":\"E_TOO_LARGE\"}".clone()) } }
+                    }
                     match parse_rpc_body(body) {
                         .Result { raw } => return Result<str, RpcFail>.Ok { value: raw },
                         .ErrObj { message, data_raw } => return Result<str, RpcFail>.Err { error: RpcFail.Errored { message: message.clone(), data_raw: data_raw.clone() } },

@@ -145,7 +145,7 @@ priv fn jsonrpc_parse(body: str) -> Result<(str, str, std.json.Cursor), RpcParse
     Result<(str, str, std.json.Cursor), RpcParse>.Ok { value: (id_raw, method.clone(), params) }
 }
 
-priv fn handle_rpc(body: str, h: bloodidm.queue.EngineHandle) -> HttpReply needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
+priv fn handle_rpc(body: str, h: bloodidm.queue.EngineHandle) -> HttpReply needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks, bloodidm.os } {
     let parsed: Result<(str, str, std.json.Cursor), RpcParse> = jsonrpc_parse(body.clone())
     let triple: (str, str, std.json.Cursor) = match move parsed {
         .Ok(v) => v,
@@ -164,7 +164,7 @@ priv fn handle_rpc(body: str, h: bloodidm.queue.EngineHandle) -> HttpReply needs
         .Err(e) => rpc_app_error(id_raw, e),
     }
 }
-pub fn handle(req: HttpReq, h: bloodidm.queue.EngineHandle, ui_root: str) -> HttpReply needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
+pub fn handle(req: HttpReq, h: bloodidm.queue.EngineHandle, ui_root: str) -> HttpReply needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks, bloodidm.os } {
     let ctx: (u16, str) = match api_ctx(h) {
         .Some(v) => v,
         .None => (h.port, h.token.clone()),

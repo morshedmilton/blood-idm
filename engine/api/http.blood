@@ -134,6 +134,18 @@ priv fn segment_has_dotdot(rel: str) -> bool {
     false
 }
 
+// Windows resolves "name " / "name." / "name:stream" to another file; reject such segments after decoding.
+priv fn segment_is_windows_tricky(rel: str) -> bool {
+    let parts: Vec<str> = std.text.split(rel, "/")
+    for seg in parts {
+        if seg.len() > 0 {
+            if seg.byte(seg.len() - 1) == ' ' || seg.byte(seg.len() - 1) == '.' { return true }
+            if std.text.find_sub_in(seg, 0, seg.len(), ":".clone()).is_some() { return true }
+        }
+    }
+    false
+}
+
 pub fn ui_file_path(ui_root: str, req_path: str) -> Option<str> {
     let rel0: Option<str> = strip_ui_prefix(req_path)
     let rel: str = match rel0 {
@@ -151,6 +163,7 @@ pub fn ui_file_path(ui_root: str, req_path: str) -> Option<str> {
     if has_zero(rel2.clone()) { return .None }
     if segment_has_dotdot(rel2.clone()) { return .None }
     if has_bs(rel2.clone()) { return .None }
+    if segment_is_windows_tricky(rel2.clone()) { return .None }
     let target: str = if rel2.len() == 0 { "index.html".clone() } else { rel2 }
     let root_n: str = std.path.normalize(ui_root.clone())
     let full: str = std.path.normalize(std.path.join(root_n.clone(), target))
@@ -339,7 +352,7 @@ priv fn find_head_end(s: str) -> Option<u64> {
     .None
 }
 
-priv fn serve_conn(move fd: std.os.Fd, h: bloodidm.queue.EngineHandle, ui_root: str, stop: std.tasks.CancelToken) needs { std.sys.Net, std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
+priv fn serve_conn(move fd: std.os.Fd, h: bloodidm.queue.EngineHandle, ui_root: str, stop: std.tasks.CancelToken) needs { std.sys.Net, std.sys.Fs, std.sys.Clock, std.tasks.Tasks, bloodidm.os } {
     defer std.sys.Net.close_quiet(move fd)
     let deadline0: u64 = bloodidm.queue.sat_add(std.sys.Clock.now(), API_IDLE_TIMEOUT_NS)
     let keep: bool = true
@@ -503,7 +516,7 @@ priv fn join_all_tasks(move tasks: Vec<std.tasks.Task<(), std.tasks.NoError>>) n
     })
 }
 
-priv fn conn_worker(rx: std.sync.Receiver<std.os.Fd>, h: bloodidm.queue.EngineHandle, ui_root: str, stop: std.tasks.CancelToken) needs { std.sys.Net, std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
+priv fn conn_worker(rx: std.sync.Receiver<std.os.Fd>, h: bloodidm.queue.EngineHandle, ui_root: str, stop: std.tasks.CancelToken) needs { std.sys.Net, std.sys.Fs, std.sys.Clock, std.tasks.Tasks, bloodidm.os } {
     loop {
         if stop.is_cancelled() { break }
         let r: Result<std.os.Fd, std.sync.RecvTimeoutError> = rx.recv_timeout(50_000_000)

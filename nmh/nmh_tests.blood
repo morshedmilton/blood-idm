@@ -432,6 +432,13 @@ test "error mapping: engine error data.code is copied with remaining data fields
     let proto: RpcFail = RpcFail.Protocol
     let m7: MappedErr = map_rpc_fail(proto)
     assert m7.code == "E_INTERNAL"
+    // H-07: an engine reply too large for one 1 MiB frame maps to E_TOO_LARGE, not a closed port.
+    let too_big: RpcFail = RpcFail.Errored { message: "engine reply exceeds 1 MiB".clone(), data_raw: .Some("{\"code\":\"E_TOO_LARGE\"}".clone()) }
+    let m8: MappedErr = map_rpc_fail(too_big)
+    assert m8.code == "E_TOO_LARGE"
+    assert reply_fits_frame(1024)
+    assert !reply_fits_frame(MAX_MESSAGE_BYTES)
+    assert !reply_fits_frame(MAX_MESSAGE_BYTES - 1023)
 }
 
 test "methods: §6/§10.4 method list is known" {

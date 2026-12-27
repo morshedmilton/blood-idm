@@ -32,6 +32,14 @@ test "ui_file_path and ui_content_type guard the static tree" {
     assert ui_file_path(root.clone(), "/ui//etc/passwd".clone()).is_none()
     assert ui_file_path(root.clone(), "/ui/bad%zz".clone()).is_none()
     assert ui_file_path(root.clone(), "/ui/%00x".clone()).is_none()
+    // Windows aliases: trailing space/dot and ADS (:stream) must never escape or alias the UI tree.
+    assert ui_file_path(root.clone(), "/ui/..%20/state.json".clone()).is_none()
+    assert ui_file_path(root.clone(), "/ui/..%2e/state.json".clone()).is_none()
+    assert ui_file_path(root.clone(), "/ui/%2e%2e%20/state.json".clone()).is_none()
+    assert ui_file_path(root.clone(), "/ui/index.html%20".clone()).is_none()
+    assert ui_file_path(root.clone(), "/ui/index.html.".clone()).is_none()
+    assert ui_file_path(root.clone(), "/ui/index.html::$$DATA".clone()).is_none()
+    assert ui_file_path(root.clone(), "/ui/a:b".clone()).is_none()
     assert ui_file_path(root.clone(), "/rpc".clone()).is_none()
     assert ui_file_path(root.clone(), "/ui/a/b/app.js".clone()).is_some()
     assert ui_content_type("a.html".clone()) == "text/html; charset=utf-8"
