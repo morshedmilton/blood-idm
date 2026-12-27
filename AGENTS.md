@@ -17,35 +17,21 @@ Read `AUTOLOOP.md` and `BLOCKED.md` before continuing work. The loop keeps runni
 
 ## Current snapshot (as of 2026-12-28)
 
-- PJ TLS **done** (`d74ddfa` engine; `e7847d4` PD gate fixture + evidence): 3 public HTTPS URLs SHA-256 matched; local TLS 1.3 1 GiB gate (`scripts/pd-gate.cmd` + `tests/fixtures/tls/`) PASS in `logs/pd-gate.md` (8 scenarios, 315.3 s). PK next.
-
-- Product: **Blood IDM v0.1.0** — free, open-source IDM-class download manager for Windows; core engine + native messaging host + local JSON-RPC API written 100% in **Blood**; glassmorphism web UI; Chrome MV3 + Firefox MV3 extensions.
+- Work is in **v0.2** (plan: `C:\Users\morsh\Downloads\blood-idm-v0.2-workflow-plan.md`). PJ TLS **done** (`d74ddfa` engine; `e7847d4` gate; evidence in `logs/pd-gate.md`, `logs/pj-realworld.md`, `logs/pj-engine-tests.md`). PK (real extension IDs + 20-site matrix), PL (WebView2 shell), PM (v0.2.0 release prep) run in parallel; root owns git.
+- Product as of latest release: **Blood IDM v0.1.0** — free, open-source IDM-class download manager for Windows; engine + native messaging host + local API in **Blood**; glassmorphism UI; Chrome MV3 + Firefox MV3 extensions. v0.2.0 prep in progress.
 - Repo: https://github.com/morshedmilton/blood-idm · branch `main` · remote `origin` set.
-- `STATE.json`: phase `PI`, currentTask `released (draft)`, gates PA..PI = `done`, P0 recorded `blocked` (legacy marker — verify with a real command before treating it as a blocker), `lastGreenCommit` 30f9265.
-- Latest commits: `9cc7c5b` (update state after pi-2), `30f9265` (add installer and release artifacts), `b126f15` (update state after pi-1).
-- Blood compiler installed: `C:\Users\morsh\AppData\Local\Programs\Blood\bin\blood.exe` (v0.0.24, Windows x86-64).
+- `STATE.json`: phase `v0.2`, gates PA..PJ `done`, PK/PL/PM `in-progress`; `lastGreenCommit` updated as commits land (see STATE.json). Blood compiler v0.0.25 at `C:\Users\morsh\AppData\Local\Programs\Blood\bin\blood.exe`.
+- Recent commits: `d04c2ba` (store listings + docs audit), `80d0934` (watchguard fix), `5467bb0` (autoloop rules), `b0acd6d` (PJ state).
+- ADR 0001 says the WebView2 shell process is **Blood only**; a .NET/C# shell would be an exception needing owner approval — do not add one silently.
 
-## Known gaps / natural next tasks (from CHANGELOG 0.1.0)
+## Known gaps / natural next tasks
 
-- HTTPS/TLS is not wired into the HTTP module yet — HTTPS downloads stay in `connecting`.
-- No code signing yet — installer and binaries are unsigned.
-- No WebView2 shell glue yet.
-- Extension store screenshots + actual Chrome Web Store / addons.mozilla.org submissions are manual (`docs/store-listing/`).
-- PI gate's fresh-VM end-to-end install check still to be done.
-
-Start each session by picking the first unfinished item; confirm state in `STATE.json` and follow `AGENT.md` §6 LOOP.
-
-## Last ZCode session (2026-12-27) — unfinished topic to continue
-
-The last ZCode session asked to update the distribution plan for the extension (`/workflow`, errored, nothing applied):
-
-- **OLD:** CWS dev fee ($5) + ext submit, AMO submit.
-- **NEW — $0 distribution mode:**
-  - Firefox: AMO submit (free, signed, auto-update) — mandatory
-  - Edge: Edge Add-ons submit (free, same Chromium extension) — mandatory
-  - Chrome/Brave/Vivaldi: extension zip on GitHub Release + "Load unpacked" instructions (no CWS fee)
-- Existing manual store material lives in `docs/store-listing/` (chrome.md, firefox.md); add Edge + GitHub-release zip steps under the same $0 plan.
-- That ZCode run never produced changes — treat this as the next task candidate after confirming with the user.
+- PK: real Chrome/Firefox extension IDs + nmh allowlist; 20-site takeover matrix (`logs/browser-matrix.md`).
+- PL: WebView2 shell (tray, close-to-tray, single instance exit 3 focus, graceful shutdown) under the Blood-only ADR.
+- PM: triage 8 P2s, HTTP+HTTPS 1 GiB bench, installer 0.2.0 default-path install + clean uninstall, Defender scan, CHANGELOG/tag/draft release (owner publishes).
+- Code signing not done — unsigned warning stays in release notes. Fresh-VM install check still pending.
+- Extension distribution: **$0 plan** in `docs/store-listing/README.md` — Firefox AMO + Edge Add-ons (free), Chrome/Brave/Vivaldi via GitHub Release zip + Load unpacked. Store submissions are owner-only; see `docs/store-listing/owner-actions.md`.
+- `gh` CLI works when `GH_TOKEN` is read in-process from `git credential fill`; never print or store the token.
 
 ## Non-negotiable rules (summary — `AGENT.md` wins on conflict)
 

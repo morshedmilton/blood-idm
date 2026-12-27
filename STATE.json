@@ -1,7 +1,7 @@
 {
   "project": "blood-idm",
   "phase": "v0.2",
-  "currentTask": "PK real browser E2E (extension IDs, 20-site matrix)",
+  "currentTask": "PK real browser E2E + PL WebView2 shell + PM v0.2.0 release prep (parallel workstreams)",
   "gates": {
     "P0": "blocked",
     "PA": "done",
@@ -15,15 +15,14 @@
     "PI": "done",
     "PJ": "done",
     "PK": "in-progress",
-    "PL": "pending",
-    "PM": "pending"
+    "PL": "in-progress",
+    "PM": "in-progress"
   },
-  "lastGreenCommit": "e7847d4",
-  "updated": "2026-12-27",
+  "lastGreenCommit": "d04c2ba",
+  "updated": "2026-12-28",
   "blockers": [
-    "Native `blood test`/build links only with a local CRT shim (LIB/INCLUDE pointing at TEMP\\blood-msvc-shim + Windows SDK libs); default link fails with \"could not open legacy_stdio_definitions.lib\". CI/native.cmd needs the same shim.",
-    "No C++ desktop workload installed (VS 18.13.12503.80 with 0 components; ScopeCppSDK v15 has no x64 libs), so real WebView2 (.NET/C++) builds and MSVC FFI builds are unavailable; clang-only builds work.",
-    "PK needs a real Chrome extension load + 20-site matrix; Chrome exists at C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe (earlier note said not installed — verify before PK)."
+    "Native `blood test`/build links only with a local CRT shim (LIB/INCLUDE pointing at TEMP\\blood-msvc-shim + Windows SDK libs); default link fails with \"could not open legacy_stdio_definitions.lib\". CI/native.cmd needs the same shim. `blood test engine` works 105/105 with the shim.",
+    "TLS speed-cap scenario is much slower than HTTP (132.3 s vs 36.3 s) but within the cap bound (pass); cause not investigated (follow-up)."
   ],
   "pjStatus": "done: TLS 1.3 wired via tls.io + tls.TrustStore.system(); blood check ok; blood test engine 105/105 (local CRT shim); 3 public https downloads SHA-256 matched (example.com, pinned GitHub README, jsDelivr jquery 3.7.1); local TLS 1.3 fixture 1 GiB gate (fresh/resume/pause/speed) PASS in logs/pd-gate.md. Gaps: TLS 1.2-only, session resumption, 0-RTT, proxy CONNECT; TLS speed-cap run slower than HTTP (132.3 s vs 36.3 s)."
 }
