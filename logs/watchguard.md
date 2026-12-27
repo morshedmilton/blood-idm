@@ -1,0 +1,17 @@
+# Watchguard log
+
+Hourly summary cards from scripts/watchguard.mjs (heartbeat JSONL: logs/watchguard.jsonl).
+## Watchguard card — 2026-12-27T13:47:01.118Z
+
+- Verdict: **ALIVE** — step claims running; 0s since last movement (< 30m stall window)
+- Phase: PJ (status=running, stepRunning=true); run started 2026-12-27T13:45:30.261Z
+- Newest source mtime: 2026-12-27T13:46:27.948Z (scripts\watchguard.mjs)
+- Git: HEAD 9cc7c5b (46 commits)
+- Hook-state: 2026-12-27T10:54:22.957Z (sess_0e64b2a4-9712-45b9-8e20-574e99adf352.json)
+- STATE.json: phase=PI, currentTask=released (draft), lastGreenCommit=30f9265
+- Run-state: phase=PJ, status=running, stepRunning=true, consecutiveFailures=0, backoffUntil=none
+- Movement: moved=baseline (first check), idle=0m, lastMovementAt=2026-12-27T13:47:01.118Z
+- Recoveries: 0 total; 0 in PJ (caps: 3/phase, 6 total)
+- Spend: $0 / $120
+- Caps: 12h wall clock, 3 consecutive gate failures
+

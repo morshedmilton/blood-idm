@@ -1,3 +1,5 @@
+> **$0 distribution plan — see [README.md](README.md).** This file holds the AMO listing text; submission steps and owner actions live in [owner-actions.md](owner-actions.md).
+
 # Firefox Add-ons (AMO) listing — Blood IDM
 
 Listing text for addons.mozilla.org. Source: `ext/src` → build → `ext/dist/firefox`

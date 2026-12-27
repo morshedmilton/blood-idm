@@ -1,99 +1,68 @@
-# Chrome Web Store listing — Blood IDM
+# Chromium distribution — GitHub Release zip + Load unpacked
 
-Listing text for the Chrome Web Store (CWS) dashboard. Source: `ext/src` → build → `ext/dist/chrome`
-(zip the contents of `ext/dist/chrome`, with `manifest.json` at the zip root).
+Applies to **Chrome, Brave and Vivaldi** (all load the same Chromium MV3 build, `ext/dist/chrome`).
+Under the $0 plan there is **no Chrome Web Store listing and no $5 developer fee**: the extension
+ships as a zip attached to the GitHub Release and users load it with *Load unpacked*.
 
-## Store listing fields
+See [`README.md`](README.md) for the whole plan and open gaps, and [`owner-actions.md`](owner-actions.md)
+for the owner's packaging / release actions.
 
-| Field | Value |
-|---|---|
-| Name (max 45) | Blood IDM |
-| Short description (max 132) | Hands browser downloads and page media to the Blood IDM download manager on your PC. |
-| Category | Productivity |
-| Language | English |
-| Version | 1.0.0 (`ext/dist/chrome/manifest.json`) |
-| Homepage URL | https://github.com/morshedmilton/blood-idm |
-| Support URL | https://github.com/morshedmilton/blood-idm/issues |
-| Privacy policy URL | **Not written yet** — see "Manual steps" below |
+## Package
 
-### Detailed description
+1. Build the extension:
 
-```text
-Blood IDM is the browser companion for Blood IDM, a free, open-source download manager for Windows.
-It hands the files you download in Chrome — and videos or audio found on the pages you open — over
-to the Blood IDM desktop engine, which downloads them with multiple parallel connections and can
-resume after a pause or a crash.
+   ```bat
+   node ext\scripts\build.mjs
+   ```
 
-What it does:
-• Takeover: when a download starts in Chrome, the extension pauses the browser download and sends
-  it to Blood IDM through a native messaging host. If Blood IDM is not running, the browser's own
-  download continues as usual.
-• Page media: the popup lists videos, audio, HLS (.m3u8) and DASH (.mpd) sources found on the
-  current page. Click Download to send one to the engine.
-• Context menu: "Download with Blood IDM" for a link, an image, a video, audio or a selection, and
-  "Download all links…" for a pre-checked list of the page's links (first 200).
-• Privacy: everything stays on your computer. The extension never contacts a remote server and
-  does not contain any analytics or tracking.
+   This writes `ext\dist\chrome` (and `ext\dist\firefox`).
+2. Zip the **contents** of `ext\dist\chrome` so `manifest.json` sits at the zip root:
 
-Requirements:
-• Windows 10 or Windows 11, 64-bit
-• Blood IDM engine running on the same computer (https://github.com/morshedmilton/blood-idm)
-• The Blood IDM native messaging host (com.bloodidm.nmh) installed alongside the engine
+   ```powershell
+   Compress-Archive -Path ext\dist\chrome\* -DestinationPath dist\blood-idm-extension-chromium-v0.2.0.zip
+   ```
 
-Blood IDM is free software under the Apache License 2.0. It is not affiliated with, endorsed by,
-or derived from Internet Download Manager.
-```
+   Verify with `tar -tf dist\blood-idm-extension-chromium-v0.2.0.zip` that `manifest.json` is at the
+   top level, not inside a folder.
+3. Attach the zip to the GitHub Release for the version (owner action; release asset URL is a
+   placeholder until the release is published):
 
-### Single purpose statement
+   `{{FILL: GitHub Release asset URL — add after publishing}}`
 
-```text
-Send downloads and page media from Chrome to the Blood IDM download manager running on the same
-computer, through its native messaging host.
-```
+## Install — end users
 
-### Permission justifications
+1. Open the GitHub Releases page and download the extension zip asset for the latest release.
+2. Extract the zip into a folder you will keep (the browser loads the extension from this folder;
+   deleting it removes the extension). The folder must contain `manifest.json` directly.
+3. Open the extensions page:
+   - Chrome: `chrome://extensions`
+   - Brave: `brave://extensions`
+   - Vivaldi: `vivaldi://extensions`
+4. Turn on **Developer mode**.
+5. Click **Load unpacked** and select the extracted folder (the one containing `manifest.json`).
+6. Pin **Blood IDM** from the extensions menu if you want its toolbar popup.
 
-| Permission | Justification (paste into the CWS permission justification field) |
-|---|---|
-| `downloads` | Takes over browser downloads: the extension pauses the browser's download, adds it to the Blood IDM engine, then cancels or resumes the browser download depending on the engine's reply. |
-| `cookies` | Passes the cookies that belong to the download URL's own host to the local Blood IDM engine, so downloads that need a signed-in session work. Cookies for other hosts are discarded, and cookies are sent only to the local engine, never to a remote server. |
-| `contextMenus` | Adds the "Download with Blood IDM" and "Download all links…" context-menu items. |
-| `storage` | Keeps short-lived session state (`storage.session`, falling back to `storage.local`): the last duplicate-job notice and the pending "Download all links…" list. No browsing data is kept long-term. |
-| `nativeMessaging` | The only channel to the Blood IDM native messaging host (`com.bloodidm.nmh`), which relays requests to the local Blood IDM engine. |
-| `tabs` | Reads the active tab to show the media list for that tab and to set a per-tab badge count, and messages the tab's content script to collect page links for "Download all links…". |
-| `webRequest` | Observation only (non-blocking): reads response headers to detect media resources (`video/*`, `audio/*`, `.m3u8`, `.mpd`) for the popup list. The extension does not block, redirect or modify requests. |
-| Host permission `<all_urls>` | The content script runs on http/https pages to find `<video>`, `<audio>` and `<source>` elements and the page's links; response-header observation must cover the pages the user visits. The extension sends page data only to the local Blood IDM engine over native messaging — never to any remote server. |
+Keep the Blood IDM Windows app and the native messaging host `com.bloodidm.nmh` installed and
+registered for your browser (see the repo `README.md` → Browser extension, and
+`nmh\manifests\registry.json`). The current installer registers the host only for Chrome and
+Firefox; for Brave/Vivaldi register the host under the browser's own native-messaging key and check
+the extension-ID allowlist — see `README.md` open gaps.
 
-### Data usage disclosures (CWS "Privacy practices")
+## Update / remove
 
-- Does the extension collect or transmit user data? **No** — no data goes to the developer or to any
-  third party. Download URLs, filenames, host-only cookies and media candidates are sent only to the
-  Blood IDM application on the user's computer via native messaging.
-- Remote code: **No** — all scripts are bundled in the package; no `eval`, no remote script loading
-  (`content_security_policy.extension_pages` is `script-src 'self'; object-src 'self'`).
-- The extension does not use or transfer data for purposes unrelated to its single purpose.
+- **Update**: download the newer release zip, extract over / replace the folder contents, then click
+  **Reload** on the extension card. Unpacked extensions do **not** auto-update.
+- **Remove**: click **Remove** on the extension card, or delete the extracted folder.
 
-### Assets inventory
+## From source (developers)
 
-| Asset | Status |
-|---|---|
-| Store icon 128×128 | **Missing** — `ext/src/manifest.json` has no `icons` key; `ui/assets/logo-128.png` can be used as the source, but the extension must ship an `icons` block first |
-| Screenshots (1280×800 or 640×400, at least 1) | **Missing** — to be captured from the popup, media list and "Download all links…" page |
-| Small promo tile 440×280 | Optional; missing |
+Load `ext\dist\chrome` directly after `node ext\scripts\build.mjs` — same steps as above, without
+the zip.
 
-## Manual steps (not automated in this repository)
+## Limits / notes
 
-1. **Listing assets**: add the `icons` block to `ext/src/manifest.json` (128 px plus 48/16) using
-   `ui/assets/logo-*.png`, rebuild (`node ext\scripts\build.mjs`), capture screenshots.
-2. **Extension ID**: the Chrome Web Store assigns the extension ID on first upload. After that, set
-   `allowed_origins` in `nmh\manifests\com.bloodidm.nmh.chrome.json` to
-   `chrome-extension://<assigned-id>/` and ship it in the installer.
-3. **Privacy policy**: host a short privacy page (the "Privacy practices" answers above) and enter
-   its URL in the CWS dashboard.
-4. **Developer account**: Chrome Web Store developer account, registration fee and identity check.
-5. **Upload and submit**: upload the zip of `ext/dist/chrome`, fill the fields above, complete the
-   privacy tab and submit for review.
-6. **Version alignment**: `manifest.json` says `1.0.0` while the project release is `v0.1.0`; decide
-   the store version before the first upload.
-
-Submission itself is manual and has not been done.
+- No Chrome Web Store listing, no store review, no automatic updates.
+- Chrome/Brave/Vivaldi may show developer-mode / unpacked-extension warnings; that is expected.
+- The unpacked extension's ID and the native-messaging host allowlist must be settled before
+  release — see `README.md` open gaps (PK gate).
+- Windows 10/11 x64 only (the native messaging host is Windows-only).
