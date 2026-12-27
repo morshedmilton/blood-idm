@@ -16,11 +16,11 @@ Listing text for addons.mozilla.org. Source: `ext/src` → build → `ext/dist/f
 | Language | English |
 | Version | 1.0.0 (`ext/dist/firefox/manifest.json`) |
 | Compatibility | Firefox 112.0 and later (`browser_specific_settings.gecko.strict_min_version` = `"112.0"`) |
-| Add-on ID | `blood-idm@bloodidm.example` (from the built manifest — see "Manual steps") |
+| Add-on ID | `{bd2f9483-8522-42f4-a849-9ae97a8a22d8}` (placeholder in the built manifest — confirm before first upload; see [`owner-actions.md`](owner-actions.md)) |
 | License | Apache License 2.0 — https://github.com/morshedmilton/blood-idm/blob/main/LICENSE |
 | Homepage | https://github.com/morshedmilton/blood-idm |
 | Support site / email | https://github.com/morshedmilton/blood-idm/issues |
-| Privacy policy | **Not written yet** — see "Manual steps" below |
+| Privacy policy | **Not written yet** — see [`README.md`](README.md) open gaps |
 | Recommended platform | Windows (the native messaging host is Windows-only) |
 
 ### Description
@@ -75,23 +75,12 @@ or derived from Internet Download Manager.
 - The extension needs the Windows application "Blood IDM" plus the native messaging host
   `com.bloodidm.nmh` to do anything; without them it stays idle and leaves browser downloads alone.
 - Firefox host manifest: `nmh\manifests\com.bloodidm.nmh.firefox.json` with
-  `"allowed_extensions": ["blood-idm@bloodidm.example"]` and `"path": "blood-nmh.exe"`.
+  `"allowed_extensions": ["{bd2f9483-8522-42f4-a849-9ae97a8a22d8}"]` and `"path": "blood-nmh.exe"`.
 - The package is plain ES-module JavaScript, not minified and not transpiled; no build step is
   needed to read it.
 
-## Manual steps (not automated in this repository)
+## Submission
 
-1. **Listing assets**: add an `icons` block to `ext/src/manifest.json` (48/96 px for Firefox from
-   `ui/assets/logo-*.png`), rebuild (`node ext\scripts\build.mjs`), capture screenshots.
-2. **Add-on ID**: confirm or replace the placeholder `blood-idm@bloodidm.example` in the Firefox
-   manifest; a listed add-on's ID should be final before the first upload. Keep
-   `allowed_extensions` in the host manifest in sync.
-3. **Privacy policy**: host a short privacy page (answers in "Data collection") and enter its URL.
-4. **AMO account**: sign in at addons.mozilla.org, choose "On this site" (listed) distribution.
-5. **Upload**: upload the zip of `ext/dist/firefox`; the source is unminified, so no separate source
-   archive is needed. Answer the submission form's data-collection questions as above; check the
-   current AMO form if it asks for extra declarations.
-6. **Version alignment**: `manifest.json` says `1.0.0` while the project release is `v0.1.0`; decide
-   the add-on version before the first upload.
-
-Submission itself is manual and has not been done.
+Owner-manual steps are tracked in [`owner-actions.md`](owner-actions.md) (not done yet). Icons now
+ship in `ext/src/manifest.json` (16/32/48/128/256); screenshots and the privacy policy are still
+missing — see [`README.md`](README.md).
