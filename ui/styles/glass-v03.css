@@ -1,0 +1,52 @@
+/* Blood-native glass v0.3 (T4). The desktop shell turns on real DWM acrylic behind a
+   borderless transparent window; this file makes the HTML surfaces transparent glass
+   and adds the frameless title bar. No fake CSS-only backdrop-filter. */
+
+:root {
+  --bg-app: transparent;
+  --glass-panel: rgba(22, 10, 15, 0.46);
+  --glass-card: rgba(28, 13, 19, 0.38);
+  --glass-hover: rgba(255, 255, 255, 0.07);
+  --glass-pressed: rgba(255, 90, 92, 0.13);
+  --glass-solid: #170A10;
+  --glass-scrim: rgba(12, 6, 9, 0.74);
+  --titlebar-h: 38px;
+}
+
+/* Real DWM acrylic shows through the whole page; no opaque HTML background. */
+html, body { background: transparent !important; }
+
+.app-shell { background: transparent; padding-top: var(--titlebar-h); }
+.sidebar { top: var(--titlebar-h); height: calc(100vh - var(--titlebar-h)); }
+
+/* Frameless title bar: drag handle + window buttons (glass.js wires them). */
+.glass-titlebar {
+  position: fixed; top: 0; left: 0; right: 0; height: var(--titlebar-h); z-index: var(--z-sticky);
+  display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2) 0 var(--space-3);
+  background: rgba(16, 8, 12, 0.24); border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  -webkit-user-select: none; user-select: none;
+}
+.glass-titlebar-title { font-family: var(--font-display); font-weight: var(--weight-semibold); font-size: var(--text-xs); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); }
+.glass-titlebar-actions { margin-left: auto; display: flex; gap: var(--space-1); }
+.glass-cap {
+  width: 44px; height: 28px; border: 0; border-radius: var(--radius-xs); background: transparent;
+  color: var(--text-2); font-size: var(--text-sm); line-height: 1; cursor: default;
+}
+.glass-cap:hover { background: var(--glass-hover); color: var(--text-1); }
+.glass-cap-close:hover { background: var(--crimson-700); color: var(--white); }
+
+/* Blood-red glass depth: subtle crimson glow behind content, transparent elsewhere. */
+.app-body { background: radial-gradient(60% 40% at 18% 0%, rgba(193, 18, 31, 0.10), transparent 70%); }
+
+/* Stronger rim light on the big glass panels so the DWM blur reads as real acrylic. */
+.sidebar.glass-panel, .topbar.glass-panel, .inspector:not([hidden]) {
+  background: var(--glass-panel);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+.card { background: var(--glass-card); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 2px 10px rgba(0, 0, 0, 0.30); }
+
+/* Reduced-motion users keep a solid fallback (same policy as app.css). */
+:root[data-glass="solid"], :root[data-glass="reduced"] { --glass-panel: var(--glass-solid); --glass-card: var(--glass-solid); }
+@media (prefers-reduced-transparency: reduce) {
+  :root { --glass-panel: var(--glass-solid); --glass-card: var(--glass-solid); }
+}

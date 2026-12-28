@@ -259,21 +259,31 @@ internal sealed class ShellForm : Form
     private readonly JsonObject _prefs;
     private bool _closeToTray;
     private bool _exiting;
+    private bool _acrylic;
+    private readonly bool _startMinimized;
 
     private const string ActivateEventName = "Local\\BloodIDM.Shell.Activate";
 
-    public ShellForm(EngineSession engine, EventWaitHandle activate)
+    public ShellForm(EngineSession engine, EventWaitHandle activate, bool startMinimized = false)
     {
         _engine = engine;
         _activate = activate;
+        _startMinimized = startMinimized;
         _prefs = LoadPrefs();
         _closeToTray = BoolPref("closeToTray", true);
+
+        // T4 fallback: frameless window over real DWM acrylic (see EnableGlass).
+        FormBorderStyle = FormBorderStyle.None;
+        BackColor = Color.FromArgb(10, 8, 12);
+        SetStyle(ControlStyles.OptimizedDoubleBuffer, true);
+        HandleCreated += (_, _) => EnableGlass();
 
         Text = "Blood IDM";
         ClientSize = new Size(1280, 820);
         MinimumSize = new Size(900, 600);
         StartPosition = FormStartPosition.CenterScreen;
         Icon = LoadIcon();
+        if (_startMinimized) { ShowInTaskbar = false; WindowState = FormWindowState.Minimized; }
 
         _web = new WebView2 { Dock = DockStyle.Fill };
         Controls.Add(_web);
@@ -385,9 +395,14 @@ internal sealed class ShellForm : Form
             // Optional browser args (e.g. --remote-debugging-port for the smoke test); empty in normal runs.
             var extraArgs = Environment.GetEnvironmentVariable("BLOODIDM_WEBVIEW_ARGS");
             var options = string.IsNullOrWhiteSpace(extraArgs) ? null : new CoreWebView2EnvironmentOptions(extraArgs);
-            var env = await CoreWebView2Environment.CreateAsync(null, userData, options);
+            // T5: prefer the bundled WebView2 Fixed Version runtime (no system runtime / internet needed).
+            var fixedRuntime = Path.Combine(EngineSession.AppDir, "webview2");
+            var browserFolder = File.Exists(Path.Combine(fixedRuntime, "msedgewebview2.exe")) ? fixedRuntime : null;
+            var env = await CoreWebView2Environment.CreateAsync(browserFolder, userData, options);
             await _web.EnsureCoreWebView2Async(env);
             var core = _web.CoreWebView2;
+            // Let the real DWM acrylic behind the window show through the HTML glass surfaces.
+            try { _web.DefaultBackgroundColor = Color.Transparent; } catch { /* older WebView2 runtime */ }
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.AreDefaultContextMenusEnabled = false;
             core.NewWindowRequested += (_, e) =>
@@ -403,8 +418,9 @@ internal sealed class ShellForm : Form
             core.WebMessageReceived += OnWebMessage;
             core.NavigationCompleted += (_, e) => Log.Write($"navigation-completed success={e.IsSuccess}");
             await core.AddScriptToExecuteOnDocumentCreatedAsync(BuildBridgeScript());
-            Log.Write("webview-ready origin=" + apiBaseOnly());
+            Log.Write($"webview-ready origin={apiBaseOnly()} runtime={(browserFolder == null ? "evergreen" : "fixed")} version={env.BrowserVersionString}");
             _web.Source = new Uri(_engine.Url);
+            if (_startMinimized) { Log.Write("started-minimized"); BeginInvoke(new Action(Hide)); }
         }
         catch (Exception ex)
         {
@@ -424,6 +440,10 @@ internal sealed class ShellForm : Form
             using var doc = JsonDocument.Parse(e.WebMessageAsJson);
             var root = doc.RootElement;
             string type = root.TryGetProperty("type", out var t) ? (t.GetString() ?? "") : "";
+            if (type == "windowDrag") { ReleaseCapture(); SendMessage(Handle, 0xA1, (IntPtr)2, IntPtr.Zero); return; }
+            if (type == "windowMinimize") { WindowState = FormWindowState.Minimized; return; }
+            if (type == "windowToggleMax") { WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized; return; }
+            if (type == "windowClose") { _exiting = true; Close(); return; }
             if (type == "setPref")
             {
                 string key = root.GetProperty("key").GetString() ?? "";
@@ -531,7 +551,103 @@ internal sealed class ShellForm : Form
 
     [DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    // ---- T4 fallback: real DWM acrylic + frameless resize/drag support ----
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref MARGINS margins);
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")]
+    private static extern bool ReleaseCapture();
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowCompositionAttribute(IntPtr hwnd, ref WindowCompositionAttributeData data);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MARGINS { public int cxLeftWidth, cxRightWidth, cyTopHeight, cyBottomHeight; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct AccentPolicy { public int AccentState, AccentFlags, GradientColor, AnimationId; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WindowCompositionAttributeData { public int Attribute; public IntPtr Data; public int SizeOfData; }
+
+    // Asks DWM to blur what is behind the window. Windows 11 22H2+ uses the documented
+    // DWMWA_SYSTEMBACKDROP_TYPE = DWMSBT_TRANSIENTWINDOW (Acrylic); Windows 10 1803+ falls
+    // back to the public accent-policy acrylic. Both are real compositor blur, not CSS.
+    private void EnableGlass()
+    {
+        if (Handle == IntPtr.Zero) return;
+        _acrylic = false;
+        try
+        {
+            var margins = new MARGINS { cxLeftWidth = -1, cxRightWidth = -1, cyTopHeight = -1, cyBottomHeight = -1 };
+            DwmExtendFrameIntoClientArea(Handle, ref margins);
+            int dark = 1;
+            DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
+            int corner = 2; // DWMWCP_ROUND
+            DwmSetWindowAttribute(Handle, 33, ref corner, sizeof(int));
+            int backdrop = 3; // DWMSBT_TRANSIENTWINDOW (Acrylic)
+            if (DwmSetWindowAttribute(Handle, 38, ref backdrop, sizeof(int)) == 0)
+            {
+                _acrylic = true;
+                Log.Write("glass=dwm-system-backdrop acrylic=true");
+            }
+        }
+        catch (Exception ex) { Log.Write("dwm-glass-error " + ex.Message); }
+        if (!_acrylic)
+        {
+            try
+            {
+                var accent = new AccentPolicy { AccentState = 4, AccentFlags = 2, GradientColor = unchecked((int)0xCC0B0C10) };
+                int size = Marshal.SizeOf<AccentPolicy>();
+                IntPtr ptr = Marshal.AllocHGlobal(size);
+                try
+                {
+                    Marshal.StructureToPtr(accent, ptr, false);
+                    var data = new WindowCompositionAttributeData { Attribute = 19, Data = ptr, SizeOfData = size };
+                    if (SetWindowCompositionAttribute(Handle, ref data))
+                    {
+                        _acrylic = true;
+                        Log.Write("glass=accent-acrylic acrylic=true");
+                    }
+                }
+                finally { Marshal.FreeHGlobal(ptr); }
+            }
+            catch (Exception ex) { Log.Write("accent-glass-error " + ex.Message); }
+        }
+        Invalidate();
+    }
+
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+        // While acrylic is active the window paints no opaque background so the DWM blur shows through.
+        if (_acrylic) return;
+        base.OnPaintBackground(e);
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        const int WM_NCHITTEST = 0x84;
+        if (m.Msg == WM_NCHITTEST && WindowState == FormWindowState.Normal)
+        {
+            var pt = PointToClient(Cursor.Position);
+            const int grip = 6;
+            bool left = pt.X <= grip, right = pt.X >= ClientSize.Width - grip;
+            bool top = pt.Y <= grip, bottom = pt.Y >= ClientSize.Height - grip;
+            if (left || right || top || bottom)
+            {
+                int hit = (top && left) ? 13 : (top && right) ? 14 : (bottom && left) ? 16 : (bottom && right) ? 17
+                    : left ? 10 : right ? 11 : top ? 12 : 15;
+                m.Result = (IntPtr)hit;
+                return;
+            }
+        }
+        base.WndProc(ref m);
+    }
 }
+
 
 internal static class Program
 {
@@ -566,7 +682,8 @@ internal static class Program
         }
 
         using var activate = new EventWaitHandle(false, EventResetMode.AutoReset, ActivateEventName);
-        using var form = new ShellForm(engine, activate);
+        bool startMinimized = args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase) || a.Equals("--tray", StringComparison.OrdinalIgnoreCase));
+        using var form = new ShellForm(engine, activate, startMinimized);
 
         // Ctrl+C from a console that launched the shell: exit through the same close path so the engine child is stopped.
         try

@@ -8,9 +8,20 @@
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="stylesheet" href="styles/tokens.css">
   <link rel="stylesheet" href="styles/app.css">
+  <link rel="stylesheet" href="styles/glass-v03.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to main content</a>
+
+  <!-- Frameless glass title bar (T4): drag handle + window buttons, wired in js/app.js -->
+  <div id="glass-titlebar" class="glass-titlebar">
+    <span class="glass-titlebar-title">Blood IDM</span>
+    <div class="glass-titlebar-actions" data-no-drag>
+      <button id="glass-min" class="glass-cap glass-cap-min" type="button" aria-label="Minimize">&#x2212;</button>
+      <button id="glass-max" class="glass-cap glass-cap-max" type="button" aria-label="Maximize">&#x25A1;</button>
+      <button id="glass-close" class="glass-cap glass-cap-close" type="button" aria-label="Close">&#x2715;</button>
+    </div>
+  </div>
 
   <div class="app-shell">
     <nav class="sidebar glass-panel" aria-label="Primary">

@@ -3434,3 +3434,22 @@ function boot() {
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
 else boot();
+
+// ---- Blood-native glass v0.3 (T4 fallback): frameless title bar wiring ----
+// The shell (ui/shell/Program.cs) applies the real DWM acrylic behind the window.
+(() => {
+  const send = (type) => { try { window.chrome?.webview?.postMessage({ type }); } catch { /* plain browser: no window controls */ } };
+  const bar = document.getElementById("glass-titlebar");
+  if (!bar) return;
+  bar.addEventListener("mousedown", (e) => {
+    if (e.button !== 0 || e.target.closest("[data-no-drag]")) return;
+    send("windowDrag");
+  });
+  bar.addEventListener("dblclick", (e) => {
+    if (e.target.closest("[data-no-drag]")) return;
+    send("windowToggleMax");
+  });
+  document.getElementById("glass-min")?.addEventListener("click", () => send("windowMinimize"));
+  document.getElementById("glass-max")?.addEventListener("click", () => send("windowToggleMax"));
+  document.getElementById("glass-close")?.addEventListener("click", () => send("windowClose"));
+})();

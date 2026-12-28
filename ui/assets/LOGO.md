@@ -193,7 +193,7 @@ fallbacks.
 
 The brand mark is now the original artwork supplied by the project owner:
 
-- Source file: `C:\Users\morsh\Downloads\blood_idm_original_style_8k-Photoroom.png`
+- Source file: `blood_idm_original_style_8k-Photoroom.png` (owner-supplied source; kept outside the repo)
   (2400×2400, RGBA PNG, 6.96 MB — lossless original, kept outside the repo).
 - All sizes below are derived from that single source with a high-quality
   Lanczos downscale and saved as **lossless PNG** (no JPEG, no re-encode

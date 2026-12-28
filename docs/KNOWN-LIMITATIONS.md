@@ -128,3 +128,7 @@ improved from 132.26 s to 40.39 s (`logs/g4-tls.md`, `logs/g4-tls-batched-full.m
   release is **published public** (T1: anonymous download 200, 48,542,908 B — `logs/t1-publish.md`).
   AV scan `logs/av-scan.md` predates the final rebuild (same source plus G2/G4 fixes; final installer
   installed/uninstalled cleanly by G5). Binaries are unsigned.
+
+## T4 — glass UI status (v0.3.0)
+- **Real DWM glass ships in the existing UI, not as a Blood-native window.** The .NET 10 + WebView2 shell (ADR 0003 exception) stays; the window is frameless and requests DWM Acrylic (`DWMWA_SYSTEMBACKDROP_TYPE = DWMSBT_TRANSIENTWINDOW` on Windows 11 22H2+, `SetWindowCompositionAttribute` accent acrylic fallback on Windows 10 1803+), with a transparent WebView2 page (`ui/styles/glass-v03.css`). On systems where neither API works the UI falls back to its dark solid surface. Evidence: `logs/ui-native.md`, `docs/adr/0004-glass-ui-fallback.md`.
+- **Blood-native UI via BloodUI is not shipped.** Blood 0.0.25 `blood check` rejects BloodUI with `service_wiring` refusals because the package is not granted `.Scheduler`/`.Fs`/`.Process`; BloodUI ships no LICENSE file, so it was not vendored and its missing `set_glass` bridge was not patched. T4 is scored 15/20 (fallback). Retiring ADR 0003 needs the follow-up in ADR 0004 (BloodUI caps + license + `set_glass` + a native window spike) and a port of main list, add-URL, settings, tray and about.
