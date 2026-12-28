@@ -29,7 +29,7 @@
     "G8": "done",
     "G9": "done"
   },
-  "lastGreenCommit": "2883f7a",
+  "lastGreenCommit": "d12274c",
   "updated": "2026-12-28",
   "blockers": [
     "Owner-only: publish the v0.2.0 draft GitHub release (tag v0.2.0, 3 final assets, isDraft=true): https://github.com/morshedmilton/blood-idm/releases/tag/v0.2.0 — gh release edit v0.2.0 --draft=false",
@@ -92,5 +92,6 @@
       "BloodIDM-Extension-Firefox-v0.2.0.zip"
     ],
     "installerSha256": "e68b30b5486d01eb4a5be5de118c8e78fe3cea7408c816507519e408060e5fd7"
-  }
+  },
+  "lastGreenCommitNote": "d12274c was the last test-green/evidence commit (verifier report + state); later commits are doc wording/state notes only; tag v0.2.0 is moved to final doc commit. All test evidence remains logs/full-matrix.md + logs/browser-matrix.md on final binaries."
 }

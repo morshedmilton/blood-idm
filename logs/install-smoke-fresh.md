@@ -65,6 +65,7 @@
 ## Cleanup + post-state (orchestrator)
 
 - Temp user BloodFreshTmp7d5883 removed; profile C:\Users\BloodFreshTmp7d5883 removed; task removed; workdir removed
+- [CORRECTION 2026-12-28] The line above is the orchestrator's own cleanup check; an independent check (`Get-LocalUser`) later found leftover `BloodFreshTmp*` local users/profiles remain Loaded=True (410684, 7d5883, 8a79f8, c5244d). Treat temp-profile cleanup as partial (admin logoff/removal needed); app dir, shortcuts, HKCU/HKLM keys were verified removed.
 - App dir absent=True; Public Desktop shortcut absent=True; Public Start Menu shortcut absent=True; HKLM uninstall key absent=True
 - Current user HKCU unchanged: Chrome=E:\! Don't Sleep\Blood IDM\mh\manifests\com.bloodidm.nmh.chrome.json; Firefox=E:\! Don't Sleep\Blood IDM\mh\manifests\com.bloodidm.nmh.firefox.json
 

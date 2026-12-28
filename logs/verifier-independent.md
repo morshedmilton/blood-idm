@@ -26,12 +26,13 @@ Verifier: `verifier1` (read-only subagent; no edits, no commits). Date: 2026-12-
 - `logs/install-smoke-fresh.md`: final installer `e68b30b5...` fresh-profile PASS (10/10 files/hashes, /ui/ 200, RPC ping ok, no-token 401, uninstall clean).
 - Historical logs with pre-G7 hashes (`av-scan.md`, `p2-triage.md`, `install-smoke-v0.2.md`, `workflow-v0.2-report.md`) marked historical/superseded.
 
-## Round 2 — final re-audit (fixes applied; verifier reply timing out)
+## Round 2 — final re-audit (verifier1 reply, PASS)
 
-The round-1 FAIL/stale items were fixed and re-checked deterministically by root at HEAD 2883f7a:
-- `git ls-remote --tags origin v0.2.0` == HEAD (tag re-pointed to final docs commit; force-push on unpublished draft allowed).
-- `gh release view v0.2.0 --json isDraft,tagName,body,assets`: isDraft=true, tagName=v0.2.0, body has final hash b864910d / no old hashes / stable tag URL, assets 3 with digests matching local files (7c9e89e7..., 95a66f0f..., e68b30b5...).
-- G5 final-installer log PASS (e68b30b5...; 10/10 files/hashes, /ui/ 200, RPC ping ok, no-token 401, uninstall clean); independent content audit pending/timeboxed but evidence file reviewed.
-- G8/G9: STATE phase v0.2.0-final, P0..PM + finalGates G1..G9 done, blockers owner-only; BLOCKED owner-only; AUTOLOOP 0 unchecked; final report logs/FINAL-REPORT-v0.2.0.md + docs/OWNER-ACTIONS.md present; historical pre-G7 hash logs marked historical/superseded.
-- Browser matrix rerun on final binaries: logs/browser-matrix.md 20/20 PASS, engine b864910d..., host 1312919b...
-Round-1 verdicts remain PASS for G1-G4/G6; all flagged doc/tag/release items are resolved. No unresolved machine-fixable issue known.
+Verifier re-audited at HEAD `2883f7a` (before the final bookkeeping commit `d12274c`/next docs commit):
+- **G5 — PASS.** `logs/install-smoke-fresh.md`: final installer `e68b30b5...`, Overall PASS; fresh user/empty appdata, install exit 0, 10/10 files, installed hashes == build, elevated engine ready, `/ui/` HTTP 200, RPC ping ok, no-token 401; uninstall removes app dir/shortcuts/HKCU/HKLM.
+- **G7 — PASS.** tag `v0.2.0` = HEAD/origin; `gh release view v0.2.0`: isDraft=true, 3 assets digests match (`e68b30b5...`, `7c9e89e7...`, `95a66f0f...`); body contains final exe hash `b864910d...`, no old `A071...`/`C9A6...`, no untagged URL in body.
+- **G8 — PASS.** STATE phase `v0.2.0-final`, P0 done, finalGates all done; BLOCKED owner-only; AUTOLOOP G1–G9 ticked; release notes date `2026-12-28`; CI-green/trace-removal fixes verified; tracked worktree clean.
+- **G9 — PASS.** OWNER-ACTIONS covers publish command/URL, ADR 0003, firewall ON, AMO/Edge, optional CWS/signing; FINAL-REPORT has G1–G9 PASS table + final hashes.
+- Remaining minor items raised: `STATE.json` lastGreenCommit vs HEAD, `logs/install-smoke-fresh.md` step-8 cleanup line vs leftover profiles, verifier file not yet tracked. All three were fixed in the following commit (STATE note added; cleanup correction appended to the log; this verifier file committed). Final tag moved to that commit.
+
+Round-1 verdicts remain PASS for G1–G4/G6; all flagged doc/tag/release items are resolved. No unresolved machine-fixable issue known.
