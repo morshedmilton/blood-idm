@@ -343,7 +343,7 @@ priv fn it_frame_of(step: Step) -> str {
 
 test "handshake: hello authenticates to the loopback mock, then §10.4 methods map and errors relay" {
     provide {
-        std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Live,
+        std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess, std.sys.Net.Live, std.sys.Clock.Live,
         std.tasks.Tasks = std.tasks.PoolTasks
     } {
         let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("nmh-handshake")?
@@ -452,7 +452,7 @@ test "handshake: hello authenticates to the loopback mock, then §10.4 methods m
 
 test "engine unavailable: missing/invalid descriptor maps to E_ENGINE_UNAVAILABLE; hello/ping stay ok" {
     provide {
-        std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Live,
+        std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess, std.sys.Net.Live, std.sys.Clock.Live,
         std.tasks.Tasks = std.tasks.PoolTasks
     } {
         let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("nmh-unavail")?
@@ -481,7 +481,7 @@ test "engine unavailable: missing/invalid descriptor maps to E_ENGINE_UNAVAILABL
 
 test "engine auth: 401 retries once after re-reading the descriptor; persistent 401 and non-200 fail" {
     provide {
-        std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Live,
+        std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess, std.sys.Net.Live, std.sys.Clock.Live,
         std.tasks.Tasks = std.tasks.PoolTasks
     } {
         let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("nmh-auth")?
@@ -515,7 +515,7 @@ test "engine auth: 401 retries once after re-reading the descriptor; persistent 
         let ok_b: bool = scope(max_concurrency = 4) {
             let srv = fork { mock_serve(l2, 2, 2, rec2) }
             let ctl = fork {
-                let s1: Session = Session { hello_done: true, protocol: 1 }
+                let s1: Session = Session { hello_done: true, protocol: 1, engine_pid: 0u32, engine_started_ns: 0u64 }
                 let st: Step = handle_envelope("{\"v\":1,\"id\":\"x\",\"type\":\"request\",\"method\":\"download.add\",\"params\":{\"url\":\"http://example.com/x\"}}".clone(), s1, .Some(desc.clone()))
                 it_frame_of(st).contains("\"code\":\"E_ENGINE_UNAVAILABLE\"".clone())
             }
@@ -534,7 +534,7 @@ test "engine auth: 401 retries once after re-reading the descriptor; persistent 
         let ok_c: bool = scope(max_concurrency = 4) {
             let srv = fork { mock_serve(l3, 1, 6, rec3) }
             let ctl = fork {
-                let s1: Session = Session { hello_done: true, protocol: 1 }
+                let s1: Session = Session { hello_done: true, protocol: 1, engine_pid: 0u32, engine_started_ns: 0u64 }
                 let st: Step = handle_envelope("{\"v\":1,\"id\":\"x\",\"type\":\"request\",\"method\":\"job.status\",\"params\":{\"jobId\":\"1\"}}".clone(), s1, .Some(desc.clone()))
                 it_frame_of(st).contains("\"code\":\"E_ENGINE_UNAVAILABLE\"".clone())
             }
@@ -551,7 +551,7 @@ test "engine auth: 401 retries once after re-reading the descriptor; persistent 
         let ok_d: bool = scope(max_concurrency = 4) {
             let srv = fork { mock_serve(l4, 1, 5, rec4) }
             let ctl = fork {
-                let s1: Session = Session { hello_done: true, protocol: 1 }
+                let s1: Session = Session { hello_done: true, protocol: 1, engine_pid: 0u32, engine_started_ns: 0u64 }
                 let st: Step = handle_envelope("{\"v\":1,\"id\":\"x\",\"type\":\"request\",\"method\":\"settings.get\"}".clone(), s1, .Some(desc.clone()))
                 it_frame_of(st).contains("\"code\":\"E_INTERNAL\"".clone())
             }
@@ -565,7 +565,7 @@ test "engine auth: 401 retries once after re-reading the descriptor; persistent 
 
 test "error relay: engine E_NOT_FOUND with data.field is copied to error.data" {
     provide {
-        std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Live,
+        std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess, std.sys.Net.Live, std.sys.Clock.Live,
         std.tasks.Tasks = std.tasks.PoolTasks
     } {
         let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("nmh-notfound")?
@@ -579,7 +579,7 @@ test "error relay: engine E_NOT_FOUND with data.field is copied to error.data" {
         let frame: str = scope(max_concurrency = 4) {
             let srv = fork { mock_serve(l, 1, 4, rec) }
             let ctl = fork {
-                let s1: Session = Session { hello_done: true, protocol: 1 }
+                let s1: Session = Session { hello_done: true, protocol: 1, engine_pid: 0u32, engine_started_ns: 0u64 }
                 let st: Step = handle_envelope("{\"v\":1,\"id\":\"s\",\"type\":\"request\",\"method\":\"job.status\",\"params\":{\"jobId\":\"99\"}}".clone(), s1, .Some(desc.clone()))
                 it_frame_of(st)
             }
@@ -595,7 +595,7 @@ test "error relay: engine E_NOT_FOUND with data.field is copied to error.data" {
 
 test "job.changed: polls every 1000 ms, emits state changes, coalesces progress, drops terminal/not-found" {
     provide {
-        std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Live,
+        std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess, std.sys.Net.Live, std.sys.Clock.Live,
         std.tasks.Tasks = std.tasks.PoolTasks
     } {
         let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("nmh-watch")?
@@ -654,7 +654,7 @@ test "job.changed: polls every 1000 ms, emits state changes, coalesces progress,
 
 test "job.changed: an engine E_NOT_FOUND drops the watched job without an event" {
     provide {
-        std.sys.SystemFs, std.sys.SystemEnv, std.sys.Net.Live, std.sys.Clock.Live,
+        std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess, std.sys.Net.Live, std.sys.Clock.Live,
         std.tasks.Tasks = std.tasks.PoolTasks
     } {
         let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("nmh-watch-nf")?
@@ -737,7 +737,7 @@ test "framing: 1 MiB payload encodes, 1 MiB + 1 byte fails without emitting byte
 }
 
 test "manifests: checked-in files match the generators and parse as JSON (§13)" {
-    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess } {
         for pair in manifest_files() {
             let path: str = pair.0.clone()
             let gen: str = pair.1.clone()
@@ -768,5 +768,56 @@ test "manifests: checked-in files match the generators and parse as JSON (§13)"
             }
         }
         assert n == 4
+    }
+}
+
+test "engine.start: reachable engine returns ready with its descriptor pid and no spawn" {
+    provide {
+        std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess, std.sys.Net.Live, std.sys.Clock.Live,
+        std.tasks.Tasks = std.tasks.PoolTasks
+    } {
+        let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("nmh-start")?
+        defer { std.r#test.TempDir.close_quiet(move td) }
+        let desc: str = td.join("api.json")?
+        let l: std.os.Fd = std.sys.Net.listen(std.sys.SocketAddr.V4 { ip: std.sys.Ipv4Addr.LOCALHOST, port: 0 }, std.sys.ListenOptions { backlog: 4 })?
+        defer std.sys.Net.close_quiet(move l)
+        let p: u16 = std.sys.Net.local_port(l) ?? 0u16
+        std.sys.write_text(desc.clone(), descriptor_json(p, it_tok(), 4242u64))?
+        let rec: std.sync.Shared<std.sync.Mutex<Vec<str>>> = std.sync.Shared.new_mutex<Vec<str>>([])
+        let fails: str = scope(max_concurrency = 4) {
+            let srv = fork { mock_serve(l, 1, 0, rec) }
+            let ctl = fork {
+                let f: str = "".clone()
+                let s1: Session = Session { hello_done: true, protocol: 1, engine_pid: 0u32, engine_started_ns: 0u64 }
+                let st: Step = handle_envelope("{\"v\":1,\"id\":\"e1\",\"type\":\"request\",\"method\":\"engine.start\",\"params\":{}}".clone(), s1, .Some(desc.clone()))
+                let fr: str = it_frame_of(st)
+                if !fr.contains("\"ok\":true") { f = it_fail(f, "ok".clone()) }
+                if !fr.contains("\"result\":{\"engine\":\"ready\",\"pid\":4242}") { f = it_fail(f, "result".clone()) }
+                if st.session.engine_pid != 4242u32 { f = it_fail(f, "pid".clone()) }
+                f
+            }
+            std.tasks.Task.join_ok(move srv)
+            std.tasks.Task.join_ok(move ctl)
+        }
+        std.sync.Shared.release_mutex<Vec<str>>(move rec)
+        assert fails == ""
+    }
+}
+
+test "engine.start: a host that already launched an engine within grace returns starting without spawning" {
+    provide {
+        std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess, std.sys.Net.Live, std.sys.Clock.Live
+    } {
+        let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("nmh-start-grace")?
+        defer { std.r#test.TempDir.close_quiet(move td) }
+        let desc: str = td.join("api.json")?
+        let now: u64 = std.sys.Clock.now()
+        let s1: Session = Session { hello_done: true, protocol: 1, engine_pid: 777u32, engine_started_ns: now }
+        let st: Step = handle_envelope("{\"v\":1,\"id\":\"e2\",\"type\":\"request\",\"method\":\"engine.start\",\"params\":{}}".clone(), s1, .Some(desc.clone()))
+        let fr: str = it_frame_of(st)
+        assert fr.contains("\"ok\":true")
+        assert fr.contains("\"result\":{\"engine\":\"starting\",\"pid\":777}")
+        assert st.session.engine_pid == 777u32
+        assert st.session.engine_started_ns == now
     }
 }

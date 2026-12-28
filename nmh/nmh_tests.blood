@@ -453,6 +453,15 @@ test "methods: §6/§10.4 method list is known" {
     assert method_known("job.cancel".clone())
     assert method_known("settings.get".clone())
     assert method_known("settings.set".clone())
+    assert method_known("engine.start".clone())
     assert !method_known("job.list".clone())
     assert !method_known("job.details".clone())
+}
+
+test "engine.start: local engine path validation accepts only absolute local BloodIDM.exe" {
+    assert local_engine_path_ok("C:\\Program Files\\Blood IDM\\BloodIDM.exe".clone())
+    assert !local_engine_path_ok("BloodIDM.exe".clone())
+    assert !local_engine_path_ok("\\\\server\\share\\BloodIDM.exe".clone())
+    assert !local_engine_path_ok("C:\\temp\\..\\BloodIDM.exe".clone())
+    assert !local_engine_path_ok("C:\\temp\\other.exe".clone())
 }

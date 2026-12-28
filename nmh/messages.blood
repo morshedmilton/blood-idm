@@ -5,6 +5,8 @@ namespace bloodidm.nmh
 pub struct Session {
     pub hello_done: bool
     pub protocol: i64
+    pub engine_pid: u32
+    pub engine_started_ns: u64
 }
 
 pub struct Step {
@@ -22,7 +24,7 @@ pub struct MappedErr {
 }
 
 pub fn new_session() -> Session {
-    Session { hello_done: false, protocol: PROTOCOL_VERSION }
+    Session { hello_done: false, protocol: PROTOCOL_VERSION, engine_pid: 0u32, engine_started_ns: 0u64 }
 }
 
 /// Methods in §6 / §10.4 (hello and ping are handled separately in `handle_envelope`).
@@ -30,6 +32,7 @@ pub fn method_known(method: str) -> bool {
     method == "hello" || method == "ping" || method == "download.add" || method == "download.batch"
         || method == "media.found" || method == "job.status" || method == "job.pause" || method == "job.resume"
         || method == "job.cancel" || method == "settings.get" || method == "settings.set"
+        || method == "engine.start"
 }
 
 priv fn engine_method_for(method: str) -> Option<(str, u64)> {
@@ -169,12 +172,16 @@ fn hello_result(desc_path: Option<str>) -> str needs { std.sys.Fs, std.sys.Net, 
     s
 }
 
-fn ping_ready(desc_path: Option<str>) -> bool needs { std.sys.Fs, std.sys.Net, std.sys.Clock } {
-    let res: Result<str, RpcFail> = call_with(desc_path, "ping".clone(), "{}".clone(), PING_TIMEOUT_NS)
+pub fn ping_ready_with(desc_path: Option<str>, timeout_ns: u64) -> bool needs { std.sys.Fs, std.sys.Net, std.sys.Clock } {
+    let res: Result<str, RpcFail> = call_with(desc_path, "ping".clone(), "{}".clone(), timeout_ns)
     match res {
         .Ok(raw) => ping_version(raw.clone()).is_some(),
         .Err(_) => false,
     }
+}
+
+fn ping_ready(desc_path: Option<str>) -> bool needs { std.sys.Fs, std.sys.Net, std.sys.Clock } {
+    ping_ready_with(desc_path, PING_TIMEOUT_NS)
 }
 
 fn extract_job_id(result_raw: str) -> Option<str> {
@@ -246,7 +253,7 @@ fn collect_watch(method: str, result_raw: str) -> Vec<str> {
 }
 
 /// Entry point: one incoming payload (already framed) -> response frame + session update + jobs to watch.
-pub fn handle_envelope(text: str, sess: Session, desc_path: Option<str>) -> Step needs { std.sys.Fs, std.sys.Net, std.sys.Clock } {
+pub fn handle_envelope(text: str, sess: Session, desc_path: Option<str>) -> Step needs { std.sys.Fs, std.sys.Net, std.sys.Clock, std.sys.Process } {
     let parsed: EnvelopeParse = parse_envelope(text.clone())
     match parsed {
         .Exit => Step { session: sess, frame: .None, watch: [] },
@@ -263,7 +270,7 @@ pub fn handle_envelope(text: str, sess: Session, desc_path: Option<str>) -> Step
     }
 }
 
-priv fn handle_request(req: ParsedRequest, sess: Session, desc_path: Option<str>) -> Step needs { std.sys.Fs, std.sys.Net, std.sys.Clock } {
+priv fn handle_request(req: ParsedRequest, sess: Session, desc_path: Option<str>) -> Step needs { std.sys.Fs, std.sys.Net, std.sys.Clock, std.sys.Process } {
     if !sess.hello_done {
         if req.method != "hello" {
             let f: str = error_response(req.id_raw.clone(), "E_HANDSHAKE".clone(), "hello required first".clone(), .None)
@@ -272,7 +279,7 @@ priv fn handle_request(req: ParsedRequest, sess: Session, desc_path: Option<str>
         // parse_envelope already rejected v < 1 with Version; hello negotiates to protocol 1 here.
         let result: str = hello_result(desc_path)
         let f: str = ok_response(req.id_raw.clone(), result)
-        let nsess: Session = Session { hello_done: true, protocol: PROTOCOL_VERSION }
+        let nsess: Session = Session { hello_done: true, protocol: PROTOCOL_VERSION, engine_pid: 0u32, engine_started_ns: 0u64 }
         return Step { session: nsess, frame: .Some(f.clone()), watch: [] }
     }
     if req.method == "hello" {
@@ -290,6 +297,17 @@ priv fn handle_request(req: ParsedRequest, sess: Session, desc_path: Option<str>
         result.push("}".clone())
         let f: str = ok_response(req.id_raw.clone(), result)
         return Step { session: sess, frame: .Some(f.clone()), watch: [] }
+    }
+    if req.method == "engine.start" {
+        let out: EngineStartOutcome = engine_start(desc_path.clone(), sess)
+        let nsess: Session = Session {
+            hello_done: sess.hello_done,
+            protocol: sess.protocol,
+            engine_pid: out.pid,
+            engine_started_ns: out.started_ns,
+        }
+        let f: str = ok_response(req.id_raw.clone(), out.result.clone())
+        return Step { session: nsess, frame: .Some(f.clone()), watch: [] }
     }
     let em_opt: Option<(str, u64)> = engine_method_for(req.method.clone())
     match em_opt {

@@ -1,0 +1,176 @@
+// engine.start: idempotent, bounded engine launch from the native messaging host.
+// Protocol result: {"engine":"ready"|"starting"|"unavailable","pid":N,"error":"..."}.
+namespace bloodidm.nmh
+
+pub const ENGINE_START_WAIT_NS: u64 = 2_500_000_000
+pub const ENGINE_START_PING_NS: u64 = 400_000_000
+pub const ENGINE_START_GRACE_NS: u64 = 15_000_000_000
+
+pub struct EngineStartOutcome {
+    pub pid: u32
+    pub started_ns: u64
+    pub result: str
+}
+
+priv fn engine_result_json(engine: str, pid: u32, error: Option<str>) -> str {
+    let s: str = "{\"engine\":".clone()
+    s.push(json_quote(engine.clone()))
+    if pid != 0 {
+        s.push(",\"pid\":".clone())
+        std.text.push_u64(mut s, pid.to_u64())
+    }
+    match error {
+        .Some(e) => {
+            s.push(",\"error\":".clone())
+            s.push(json_quote(e.clone()))
+        }
+        .None => (),
+    }
+    s.push("}".clone())
+    s
+}
+
+/// Accept only a local absolute drive path to BloodIDM.exe (no UNC, no traversal).
+pub fn local_engine_path_ok(p: str) -> bool {
+    if p.len() < 16 { return false }
+    let c0: u8 = p.byte(0)
+    let is_alpha: bool = (c0 >= 'a' && c0 <= 'z') || (c0 >= 'A' && c0 <= 'Z')
+    if !is_alpha { return false }
+    if p.byte(1) != ':' || p.byte(2) != '\\' { return false }
+    if std.text.starts_with(p.clone(), "\\".clone()) { return false }
+    let lower: str = std.text.ascii_lower_str(p.clone())
+    if !std.text.ends_with(lower.clone(), "\\bloodidm.exe".clone()) { return false }
+    if std.text.find_sub_in(p.clone(), 0, p.len(), "..".clone()).is_some() { return false }
+    true
+}
+
+/// Windows directory part of a backslash or slash path (std.path.parent is POSIX-only).
+priv fn win_dir_of(p: str) -> Option<str> {
+    let i: u64 = p.len()
+    let cut: u64 = 0u64
+    let found: bool = false
+    while i > 0 {
+        i -= 1
+        let c: u8 = p.byte(i)
+        if c == '\\' || c == '/' {
+            cut = i
+            found = true
+            break
+        }
+    }
+    if !found { return .None }
+    if cut == 0 { return .None }
+    if cut == 2 && p.byte(1) == ':' { return .Some(p[0..3].clone()) }
+    .Some(p[0..cut].clone())
+}
+
+priv fn win_join(dir: str, name: str) -> str {
+    let out: str = dir.clone()
+    if out.len() > 0 && out.byte(out.len() - 1) != '\\' { out.push("\\".clone()) }
+    out.push(name.clone())
+    out
+}
+
+priv fn engine_exe_path() -> Option<str> needs { std.sys.Fs, std.sys.Process } {
+    let self_p: str = try {
+        std.sys.Process.self_path()?
+    } catch {
+        _ => return .None,
+    }
+    let dir: str = match win_dir_of(self_p.clone()) {
+        .Some(d) => d.clone(),
+        .None => return .None,
+    }
+    let candidate: str = win_join(dir.clone(), "BloodIDM.exe".clone())
+    if !local_engine_path_ok(candidate.clone()) { return .None }
+    let exists: bool = try {
+        std.sys.Fs.exists(candidate.clone())?
+    } catch {
+        _ => false,
+    }
+    if exists { .Some(candidate) } else { .None }
+}
+
+priv fn ui_dir_for(exe_path: str) -> Option<str> needs { std.sys.Fs } {
+    let dir: str = match win_dir_of(exe_path.clone()) {
+        .Some(d) => d.clone(),
+        .None => return .None,
+    }
+    let ui1: str = win_join(dir.clone(), "ui".clone())
+    if file_exists(ui1.clone()) { return .Some(ui1) }
+    let parent_dir: str = match win_dir_of(dir.clone()) {
+        .Some(d) => d.clone(),
+        .None => return .None,
+    }
+    let ui2: str = win_join(parent_dir.clone(), "ui".clone())
+    if file_exists(ui2.clone()) { return .Some(ui2) }
+    .None
+}
+
+priv fn file_exists(p: str) -> bool needs { std.sys.Fs } {
+    try {
+        std.sys.Fs.exists(p.clone())?
+    } catch {
+        _ => false,
+    }
+}
+
+priv fn descriptor_pid(desc_path: Option<str>) -> u32 needs { std.sys.Fs } {
+    match desc_path {
+        .Some(p) => match read_descriptor(p.clone()) {
+            .Some(d) => d.pid.to_u32(),
+            .None => 0u32,
+        },
+        .None => 0u32,
+    }
+}
+
+/// Idempotent start: if the engine answers ping, return ready; if this host already launched
+/// one within the grace window, return starting; otherwise spawn BloodIDM.exe detached and
+/// wait at most ENGINE_START_WAIT_NS for readiness. Never blocks the host longer than ~3 s.
+pub fn engine_start(desc_path: Option<str>, sess: Session) -> EngineStartOutcome needs { std.sys.Fs, std.sys.Net, std.sys.Clock, std.sys.Process } {
+    if ping_ready_with(desc_path.clone(), ENGINE_START_PING_NS) {
+        let existing: u32 = descriptor_pid(desc_path.clone())
+        return EngineStartOutcome { pid: existing, started_ns: sess.engine_started_ns, result: engine_result_json("ready".clone(), existing, .None) }
+    }
+    let now: u64 = std.sys.Clock.now()
+    if sess.engine_pid != 0 && now < sess.engine_started_ns + ENGINE_START_GRACE_NS {
+        return EngineStartOutcome { pid: sess.engine_pid, started_ns: sess.engine_started_ns, result: engine_result_json("starting".clone(), sess.engine_pid, .None) }
+    }
+    let exe_path: str = match engine_exe_path() {
+        .Some(p) => p.clone(),
+        .None => return EngineStartOutcome { pid: 0u32, started_ns: sess.engine_started_ns, result: engine_result_json("unavailable".clone(), 0u32, .Some("engine executable not found".clone())) },
+    }
+    let ui_dir: str = match ui_dir_for(exe_path.clone()) {
+        .Some(u) => u.clone(),
+        .None => return EngineStartOutcome { pid: 0u32, started_ns: sess.engine_started_ns, result: engine_result_json("unavailable".clone(), 0u32, .Some("engine ui folder not found".clone())) },
+    }
+    let cmd: std.sys.Command = std.sys.command(exe_path.clone())
+    std.sys.arg(mut cmd, "--ui".clone())
+    std.sys.arg(mut cmd, ui_dir.clone())
+    let opts: std.sys.SpawnOptions = std.sys.SpawnOptions { stdin: .Null, stdout: .Null, stderr: .Null, own_group: false, reset_sigpipe: true, detached: true }
+    let ch: std.sys.IoChild = try {
+        std.sys.spawn_io(cmd, opts)?
+    } catch {
+        _ => return EngineStartOutcome { pid: 0u32, started_ns: sess.engine_started_ns, result: engine_result_json("unavailable".clone(), 0u32, .Some("engine launch failed".clone())) },
+    }
+    let pid: u32 = std.sys.IoChild.pid(ch)
+    match move std.sys.IoChild.detach(move ch) {
+        .Ok(n) => { let _ = n },
+        .Err(std.sys.IoDetachError { child, error }) => {
+            let _ = error
+            std.sys.IoChild.abort(move child)
+        },
+    }
+    let deadline: u64 = now + ENGINE_START_WAIT_NS
+    loop {
+        if ping_ready_with(desc_path.clone(), ENGINE_START_PING_NS) {
+            let dp: u32 = descriptor_pid(desc_path.clone())
+            let out_pid: u32 = if dp != 0 { dp } else { pid }
+            return EngineStartOutcome { pid: out_pid, started_ns: now, result: engine_result_json("ready".clone(), out_pid, .None) }
+        }
+        if std.sys.Clock.now() >= deadline { break }
+        std.sys.Clock.sleep(std.time.millis(100))
+    }
+    EngineStartOutcome { pid: pid, started_ns: now, result: engine_result_json("starting".clone(), pid, .None) }
+}
