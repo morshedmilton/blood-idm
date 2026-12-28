@@ -4,7 +4,42 @@ All notable changes to Blood IDM are recorded in this file. The format is based 
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.2.0] — `D` (final draft; owner publishes)
+## [0.3.0] — public launch (in progress)
+
+Work in progress on the v0.3.0 "public launch" tasks (T0–T8). Only verified items are listed; later entries are
+added by each team as its evidence lands under `logs/`.
+
+### Added
+- **T2 — brand assets.** Blood-drop logo set in `assets/logo/` (favicons 16–64, app icons 256/512/1024/4K,
+  light/dark variants, `.ico` files, 1280×640 banners, SVG sources and build/verify scripts). Commit `cedb479`.
+- **T7 — audit report.** `logs/audit-v03.md`: repo-wide secret scan, dependency audit, lint/test results,
+  TODO sweep, license header check, local-path findings and CI status.
+
+### Changed
+- **T0 — v0.2.0 re-verified.** All hashes/tag/CI/release claims re-audited; release asset count fixed (3 → 6
+  uploaded: engine, NMH host, shell exe). `logs/t0-reverify.md`.
+- **T1 — v0.2.0 published public.** Tag `v0.2.0`, 6 assets, anonymous release page 200 and installer download
+  200 (48,542,908 B). https://github.com/morshedmilton/blood-idm/releases/tag/v0.2.0 — `logs/t1-publish.md`.
+- **Security/hygiene (T7):** stale `.mcp.json` (old editor sketch, no secrets) removed; `.gitignore` now ignores
+  `.env*`, `*.p12`, `*.pfx`, `*.snk`, `*.jks`, `*.keystore`, `credentials.json`, `.mcp.local.json`.
+- **Clean-room wording (T7):** `AGENT.md` no longer says to clone a commercial product; states the original,
+  clean-room product goal (public standards + observed behaviour only).
+- **Docs:** `docs/KNOWN-LIMITATIONS.md` now carries the exact TLS support matrix (TLS 1.3 only; no TLS 1.2 or
+  older; no session resumption/0-RTT; no proxy CONNECT; proxy env vars ignored; HTTP/2 not supported),
+  unsigned/SmartScreen note and fresh-VM-not-done status. `AGENTS.md`, `AUTOLOOP.md`, `BLOCKED.md` synced
+  for v0.3.0.
+
+### Verified in the audit (T7)
+- Secret scan: 0 `gh*`/`github_pat_`/`AKIA`/real-key hits in tracked files; only the `Blood IDM Test CA`
+  self-signed TLS fixture key (`tests/fixtures/tls/server.key`) and a 64-zero dummy bearer string in an API
+  test.
+- `node ext/scripts/lint.mjs` clean; `node --test ui/tests` 73/73 pass; `node --test ext/tests` 62/62 pass.
+- Latest green CI run `52331302959` on commit `8ab3a6a` (both jobs success).
+- Dependencies: no npm packages in ui/ or ext/; only vendored `ui/vendor/anime.min.js` v3.2.2 (MIT license file
+  present); Blood deps `tls` + `tls.io` pinned to upstream tag `v0.0.25` in `package.lock`.
+
+[0.3.0]: https://github.com/morshedmilton/blood-idm/releases/tag/v0.3.0
+## [0.2.0] — `D` (published public)
 
 ### Added
 - **PJ — TLS/HTTPS downloads.** `https://` dials TCP, completes a TLS 1.3 handshake through `tls.io` with the system trust store, verifies hostname/expiry/chain, negotiates ALPN `http/1.1`, streams over `tls.io.Stream`; TLS failures return `ProtoError.Tls` with no plaintext fallback. Verified with 3 public HTTPS URLs (SHA-256 matched) and the local TLS 1.3 gate.
@@ -34,7 +69,7 @@ All notable changes to Blood IDM are recorded in this file. The format is based 
 - **Shell:** smoke 33/33 on rebuilt shell; 6 screens, tray, close-to-tray, single-instance focus, clean exit + engine stop + stale `api.json` removal.
 - **Benchmark (1 GiB):** local HTTP 16 conns 4.98 s / 205.8 MiB/s / 10.1 MiB peak vs 1 conn 5.70 s / 179.8 MiB/s / 8.8 MiB; public HTTPS 16 conns 164.24 s / 6.2 MiB/s / 16.7 MiB vs 1 conn 210.51 s / 4.9 MiB/s / 10.9 MiB (`logs/bench.md`).
 - **Defender:** scans of the four pre-rebuild artifacts found no threats; NotSigned (`logs/av-scan.md`).
-- **Draft release:** tag `v0.2.0` + draft release with final installer and extension zips; `isDraft=true`; owner publishes.
+- **Release:** tag `v0.2.0` published public with final installer, engine, NMH host, shell exe and extension zips (6 assets; `logs/t1-publish.md`).
 
 ### Known gaps / warnings in 0.2.0
 - **Unsigned:** binaries and installer have no Authenticode signature (NotSigned); SmartScreen may warn. Verify SHA-256 in `docs/release-notes-v0.2.0.md`.

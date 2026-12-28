@@ -1,9 +1,28 @@
 # AUTOLOOP — nonstop autonomous workflow rules
 
-> **Final status: G1–G9 COMPLETE.** Evidence: `logs/FINAL-REPORT-v0.2.0.md`; independent verifier: `logs/verifier-independent.md`. Only owner-only actions remain (`docs/OWNER-ACTIONS.md`).
+> **Current loop: v0.3.0 "PUBLIC LAUNCH" (T0–T8) in progress.** v0.2.0 G1–G9 history is complete below; evidence `logs/FINAL-REPORT-v0.2.0.md`, verifier `logs/verifier-independent.md`. v0.3 progress and heartbeats: `logs/heartbeat-v03.md`, per-task logs under `logs/` (`t0-reverify.md`, `t1-publish.md`, `audit-v03.md`, ...), owner checklist `docs/OWNER-ACTIONS.md`.
 
-Source of truth: `STATE.json` + `BLOCKED.md` + `logs/workflow-v0.2-report.md` must match reality after every phase. Owner checklist: `docs/OWNER-ACTIONS.md`.
-Plan: `C:\Users\morsh\Downloads\blood-idm-v0.2-workflow-plan.md` (PJ → PK → PL → PM). Nonstop goal prompt: `C:\Users\morsh\Downloads\blood-idm-nonstop-autoloop-prompt.md` (G1–G9).
+Source of truth: `STATE.json` (lead-owned) + `BLOCKED.md` + `logs/` must match reality after every task. Owner-only steps live in `docs/OWNER-ACTIONS.md`.
+
+## v0.3.0 "PUBLIC LAUNCH" checklist (T0–T8)
+
+Tick only after the evidence file exists; the independent verifier (T8) re-checks every claim.
+
+- [x] **T0 — Re-verify v0.2.0 claims:** hashes, tag, CI, release assets; asset-count mismatch fixed (3 → 6). `logs/t0-reverify.md`.
+- [x] **T1 — Publish v0.2.0 public:** `gh release edit v0.2.0 --draft=false --latest`; anonymous release page 200 and installer download 200 / 48,542,908 B. `logs/t1-publish.md`.
+- [x] **T2 — Brand assets:** blood-drop logo set in `assets/logo/` (16px favicon → 4K, dark/light, .ico, 1280×640 banners), commit `cedb479`.
+- [ ] **T3 — World-class README + repo-wide local-path purge** (readme-team): zero local machine paths, real screenshots, badges/tables.
+- [ ] **T4 — Glass UI rewrite, Blood-native** (ui-team): BloodUI + DWM glass; fallback documented if spike fails.
+- [ ] **T5 — Self-contained installer** (installer-team): bundled runtimes, fresh no-runtime install PASS, `logs/install-fresh-v03.md`.
+- [ ] **T6 — Extension final** (ext-team): Chrome 20/20, Firefox 5/5, Edge sideload, store-ready packages + listings.
+- [x] **T7 — Full codebase audit & hygiene:** secret scan clean, `.mcp.json` removed, `.gitignore` secrets, lint + UI 73/73 + ext 62/62 green, CI latest run `52331302959` success, TLS matrix / SmartScreen / fresh-VM honesty in `docs/KNOWN-LIMITATIONS.md`; report `logs/audit-v03.md`.
+- [ ] **T8 — v0.3.0 release + independent verifier + public proof** (release-team).
+
+## v0.3 owner pre-authorizations (execute directly; never stop to ask)
+
+- Allowed: publish GitHub releases publicly, repo metadata edits via `gh`, Windows Firewall ON (already ON), ADR 0003 accepted for now, push via `gh`.
+- Never: spend money, log into non-GitHub accounts, delete the repo, commit secrets/tokens.
+- Anti-stuck: heartbeat to `logs/heartbeat-v03.md` every ≤15 min, 3-strike rule, never idle, blocked items go to `BLOCKED.md` and the team moves on.
 
 ## Memory rule (auto-apply to every prompt)
 
@@ -26,12 +45,12 @@ All unchecked initially. Tick only after the deterministic gate + an independent
 ## Execution rules
 
 1. **Parallel:** independent streams (G1, G2, G3, G4, G5) run at the same time; root/lead owns the timeline and git.
-2. **Agency inventory:** read `C:\Users\morsh\.agency-agents` first, record every persona/capability in `logs/agency-agents-inventory.md`, then assign by capability. MCP servers and plugins are used directly (no user permission needed).
+2. **Agency inventory:** read `%USERPROFILE%\.agency-agents` first, record every persona/capability in `logs/agency-agents-inventory.md`, then assign by capability. MCP servers and plugins are used directly (no user permission needed).
 3. **Deterministic gates:** nothing passes without a script exit code + file existence saved under `logs/`; subagent claims are never trusted; cold verdicts (cache off). At each milestone an INDEPENDENT verifier agent cross-checks claim vs actual log before done.
-4. **Git:** root/lead alone runs git add/commit/push/tag; subagents NEVER commit (index lock). Small commits with simple words; push `origin/main` after each verified change; keep `STATE.json`, `BLOCKED.md` and this file current.
+4. **Git:** lead owns timeline/tags/STATE.json; teams commit only their own scoped files (small commits, simple words like `add`/`fix`/`update`), then lead pushes `origin/main` after verification. Keep `STATE.json`, `BLOCKED.md` and this file current.
 5. **Stall protection (watchguard):** 5-min heartbeat (file mtime, git HEAD, session files, STATE.json) → `logs/watchguard.jsonl`. STALLED (30 min no signal) → 10-min grace → provider/backoff log check → AmendWorkflow: cache replay + FRESH agent on the same phase. Caps: 3 recoveries/phase, 6/run, 12h wall-clock → when a cap triggers, NEVER full stop: write a checkpoint report, change strategy, keep working.
 6. **3-strategy limit / circuit breaker:** a command fails → find root cause → alternative (tool install, different API, different architecture). Before 3 distinct strategies are tried, nothing may be called "blocked". Same failing fix repeated is forbidden.
-7. **No auto:** release publish, any payment, store submission, code-signing purchase, firewall change, or owner account decisions. Draft release create/update is allowed. Owner-only steps live in `docs/OWNER-ACTIONS.md` and are marked owner-only/not auto-done.
+7. **No auto (owner-only):** any payment, store submission, code-signing purchase, or non-GitHub account login. For v0.3 the owner pre-authorized release publishing, repo metadata, firewall ON and ADR 0003 accept-for-now (see the v0.3 section above). Owner-only steps live in `docs/OWNER-ACTIONS.md` and are marked owner-only/not auto-done.
 8. **Clean-room + safety:** 100% Blood core; no secrets printed or stored (`gh` token only in-process from `git credential fill`); no destructive commands without owner confirmation.
 9. **Progress visibility:** update the progress board at each milestone; keep a live signal (mtime) showing work is running.
 

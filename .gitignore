@@ -25,3 +25,14 @@ dist/*.zip
 tests/fixtures/fx-tmp/
 tests/fixtures/fx-run/
 __pycache__/
+
+# local secrets and credential stores — never commit
+.env
+.env.*
+*.p12
+*.pfx
+*.snk
+*.jks
+*.keystore
+credentials.json
+.mcp.local.json

@@ -1,6 +1,6 @@
 # BLOOD IDM — MASTER AUTONOMOUS SELF-LOOP ENGINEERING PROMPT
 
-USE REA AND USE GHIDRA TO VIEW IT PROPERLY INSIDE IT AND MAKE A CLONE OF THIS SOFTWERE ""C:\Program Files (x86)\Internet Download Manager\IDMan.exe"" IT MUST BE MATCHED WITH ORINGAL AROUND 100% but must follow with below instruction (rebuild).
+Product goal: build Blood IDM as an original, IDM-class download manager for Windows. Clean-room only: study the category's publicly observable behaviour (and public standards such as RFC 7231, RFC 959, RFC 8216 and DASH-IF IOP) to derive an original implementation; never copy, decompile-and-transplant, or reuse vendor code, strings, icons, assets, UI layout or config formats, and never claim byte-for-byte parity with any commercial product.
 
 create a repo & upload files + commit for each single changes. 1 commit e jate full push na hoy, every tiny single changes need commit. made a full unique logo by using artificial intelligence(not copy from idm). for ui do not use heavy codes . but need look awesome intersting interective. animations need for attract. you can use animejs,etc etc search google for more info then use it in this project.
 setup environment first then start work.
