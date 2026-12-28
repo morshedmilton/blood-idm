@@ -8,6 +8,7 @@ import { createTakeover } from './core/takeover.js';
 import { createMediaStore } from './core/media-store.js';
 import { classifyCandidate } from './core/media-kind.js';
 import { buildMediaFoundParams, buildMediaDownloadRecord } from './core/media.js';
+import { buildYouTubeListing } from './core/youtube-format.js';
 import { buildHandoffRecord } from './core/handoff.js';
 import { planBatch } from './core/batch.js';
 import { resolveMenuEntries } from './core/menu.js';
@@ -329,6 +330,43 @@ async function handleMediaCandidates(tab, candidates) {
     if (res && res.added) added += 1;
   }
   return { ok: true, added };
+}
+
+// --- overlay (T1c): format menu and one-click hand-off ---
+
+async function handleOverlayDownload(tab, msg) {
+  const pageUrl = tab && typeof tab.url === 'string' ? tab.url : '';
+  const rec = await handoffOne({ url: msg.url, name: msg.filename }, pageUrl);
+  if (!rec) return { ok: false, error: { code: 'E_INVALID_PARAM', message: 'invalid parameter' } };
+  const resp = await client.call('download.add', rec, 15000);
+  if (resp && resp.ok) {
+    const jobId = resp.result && resp.result.jobId !== undefined ? resp.result.jobId : null;
+    return { ok: true, jobId };
+  }
+  const err = resp && resp.error ? resp.error : { code: 'E_INTERNAL', message: 'internal error' };
+  if (err.code === 'E_DUPLICATE') {
+    const jobId = err.data && err.data.jobId ? err.data.jobId : null;
+    await rememberDuplicate(jobId, rec.url);
+  }
+  return { ok: false, error: err };
+}
+
+function handleOverlayFormats(tab, payload) {
+  const pageTitle = tab && typeof tab.title === 'string' ? tab.title : '';
+  const listing = buildYouTubeListing(payload, { pageTitle });
+  return { ok: true, listing };
+}
+
+function handleGetPageMedia(tab) {
+  if (!tab || typeof tab.id !== 'number') return { ok: true, items: [] };
+  const items = mediaStore.list(tab.id).slice(0, 100).map((it) => ({
+    url: it.url,
+    kind: it.kind,
+    title: it.title,
+    mime: it.mime,
+    size: it.size,
+  }));
+  return { ok: true, items };
 }
 
 // --- hand-off helpers ---
@@ -696,6 +734,9 @@ async function handleIncoming(msg, sender) {
     if (!v.ok) return { ok: false, error: v.error };
     if (v.type === 'ext.mediaCandidates') return handleMediaCandidates(sender.tab, v.candidates);
     if (v.type === 'ext.takeoverClick') return handleClickTakeover(sender, v);
+    if (v.type === 'ext.overlayDownload') return handleOverlayDownload(sender.tab, v);
+    if (v.type === 'ext.overlayFormats') return handleOverlayFormats(sender.tab, v.payload);
+    if (v.type === 'ext.getPageMedia') return handleGetPageMedia(sender.tab);
     return { ok: false, error: 'E_UNKNOWN_TYPE' };
   }
   const pv = validatePageMessage(msg);

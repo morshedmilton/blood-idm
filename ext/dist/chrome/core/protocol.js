@@ -197,7 +197,67 @@ export function validateContentMessage(msg) {
       linkText: typeof msg.linkText === 'string' ? msg.linkText : '',
     };
   }
+  if (msg.type === 'ext.overlayDownload') {
+    if (!validHttpUrl(msg.url)) return { ok: false, error: 'E_BAD_SCHEMA' };
+    let filename = '';
+    if (msg.filename !== undefined) {
+      if (typeof msg.filename !== 'string' || msg.filename.length > 255 || CTL_RE.test(msg.filename)) return { ok: false, error: 'E_BAD_SCHEMA' };
+      filename = msg.filename;
+    }
+    return { ok: true, type: msg.type, url: msg.url, filename };
+  }
+  if (msg.type === 'ext.getPageMedia') {
+    return { ok: true, type: msg.type };
+  }
+  if (msg.type === 'ext.overlayFormats') {
+    if (!isPlainObject(msg.payload)) return { ok: false, error: 'E_BAD_SCHEMA' };
+    const payload = sanitizeOverlayPayload(msg.payload);
+    if (!payload) return { ok: false, error: 'E_BAD_SCHEMA' };
+    return { ok: true, type: msg.type, payload };
+  }
   return { ok: false, error: 'E_UNKNOWN_TYPE' };
+}
+
+function sanitizeOverlayFormat(f) {
+  if (!isPlainObject(f)) return null;
+  const out = {};
+  if (typeof f.url === 'string' && validHttpUrl(f.url)) out.url = f.url;
+  if (typeof f.signatureCipher === 'string' && f.signatureCipher.length > 0) out.signatureCipher = '1';
+  if (typeof f.mimeType === 'string') out.mimeType = f.mimeType.slice(0, 127);
+  if (typeof f.qualityLabel === 'string') out.qualityLabel = f.qualityLabel.slice(0, 32);
+  if (typeof f.audioQuality === 'string') out.audioQuality = f.audioQuality.slice(0, 40);
+  for (const k of ['itag', 'bitrate', 'width', 'height', 'contentLength', 'fps']) {
+    if (typeof f[k] === 'number' && Number.isFinite(f[k]) && f[k] >= 0) out[k] = f[k];
+  }
+  if (out.itag !== undefined && !Number.isInteger(out.itag)) delete out.itag;
+  return out;
+}
+
+function sanitizeOverlayPayload(p) {
+  const out = { videoDetails: {}, playabilityStatus: null, streamingData: null, isLiveContent: p.isLiveContent === true };
+  if (isPlainObject(p.videoDetails)) {
+    const vd = {};
+    if (typeof p.videoDetails.videoId === 'string') vd.videoId = p.videoDetails.videoId.slice(0, 32);
+    if (typeof p.videoDetails.title === 'string') vd.title = p.videoDetails.title.slice(0, 256);
+    vd.isLive = p.videoDetails.isLive === true;
+    out.videoDetails = vd;
+  }
+  if (isPlainObject(p.playabilityStatus)) {
+    out.playabilityStatus = {
+      status: typeof p.playabilityStatus.status === 'string' ? p.playabilityStatus.status.slice(0, 40) : '',
+      reason: typeof p.playabilityStatus.reason === 'string' ? p.playabilityStatus.reason.slice(0, 300) : '',
+    };
+  }
+  if (isPlainObject(p.streamingData)) {
+    const arr = (v) => (Array.isArray(v) ? v.slice(0, 96).map(sanitizeOverlayFormat).filter(Boolean) : []);
+    out.streamingData = {
+      isLive: p.streamingData.isLive === true,
+      formats: arr(p.streamingData.formats),
+      adaptiveFormats: arr(p.streamingData.adaptiveFormats),
+    };
+  }
+  if (!out.streamingData && !out.playabilityStatus) return null;
+  return out;
 }
 
 /// Validates the reply a content script sends back for tabs.sendMessage (links / context suggestion).
