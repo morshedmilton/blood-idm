@@ -31,12 +31,12 @@ Date: 2026-12-28/29 (Asia/Dhaka). Binaries tested: `build/BloodIDM.exe` sha256 `
 - `tests/browser_matrix.mjs`: local-path fallback removed (`os.homedir()`), logs/evidence strings scrubbed of local repo/home paths, `sanitizeText` for ACL output; title v0.3.0 final.
 - `scripts/firefox-runtime.mjs`: local Firefox path wording removed; output log path scrubbed.
 - New `tests/browser_matrix_edge.mjs` (Edge sideload + native host + takeover), `ext/scripts/screenshots.mjs`.
-- Store docs updated: `docs/store-listing/README.md`, `owner-actions.md`, `chrome.md`, `firefox.md`, `edge.md`, new `privacy-policy.md`, new `edge-native-host-note.md`.
+- Edge note: installer v0.3.0 now writes the HKCU Edge NativeMessagingHosts key (`Software\Microsoft\Edge\NativeMessagingHosts\com.bloodidm.nmh` -> chrome.json); resolved by installer-team (commit 2900c50).
 - Local paths purged from logs and fixtures (verified 0 hits in tracked files under my scope).
 
 ## Remaining / caveats
 
-- Edge native-messaging host registration is still missing from `installer/bloodidm.iss` and `nmh/manifests/registry.json` (outside ext-team scope); exact change + owner manual `reg add` fallback in `docs/store-listing/edge-native-host-note.md`. Edge sideload PASS was obtained with that registry key temporarily set.
+- Edge note: installer v0.3.0 now writes the HKCU Edge NativeMessagingHosts key (`Software\Microsoft\Edge\NativeMessagingHosts\com.bloodidm.nmh` -> chrome.json); resolved by installer-team (commit 2900c50).
 - Row 10 (`speed.cloudflare.com`) is intermittently HTTP 403 from Cloudflare on this host; 19/20 is above the >=16/20 gate and the extension handoff itself worked on retry.
 - Takeover tests ran against the current `build/BloodIDM.exe` (`b864910d...`) and `blood-nmh.exe` (`1312919b...`); if installer/UI teams replace them for v0.3.0, re-run `node tests/browser_matrix.mjs`, `node scripts/firefox-runtime.mjs`, `node tests/browser_matrix_edge.mjs`.
 - Headless browser capture produced real extension UI screenshots (`ext-popup.png`, `ext-confirm.png`); a headed browser-chrome takeover GIF was not produced by ext-team (readme-team's own chrome walkthrough GIF covers the UI flow).

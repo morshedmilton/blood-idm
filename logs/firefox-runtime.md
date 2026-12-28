@@ -1,14 +1,13 @@
 # Firefox runtime verification (G3, v0.3.0 final takeover)
 
-Status: **PASS** - 2026-12-28T17:52:00.655Z
+Status: **PASS** - 2026-12-28T20:13:51.655Z
 
 Command: `node scripts/firefox-runtime.mjs`
 
-
 ## Environment
-- Firefox (official win64, portable extraction): `.tools\firefox\core\firefox.exe` - file version `162.0.2`, BiDi capabilities browserVersion `162.0.2`, buildID `20261218144139`.
-- Headless, isolated profile `tests/fixtures/fx-run/profile`, launched `--headless --remote-debugging-port=<free> --new-instance --no-remote --profile <run>/profile about:blank` from `.tools\firefox\core\firefox.exe`. The user's own Firefox installation and profile are untouched.
-- Engine: `build\BloodIDM.exe` (sha256 `b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9`, 2621440 B, PID 18464), isolated LOCALAPPDATA=<run>/LocalAppData, USERPROFILE=<run>, TEMP=<run>/Temp. Written in this run from the checked-out engine build; engine source unchanged by G3.
+- Firefox (official win64, portable extraction): `.\.tools\firefox\core\firefox.exe` - file version `162.0.2`, BiDi capabilities browserVersion `162.0.2`, buildID `20261218144139`.
+- Headless, isolated profile `tests/fixtures/fx-run/profile`, launched `--headless --remote-debugging-port=<free> --new-instance --no-remote --profile <run>/profile about:blank` from `.\.tools\firefox\core\firefox.exe`. The user's own Firefox installation and profile are untouched.
+- Engine: `build\BloodIDM.exe` (sha256 `b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9`, 2621440 B, PID 27352), isolated LOCALAPPDATA=<run>/LocalAppData, USERPROFILE=<run>, TEMP=<run>/Temp. Written in this run from the checked-out engine build; engine source unchanged by G3.
 - Native host: HKCU `HKCU\Software\Mozilla\NativeMessagingHosts\com.bloodidm.nmh` -> `.\nmh\manifests\com.bloodidm.nmh.firefox.json` (repo manifest). Manifest host `blood-nmh.exe` resolved to `.\nmh\manifests\blood-nmh.exe` (sha256 `1312919baab2e59bfeb874fe001a8100b50c5176272c6f27a38f93919d2d5cda`). allowed_extensions = ["{bd2f9483-8522-42f4-a849-9ae97a8a22d8}"]. Registry swap needed: false.
 - Firefox was started with the test-only env `MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1` so WebDriver BiDi may evaluate the extension popup page (Firefox system-access gate); no product code or pref was changed for this.
 
@@ -16,14 +15,14 @@ Command: `node scripts/firefox-runtime.mjs`
 
 | Check | Value |
 |---|---|
-| Built XPI | `tests\fixtures\fx-run\blood-idm-firefox.xpi` sha256 `2b281daeba0d1fd41603cff2e16de0c15f388fa96ad79e8a4c22187b9262ce92` (195115 B) |
+| Built XPI | `tests\fixtures\fx-run\blood-idm-firefox.xpi` sha256 `33859d8abba595bbe2fcf07776ac355fd143bd4158cb9bb44e5c5e67e7ca2aec` (195115 B) |
 | BiDi webExtension.install (temporary add-on) returned | `{bd2f9483-8522-42f4-a849-9ae97a8a22d8}` |
 | runtime.id from the loaded extension page | `{bd2f9483-8522-42f4-a849-9ae97a8a22d8}` |
 | browser.management.getSelf().id | `{bd2f9483-8522-42f4-a849-9ae97a8a22d8}` (`Blood IDM` v0.3.0, enabled=true, installType=development) |
 | Manifest browser_specific_settings.gecko.id | `{bd2f9483-8522-42f4-a849-9ae97a8a22d8}` |
-| Profile extensions.webextensions.uuids mapping | {bd2f9483-8522-42f4-a849-9ae97a8a22d8} -> `933b1dd5-5776-4cc2-80a6-b8d71220c1a1` (moz-extension UUID is per-profile, not the add-on ID) |
+| Profile extensions.webextensions.uuids mapping | {bd2f9483-8522-42f4-a849-9ae97a8a22d8} -> `2c5f80f9-761d-4395-8244-038e813aa295` (moz-extension UUID is per-profile, not the add-on ID) |
 | Profile extensions.json entry | null |
-| Popup URL opened by test-only observer extension | `moz-extension://933b1dd5-5776-4cc2-80a6-b8d71220c1a1/popup.html` |
+| Popup URL opened by test-only observer extension | `moz-extension://2c5f80f9-761d-4395-8244-038e813aa295/popup.html` |
 
 Firefox exposes the permanent add-on ID as `runtime.id`; `management.getSelf().id` returns it too. The `moz-extension://<uuid>/` origin UUID is random per profile and is mapped in `prefs.js`.
 
@@ -36,7 +35,7 @@ Firefox exposes the permanent add-on ID as `runtime.id`; `management.getSelf().i
 `{"message":{"v":1,"id":1,"type":"response","ok":true,"result":{"protocol":1,"host":{"name":"blood-nmh","version":"1.0.0"},"engine":{"status":"ready","version":"1.0.0"}}}}`
 
 - Engine `ping` at start: `{"jsonrpc":"2.0","id":1,"result":{"ok":true,"engine":"1.0.0"}}`; at end: `{"jsonrpc":"2.0","id":1,"result":{"ok":true,"engine":"1.0.0"}}`
-- blood-nmh.exe processes observed while Firefox was connected: `[{"pid":31240,"ppid":18404,"cmd":"\".\\nmh\\manifests\\blood-nmh.exe\" \".\\nmh\\manifests\\com.bloodidm.nmh.firefox.json\" {bd2f9483-8522-42f4-a849-9ae97a8a22d8}"}]`
+- blood-nmh.exe processes observed while Firefox was connected: `[{"pid":20764,"ppid":28764,"cmd":"\".\\nmh\\manifests\\blood-nmh.exe\" \".\\nmh\\manifests\\com.bloodidm.nmh.firefox.json\" {bd2f9483-8522-42f4-a849-9ae97a8a22d8}"}]`
 
 ## Real browser download takeover
 
@@ -55,35 +54,35 @@ Trigger: the real extension popup page (loaded in a tab by a test-only helper ex
 - Engine job: `{"jobId":"1","state":"complete","bytesDone":1048576,"bytesTotal":1048576,"url":"https://proof.ovh.net/files/1Mb.dat","error":null,"filename":null}`
 - Engine file: `Downloads\BloodIDM\Other\1Mb.dat (1048576 B, sha256 30e14955ebf1352266dc2ff8067e68104607e750abb9d3b36582b8af909fcb58)`
 - Browser download directory files after row: `[]` (takeover cancels the browser copy)
-- Browser events (3): `[{"t":1798480294073,"kind":"created","id":1,"url":"https://proof.ovh.net/files/1Mb.dat","state":"in_progress","totalBytes":-1},{"t":1798480294081,"kind":"changed","id":1,"delta":{"state":"interrupted"}},{"t":1798480294089,"kind":"changed","id":1,"delta":{"error":"USER_CANCELED"}}]`
+- Browser events (3): `[{"t":1798488812515,"kind":"created","id":1,"url":"https://proof.ovh.net/files/1Mb.dat","state":"in_progress","totalBytes":-1},{"t":1798488812520,"kind":"changed","id":1,"delta":{"state":"interrupted"}},{"t":1798488812529,"kind":"changed","id":1,"delta":{"error":"USER_CANCELED"}}]`
 
 ### Row 02-ovh-10mb
 - Trigger API response: `{"id":2}`; download id `2`
 - Engine job: `{"jobId":"2","state":"complete","bytesDone":10485760,"bytesTotal":10485760,"url":"https://proof.ovh.net/files/10Mb.dat","error":null,"filename":null}`
 - Engine file: `Downloads\BloodIDM\Other\10Mb.dat (10485760 B, sha256 e5b844cc57f57094ea4585e235f36c78c1cd222262bb89d53c94dcb4d6b3e55d)`
 - Browser download directory files after row: `[]` (takeover cancels the browser copy)
-- Browser events (3): `[{"t":1798480296690,"kind":"created","id":2,"url":"https://proof.ovh.net/files/10Mb.dat","state":"in_progress","totalBytes":-1},{"t":1798480296692,"kind":"changed","id":2,"delta":{"state":"interrupted"}},{"t":1798480296693,"kind":"changed","id":2,"delta":{"error":"USER_CANCELED"}}]`
+- Browser events (3): `[{"t":1798488814556,"kind":"created","id":2,"url":"https://proof.ovh.net/files/10Mb.dat","state":"in_progress","totalBytes":-1},{"t":1798488814559,"kind":"changed","id":2,"delta":{"state":"interrupted"}},{"t":1798488814561,"kind":"changed","id":2,"delta":{"error":"USER_CANCELED"}}]`
 
 ### Row 03-github-jq-exe
 - Trigger API response: `{"id":3}`; download id `3`
 - Engine job: `{"jobId":"3","state":"complete","bytesDone":985088,"bytesTotal":985088,"url":"https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-windows-amd64.exe","error":null,"filename":null}`
 - Engine file: `Downloads\BloodIDM\Programs\jq-windows-amd64.exe (985088 B, sha256 7451fbbf37feffb9bf262bd97c54f0da558c63f0748e64152dd87b0a07b6d6ab)`
 - Browser download directory files after row: `[]` (takeover cancels the browser copy)
-- Browser events (3): `[{"t":1798480305413,"kind":"created","id":3,"url":"https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-windows-amd64.exe","state":"in_progress","totalBytes":-1},{"t":1798480305415,"kind":"changed","id":3,"delta":{"state":"interrupted"}},{"t":1798480305417,"kind":"changed","id":3,"delta":{"error":"USER_CANCELED"}}]`
+- Browser events (3): `[{"t":1798488820502,"kind":"created","id":3,"url":"https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-windows-amd64.exe","state":"in_progress","totalBytes":-1},{"t":1798488820504,"kind":"changed","id":3,"delta":{"state":"interrupted"}},{"t":1798488820505,"kind":"changed","id":3,"delta":{"error":"USER_CANCELED"}}]`
 
 ### Row 04-thinkbroadband-10mb-zip
 - Trigger API response: `{"id":4}`; download id `4`
 - Engine job: `{"jobId":"4","state":"complete","bytesDone":10485760,"bytesTotal":10485760,"url":"https://download.thinkbroadband.com/10MB.zip","error":null,"filename":null}`
 - Engine file: `Downloads\BloodIDM\Archives\10MB.zip (10485760 B, sha256 d076d819249a9827c8a035bb059498bf49f391a989a1f7e166bc70d028025135)`
 - Browser download directory files after row: `[]` (takeover cancels the browser copy)
-- Browser events (3): `[{"t":1798480306534,"kind":"created","id":4,"url":"https://download.thinkbroadband.com/10MB.zip","state":"in_progress","totalBytes":-1},{"t":1798480306536,"kind":"changed","id":4,"delta":{"state":"interrupted"}},{"t":1798480306539,"kind":"changed","id":4,"delta":{"error":"USER_CANCELED"}}]`
+- Browser events (3): `[{"t":1798488821145,"kind":"created","id":4,"url":"https://download.thinkbroadband.com/10MB.zip","state":"in_progress","totalBytes":-1},{"t":1798488821146,"kind":"changed","id":4,"delta":{"state":"interrupted"}},{"t":1798488821147,"kind":"changed","id":4,"delta":{"error":"USER_CANCELED"}}]`
 
 ### Row 05-unpkg-jquery
 - Trigger API response: `{"id":5}`; download id `5`
 - Engine job: `{"jobId":"5","state":"complete","bytesDone":87533,"bytesTotal":null,"url":"https://unpkg.com/jquery@3.7.1/dist/jquery.min.js","error":null,"filename":null}`
 - Engine file: `Downloads\BloodIDM\Other\jquery.min.js (87533 B, sha256 fc9a93dd241f6b045cbff0481cf4e1901becd0e12fb45166a8f17f95823f0b1a)`
 - Browser download directory files after row: `[]` (takeover cancels the browser copy)
-- Browser events (3): `[{"t":1798480317506,"kind":"created","id":5,"url":"https://unpkg.com/jquery@3.7.1/dist/jquery.min.js","state":"in_progress","totalBytes":-1},{"t":1798480317508,"kind":"changed","id":5,"delta":{"state":"interrupted"}},{"t":1798480317509,"kind":"changed","id":5,"delta":{"error":"USER_CANCELED"}}]`
+- Browser events (3): `[{"t":1798488828360,"kind":"created","id":5,"url":"https://unpkg.com/jquery@3.7.1/dist/jquery.min.js","state":"in_progress","totalBytes":-1},{"t":1798488828361,"kind":"changed","id":5,"delta":{"state":"interrupted"}},{"t":1798488828362,"kind":"changed","id":5,"delta":{"error":"USER_CANCELED"}}]`
 
 ## Gates
 
@@ -108,11 +107,11 @@ Successfully processed 1 files; Failed processing 0 files`. Elevated engine + de
 - Files kept for evidence under `tests/fixtures/fx-run/`: evidence.json, downloaded engine copies in files/ and Downloads/, profile, logs. The run directory is wiped at the next script start.
 
 ## Cleanup
-- Firefox PID 36780 tree killed: true; engine PID 18464 stopped: true; leftover blood-nmh.exe killed: `[]`.
+- Firefox PID 9852 tree killed: true; engine PID 27352 stopped: true; leftover blood-nmh.exe killed: `[]`.
 - Registry after run: `.\nmh\manifests\com.bloodidm.nmh.firefox.json`.
 - Firefox stderr tail: `*** You are running in headless mode.
 Dynamically enable window occlusion 0
-WebDriver BiDi listening on ws://127.0.0.1:64744
+WebDriver BiDi listening on ws://127.0.0.1:50912
 [ERROR shell_windows::limited_access_features] Error generating feature token: NS_ERROR_FAILURE
 `
 - Engine stderr tail: ``
