@@ -205,10 +205,14 @@ The extension talks to `com.bloodidm.nmh` (`blood-nmh.exe`). The installer regis
 | Browser | Package | Install steps | Native host |
 |---|---|---|---|
 | **Chrome** (also Brave, Vivaldi) | [`BloodIDM-Extension-Chrome-v0.2.0.zip`](https://github.com/morshedmilton/blood-idm/releases/download/v0.2.0/BloodIDM-Extension-Chrome-v0.2.0.zip) or `ext/dist/chrome` | Extract the zip to a folder you keep (it must contain `manifest.json` directly). Open `chrome://extensions` (`brave://extensions`, `vivaldi://extensions`), turn on **Developer mode**, click **Load unpacked**, select the folder. Pin the extension from the toolbar menu. | Registered by the installer for Chrome. Brave/Vivaldi users need the same manifest path registered under their browser's `NativeMessagingHosts\com.bloodidm.nmh` key. |
-| **Edge** | Same Chromium build (`BloodIDM-Extension-Chrome-v0.2.0.zip` / `ext/dist/chrome`) | Open `edge://extensions`, turn on **Developer mode**, **Load unpacked**, select the extracted folder. | The v0.2.0 installer does not register Edge; add `HKCU\Software\Microsoft\Edge\NativeMessagingHosts\com.bloodidm.nmh` pointing to the installed `nmh\manifests\com.bloodidm.nmh.chrome.json` (or install the package on a machine where the host is registered), then restart Edge. |
+| **Edge** | Same Chromium build (`BloodIDM-Extension-Chrome-v0.2.0.zip` / `ext/dist/chrome`) | Open `edge://extensions`, turn on **Developer mode**, **Load unpacked**, select the extracted folder. | The v0.2.0 installer does not register Edge; add `HKCU\Software\Microsoft\Edge\NativeMessagingHosts\com.bloodidm.nmh` pointing to the installed `nmh\manifests\com.bloodidm.nmh.chrome.json`, then restart Edge — see [`docs/store-listing/edge-native-host-note.md`](docs/store-listing/edge-native-host-note.md). |
 | **Firefox** | [`BloodIDM-Extension-Firefox-v0.2.0.zip`](https://github.com/morshedmilton/blood-idm/releases/download/v0.2.0/BloodIDM-Extension-Firefox-v0.2.0.zip) or `ext/dist/firefox` | Extract the zip. Open `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** → select `manifest.json`. (AMO listing is pending owner submission.) | Registered by the installer. Permanent add-on ID: `{bd2f9483-8522-42f4-a849-9ae97a8a22d8}`. |
 
 Chromium builds pin the extension ID `caggjiglglibaojhnehgfphmopcmapab` via a public manifest `key`. Unpacked extensions do not auto-update: download the newer release zip, replace the folder contents, and click **Reload** on the extension card. See [`docs/store-listing/`](docs/store-listing/) for store packages and listing text.
+
+| Extension popup — connected to the engine | Download all links — confirm page |
+|---|---|
+| ![Extension popup](docs/screenshots/ext-popup.png) | ![Download all links confirm](docs/screenshots/ext-confirm.png) |
 
 
 ## FAQ
