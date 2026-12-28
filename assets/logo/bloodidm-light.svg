@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="Blood IDM logo, light">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset=".55" stop-color="#F7F4F1"/>
+      <stop offset="1" stop-color="#ECE7E2"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".6" r=".47">
+      <stop offset="0" stop-color="#E5383B" stop-opacity=".10"/>
+      <stop offset="1" stop-color="#E5383B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="drop" x1=".2" y1="0" x2=".8" y2="1">
+      <stop offset="0" stop-color="#FF8083"/>
+      <stop offset=".38" stop-color="#E13439"/>
+      <stop offset="1" stop-color="#A40D1A"/>
+    </linearGradient>
+    <clipPath id="tileClip"><rect x="48" y="48" width="928" height="928" rx="208"/></clipPath>
+  </defs>
+  <rect x="48" y="48" width="928" height="928" rx="208" fill="url(#tile)"/>
+  <g clip-path="url(#tileClip)"><circle cx="512" cy="620" r="480" fill="url(#glow)"/></g>
+  <ellipse cx="512" cy="808" rx="150" ry="18" fill="#000000" opacity=".25"/>
+  <path fill="url(#drop)" d="M512 150 C490 268 282 414 282 590 C282 706 382 796 512 796 C642 796 742 706 742 590 C742 414 534 268 512 150 Z"/>
+  <path fill="none" stroke="#FFFFFF" stroke-opacity=".47" stroke-width="28" stroke-linecap="round" d="M352 532 A170 170 0 0 1 454 430"/>
+  <path fill="#F9F6F3" d="M468 420 H556 V578 H664 L512 716 L360 578 H468 Z"/>
+  <rect x="48" y="48" width="928" height="928" rx="208" fill="none" stroke="#000000" stroke-opacity=".10" stroke-width="4"/>
+</svg>
