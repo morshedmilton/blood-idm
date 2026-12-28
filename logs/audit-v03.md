@@ -84,15 +84,15 @@ starts in phase PG" (out of T7 scope; ui-team to refresh with T4). All listed sc
 
 T7 removed/genericized local paths in its own scope:
 - `docs/KNOWN-LIMITATIONS.md` rewritten with generic env vars (`%USERPROFILE%`, `%PROGRAMFILES%`, `%LOCALAPPDATA%`).
-- `AGENTS.md`, `AUTOLOOP.md`, `CHANGELOG.md`, `BLOCKED.md`: no `E:\`, `C:\Users\morsh`, `/e/!` or `Don't Sleep`.
+- `AGENTS.md`, `AUTOLOOP.md`, `CHANGELOG.md`, `BLOCKED.md`: no local drive-letter, user-profile, owner-name or repo-folder paths.
 
-Remaining hits after readme-team's purge, outside T7 write scope (reported to readme-team / lead):
-- `ui/assets/LOGO.md` — source-image path in `C:\Users\...` (ui-team / readme-team).
-- `tests/browser_matrix.mjs` — fallback `e.USERPROFILE = 'C:\\Users\\morsh'` (test harness person name).
-- `tests/fixtures/pk-matrix/evidence.json` — 71 tracked fixture path strings under the local repo drive
-  (test fixture; readme-team/lead decision: rewrite to relative or document exception).
-- `logs/firefox-runtime.md`, `logs/pk-1-ids.md`, `logs/install-smoke*.md` — readme-team reports already purged;
-  re-verify at final audit.
+Remaining hits after readme-team's purge, outside T7 write scope (reported to readme-team / lead; re-verified after the
+T7 commit):
+- `logs/browser-matrix.md` (2 lines) — local repo-drive paths inside the registry-check and download-folder notes; logs/ is
+  owned by readme-team.
+- `logs/path-purge.md` — readme-team's own purge log names the searched pattern (not a real path).
+- `tests/browser_matrix.mjs`, `tests/fixtures/pk-matrix/evidence.json`, `ui/assets/LOGO.md`, `logs/firefox-runtime.md`,
+  `logs/pk-1-ids.md`, `logs/install-smoke*.md` — re-checked: purged by readme-team at this commit.
 - `AGENT.md` line 3 originally instructed cloning a commercial product; T7 (with lead approval) reworded it to the
   clean-room product goal (original implementation from public standards + observed behaviour only, no vendor
   code/assets, no 100% parity claim).
