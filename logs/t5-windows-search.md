@@ -104,3 +104,13 @@ Host processes were closed after each test (CloseMainWindow, then Stop-Process f
 - `docs/t5-windows-search.md` (new)
 - `logs/t5-windows-search.md` (new)
 - heartbeat line appended to `logs/heartbeat-v04.md` (shared file, not committed by app-team).
+
+
+## 7. 32-bit caller / installer robustness (05:25 +06:00)
+- windows-search-register.ps1 and windows-search-test.ps1 now self-relaunch under 64-bit Windows PowerShell when invoked from a 32-bit PowerShell (Inno Setup 6 is commonly 32-bit). This avoids HKLM\Software\Classes redirection to Wow6432Node and restores Get-StartApps availability.
+- Test commands via 32-bit host:
+  - & "$env:WINDIR\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File scripts\windows-search-test.ps1 -ExePath "D:\Softwares\Blood IDM\BloodIDM-Shell.exe" -Scope AllUsers -> 16 PASS / 0 FAIL, exit 0 (self-relaunched; Get-StartApps worked).
+  - & "$env:WINDIR\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File scripts\windows-search-register.ps1 -ExePath "D:\Softwares\Blood IDM\BloodIDM-Shell.exe" -Scope AllUsers -> registered scope=AllUsers, exit 0.
+  - Follow-up 64-bit windows-search-test.ps1 -> RESULT: 0 failure(s), exit 0.
+- Suggested Inno [Run] uses Flags: runhidden waituntilterminated 64bit (Inno Setup 6 docs confirm 64bit Run flag exists) in addition to the scripts' own guard.
+

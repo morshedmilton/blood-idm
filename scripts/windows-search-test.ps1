@@ -18,6 +18,18 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
+
+# On 64-bit Windows a 32-bit caller (e.g. Inno Setup) would see redirected HKLM\Software\\Classes.
+# Re-launch under 64-bit Windows PowerShell so the 64-bit registry view and Start Menu are used.
+if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) {
+  $ps64 = Join-Path $env:WINDIR 'Sysnative\WindowsPowerShell\v1.0\powershell.exe'
+  if (-not (Test-Path -LiteralPath $ps64)) { $ps64 = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe' }
+  $fwd = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath,
+    '-ShortcutName', $ShortcutName, '-AppUserModelId', $AppUserModelId, '-Scope', $Scope, '-AppPathsName', $AppPathsName)
+  if ($ExePath) { $fwd += @('-ExePath', $ExePath) }
+  & $ps64 @fwd
+  exit $LASTEXITCODE
+}
 $script:failed = 0
 function Check([string]$name, [bool]$ok, [string]$detail = '') {
   if ($ok) { Write-Output ("PASS  {0}{1}" -f $name, $(if ($detail) { ' — ' + $detail } else { '' })) }
@@ -40,11 +52,12 @@ public static class BloodSearchShortcutRead
     [StructLayout(LayoutKind.Sequential, Pack = 4)]
     struct PROPERTYKEY { public Guid fmtid; public uint pid; }
 
-    [StructLayout(LayoutKind.Explicit, Size = 24)]
+    // Native size: 24 bytes on x64, 16 bytes on x86 (vt + 6 reserved bytes + union).
+    [StructLayout(LayoutKind.Sequential)]
     struct PropVariant
     {
-        [FieldOffset(0)] public ushort vt;
-        [FieldOffset(8)] public IntPtr ptr;
+        public ushort vt; public ushort reserved1; public ushort reserved2; public ushort reserved3;
+        public IntPtr ptr; public IntPtr unused;
     }
 
     [ComImport, Guid("886d8eeb-8cf2-4446-8d02-cdba1dbdcf99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

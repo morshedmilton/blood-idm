@@ -54,6 +54,7 @@ Root: HKLM; Subkey: "Software\Classes\AppUserModelId\BloodIDM.App"; ValueName: "
 
 Notes:
 - `ValueName: ""` writes the default value (confirmed in `topic_registrysection.htm`: "If this is blank, it will modify the Default value").
+- Both scripts self-relaunch under 64-bit Windows PowerShell when started from a 32-bit process (e.g. 32-bit Inno Setup), so `HKLM\Software\Classes` and `App Paths` are written to the real 64-bit registry view, not `Wow6432Node`. Tested by invoking them through `C:\Windows\SysWOW64\WindowsPowerShell\v1.0\powershell.exe`: exit 0 and all checks PASS.
 - `AppUserModelID` on `[Icons]` does **not** set `System.Keywords`. The current-machine fix applied AUMID + App Paths + keywords together; whether AUMID + App Paths alone suffice for the no-space `bloodidm` query was not isolated. Therefore the installer should also apply the keywords: bundle the small script and run it at the end of setup (it is idempotent; recreates the same shortcut with AUMID+keywords and writes the same registry keys). Add:
 
 ```ini
@@ -61,7 +62,7 @@ Notes:
 Source: "..\scripts\windows-search-register.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
 
 [Run]
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\windows-search-register.ps1"" -ExePath ""{app}\HOST_EXE"" -Scope AllUsers"; Flags: runhidden waituntilterminated; StatusMsg: "Registering Blood IDM for Windows Search..."
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\windows-search-register.ps1"" -ExePath ""{app}\HOST_EXE"" -Scope AllUsers"; Flags: runhidden waituntilterminated 64bit; StatusMsg: "Registering Blood IDM for Windows Search..."
 ```
 
 (If size-team prefers no PowerShell call, keep the Inno `[Icons]` AppUserModelID + `[Registry]` entries and verify both queries on a fresh profile; add keywords if `bloodidm` fails there.)
