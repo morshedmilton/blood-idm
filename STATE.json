@@ -1,7 +1,7 @@
 {
   "project": "blood-idm",
   "phase": "v0.3.0-public-launch",
-  "currentTask": "v0.3.0 PUBLIC LAUNCH: T0/T1 complete (v0.2.0 public); T2-T7 in parallel teams",
+  "currentTask": "v0.3.0 PUBLIC LAUNCH: T0/T1/T2/T7 done; T3/T4/T5/T6 in progress; T8 pending",
   "gates": {
     "P0": "done",
     "PA": "done",
@@ -100,8 +100,10 @@
     "phase": "v0.3.0-public-launch",
     "started": "2026-12-28",
     "completed": {
-      "T0": "pass (logs/t0-reverify.md)",
-      "T1": "pass (logs/t1-publish.md)"
+      "T0": "logs/t0-reverify.md",
+      "T1": "logs/t1-publish.md",
+      "T2": "assets/logo/ (brand-team, commit cedb479)",
+      "T7": "logs/audit-v03.md (audit-team, commit c159afc)"
     },
     "inProgress": [
       "T2",
@@ -114,12 +116,12 @@
     "tasks": {
       "T0": "done",
       "T1": "done",
-      "T2": "in_progress",
+      "T2": "done",
       "T3": "in_progress",
-      "T4": "in_progress",
+      "T4": "in_progress (fallback: DWM glass in /ui/ + shell; T4 cap 15/20)",
       "T5": "in_progress",
       "T6": "in_progress",
-      "T7": "in_progress",
+      "T7": "done",
       "T8": "pending"
     }
   }
