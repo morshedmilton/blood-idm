@@ -1,43 +1,43 @@
 # Blood IDM — Full Test Matrix (PH)
 
-- Generated: 2026-12-27T23:21:24.397Z
+- Generated: 2026-12-28T20:17:37.211Z
 - Host: win32 x64, node v26.15.0
 - Command: `node scripts/full-matrix.mjs`
-- Total time: 345.7 s
+- Total time: 365.0 s
 - Result: PASS (12/12 steps exit 0)
 
 | # | Step | Exact command | Exit | Time | Result |
 |---|---|---|---|---|---|
-| 1 | blood check | `blood check` | 0 | 0.1 s | ok: check |
-| 2 | native blood test (cold) | `cmd /c scripts\native.cmd test` | 0 | 68.6 s | ok listed=0 picked=150 executed=150 passed=150 failed=0 skipped=0 refused=0 |
-| 3 | nmh tests | `cmd /c scripts\native.cmd test nmh` | 0 | 9.1 s | ok listed=0 picked=33 executed=33 passed=33 failed=0 skipped=0 refused=0 |
+| 1 | blood check | `blood check` | 0 | 0.2 s | ok: check |
+| 2 | native blood test (cold) | `cmd /c scripts\native.cmd test` | 0 | 76.3 s | ok listed=0 picked=150 executed=150 passed=150 failed=0 skipped=0 refused=0 |
+| 3 | nmh tests | `cmd /c scripts\native.cmd test nmh` | 0 | 11.3 s | ok listed=0 picked=33 executed=33 passed=33 failed=0 skipped=0 refused=0 |
 | 4 | ui tests | `node --test ui/tests` | 0 | 0.2 s | tests 73, pass 73, fail 0 |
-| 5 | ext tests | `node --test ext/tests` | 0 | 0.2 s | tests 62, pass 62, fail 0 |
+| 5 | ext tests | `node --test ext/tests` | 0 | 0.3 s | tests 62, pass 62, fail 0 |
 | 6 | ext lint | `node ext/scripts/lint.mjs` | 0 | 0.1 s | exit 0 |
 | 7 | ext build | `node ext/scripts/build.mjs` | 0 | 0.1 s | built chrome, built firefox |
-| 8 | spike tests | `cmd /c scripts\native.cmd test spike` | 0 | 3.8 s | ok listed=0 picked=12 executed=12 passed=12 failed=0 skipped=0 refused=0 |
+| 8 | spike tests | `cmd /c scripts\native.cmd test spike` | 0 | 3.9 s | ok listed=0 picked=12 executed=12 passed=12 failed=0 skipped=0 refused=0 |
 | 9 | nmh fuzz (blood test --fuzz 50 nmh) | `cmd /c scripts\native.cmd test --fuzz 50 nmh` | 0 | 5.3 s | ok listed=0 picked=4 executed=4 passed=4 failed=0 skipped=29 refused=0 |
-| 10 | api.json ACL regression (elevated engine -> de-elevated reader) | `pwsh -NoProfile -File tests/acl_regression.ps1 -Engine build\BloodIDM.exe` | 0 | 1.8 s | PASS (regression + negative control) |
-| 11 | firefox runtime takeover (5 sites) | `node scripts/firefox-runtime.mjs` | 0 | 36.1 s | G3 PASS {"idProof":true,"helloReady":true,"rows":5,"pass":5,"shaMatches":5,"minPass":3,"takeoverOk":true,"postVerify":"5/5","postVerifyOk":true,"registryUnchanged":true,"engineClean":true,"overall":true,"final":true} |
-| 12 | pd-gate (1 GiB HTTP + TLS e2e) | `cmd /c scripts\pd-gate.cmd` | 0 | 220.4 s | **Overall gate: PASS**; Total wall time: 219.0 s |
+| 10 | api.json ACL regression (elevated engine -> de-elevated reader) | `pwsh -NoProfile -File tests/acl_regression.ps1 -Engine build\BloodIDM.exe` | 0 | 1.9 s | PASS (regression + negative control) |
+| 11 | firefox runtime takeover (5 sites) | `node scripts/firefox-runtime.mjs` | 0 | 39.8 s | G3 PASS {"idProof":true,"helloReady":true,"rows":5,"pass":5,"shaMatches":5,"minPass":3,"takeoverOk":true,"postVerify":"5/5","postVerifyOk":true,"registryUnchanged":true,"engineClean":true,"overall":true,"final":true} |
+| 12 | pd-gate (1 GiB HTTP + TLS e2e) | `cmd /c scripts\pd-gate.cmd` | 0 | 225.5 s | **Overall gate: PASS**; Total wall time: 223.8 s |
 
 ## 1. blood check
 
 - Command: `blood check`
 - Exit code: 0
-- Time: 0.1 s
+- Time: 0.2 s
 - Result: ok: check
 
 ```text
 ok: check
-warning: ignoring "\.blood" for the workspace store; default stores live in the user cache
+warning: ignoring "<repo>\\.blood" for the workspace store; default stores live in the user cache
 ```
 
 ## 2. native blood test (cold)
 
 - Command: `cmd /c scripts\native.cmd test`
 - Exit code: 0
-- Time: 68.6 s
+- Time: 76.3 s
 - Result: ok listed=0 picked=150 executed=150 passed=150 failed=0 skipped=0 refused=0
 
 ```text
@@ -51,14 +51,14 @@ bloodidm.nmh.fuzz: envelope parsers never trap on random malformed JSON (depth 0
 bloodidm.nmh.fuzz: framing next_frame on random bounded buffers and offsets (depth 0, Direct) vm
   pass cases=8
 ok listed=0 picked=150 executed=150 passed=150 failed=0 skipped=0 refused=0
-warning: ignoring "\.blood" for the workspace store; default stores live in the user cache
+warning: ignoring "<repo>\\.blood" for the workspace store; default stores live in the user cache
 ```
 
 ## 3. nmh tests
 
 - Command: `cmd /c scripts\native.cmd test nmh`
 - Exit code: 0
-- Time: 9.1 s
+- Time: 11.3 s
 - Result: ok listed=0 picked=33 executed=33 passed=33 failed=0 skipped=0 refused=0
 
 ```text
@@ -72,7 +72,7 @@ bloodidm.nmh.fuzz: envelope parsers never trap on random malformed JSON (depth 0
 bloodidm.nmh.fuzz: framing next_frame on random bounded buffers and offsets (depth 0, Direct) vm
   pass cases=8
 ok listed=0 picked=33 executed=33 passed=33 failed=0 skipped=0 refused=0
-warning: ignoring "\.blood" for the workspace store; default stores live in the user cache
+warning: ignoring "<repo>\\.blood" for the workspace store; default stores live in the user cache
 ```
 
 ## 4. ui tests
@@ -83,18 +83,18 @@ warning: ignoring "\.blood" for the workspace store; default stores live in the 
 - Result: tests 73, pass 73, fail 0
 
 ```text
-✔ app.js wires the shell bridge & prefers: bloodShell prefs, openPath, reduced motion (0.1539ms)
-✔ constants match ui-spec §1.4 / §4 / §8 (0.8167ms)
-✔ mergeJobList: changed / added / removed ids and metadata preservation (0.2147ms)
-✔ interpolateBytes: display-only interpolation clamped to bytesTotal (0.5363ms)
-✔ backoffDelay: 1→10 s and clamps (0.0667ms)
-✔ polling: 10 Hz job.list, non-overlapping, dirty/removed deltas, speed samples at 1 Hz (0.906ms)
-✔ hidden document drops polling to 1 Hz (0.1467ms)
-✔ offline after 3 consecutive failed polls, backoff 1→2 s, reconnect on success (0.2327ms)
-✔ manual retryNow polls immediately; HTTP 401 mapped result counts as a failed poll (0.1665ms)
-✔ job.details is polled at 1 Hz only for the selected item; selectJob resets details (0.8282ms)
-✔ ensureDetails caches per job; fetchDetails emits details (0.2582ms)
-✔ refreshQueues / refreshCategories / refreshSettings / refreshQuota populate read model (0.2395ms)
+✔ app.js wires the shell bridge & prefers: bloodShell prefs, openPath, reduced motion (0.1417ms)
+✔ constants match ui-spec §1.4 / §4 / §8 (1.3757ms)
+✔ mergeJobList: changed / added / removed ids and metadata preservation (0.2926ms)
+✔ interpolateBytes: display-only interpolation clamped to bytesTotal (0.6639ms)
+✔ backoffDelay: 1→10 s and clamps (0.0775ms)
+✔ polling: 10 Hz job.list, non-overlapping, dirty/removed deltas, speed samples at 1 Hz (0.914ms)
+✔ hidden document drops polling to 1 Hz (0.1519ms)
+✔ offline after 3 consecutive failed polls, backoff 1→2 s, reconnect on success (0.2375ms)
+✔ manual retryNow polls immediately; HTTP 401 mapped result counts as a failed poll (0.2958ms)
+✔ job.details is polled at 1 Hz only for the selected item; selectJob resets details (1.0773ms)
+✔ ensureDetails caches per job; fetchDetails emits details (0.2855ms)
+✔ refreshQueues / refreshCategories / refreshSettings / refreshQuota populate read model (0.2467ms)
 ℹ tests 73
 ℹ suites 0
 ℹ pass 73
@@ -102,29 +102,29 @@ warning: ignoring "\.blood" for the workspace store; default stores live in the 
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 119.0955
+ℹ duration_ms 111.8796
 ```
 
 ## 5. ext tests
 
 - Command: `node --test ext/tests`
 - Exit code: 0
-- Time: 0.2 s
+- Time: 0.3 s
 - Result: tests 62, pass 62, fail 0
 
 ```text
-✔ FR-41 AC2: engine unavailable before pause means no interference at all (3.4113ms)
-✔ FR-41 AC2: engine dies mid-hand-off (or 3 s timeout) resumes the browser download (0.4097ms)
-✔ FR-41 AC3: blob:, data:, file:, localhost and private-host downloads are ignored without pause (0.6795ms)
-✔ a concurrent duplicate onCreated for the same download id is ignored while in flight (0.2614ms)
-✔ pause failure aborts cleanly without calling the engine (0.1924ms)
-✔ referer comes from the item and is omitted when absent (0.1203ms)
-✔ FR-45 AC3: loopback, private, localhost, reserved and non-http URLs are never handed off (2.188ms)
-✔ public http/https hosts and addresses are allowed (0.2185ms)
-✔ hostnameBlocked covers hostnames and literal addresses directly (0.1488ms)
-✔ stripFragment and hostOf implement the §6.1 URL rules (0.6306ms)
-✔ background wires its listeners and keeps the native port lazy (FR-44) (8.67ms)
-✔ content script only answers its fixed message types and has no connectNative access (FR-45 AC1) (1.1528ms)
+✔ FR-41 AC2: engine unavailable before pause means no interference at all (0.8282ms)
+✔ FR-41 AC2: engine dies mid-hand-off (or 3 s timeout) resumes the browser download (0.5971ms)
+✔ FR-41 AC3: blob:, data:, file:, localhost and private-host downloads are ignored without pause (0.9592ms)
+✔ a concurrent duplicate onCreated for the same download id is ignored while in flight (0.2449ms)
+✔ pause failure aborts cleanly without calling the engine (0.2301ms)
+✔ referer comes from the item and is omitted when absent (0.2174ms)
+✔ FR-45 AC3: loopback, private, localhost, reserved and non-http URLs are never handed off (2.595ms)
+✔ public http/https hosts and addresses are allowed (0.2465ms)
+✔ hostnameBlocked covers hostnames and literal addresses directly (0.1597ms)
+✔ stripFragment and hostOf implement the §6.1 URL rules (0.6847ms)
+✔ background wires its listeners and keeps the native port lazy (FR-44) (10.4202ms)
+✔ content script only answers its fixed message types and has no connectNative access (FR-45 AC1) (1.3964ms)
 ℹ tests 62
 ℹ suites 0
 ℹ pass 62
@@ -132,7 +132,7 @@ warning: ignoring "\.blood" for the workspace store; default stores live in the 
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 199.0441
+ℹ duration_ms 221.7291
 ```
 
 ## 6. ext lint
@@ -162,12 +162,12 @@ built firefox
 
 - Command: `cmd /c scripts\native.cmd test spike`
 - Exit code: 0
-- Time: 3.8 s
+- Time: 3.9 s
 - Result: ok listed=0 picked=12 executed=12 passed=12 failed=0 skipped=0 refused=0
 
 ```text
 ok listed=0 picked=12 executed=12 passed=12 failed=0 skipped=0 refused=0
-warning: ignoring "\.blood" for the workspace store; default stores live in the user cache
+warning: ignoring "<repo>\\.blood" for the workspace store; default stores live in the user cache
 ```
 
 ## 9. nmh fuzz (blood test --fuzz 50 nmh)
@@ -193,7 +193,7 @@ ok listed=0 picked=4 executed=4 passed=4 failed=0 skipped=29 refused=0
 
 - Command: `pwsh -NoProfile -File tests/acl_regression.ps1 -Engine build\BloodIDM.exe`
 - Exit code: 0
-- Time: 1.8 s
+- Time: 1.9 s
 - Result: PASS (regression + negative control)
 
 ```text
@@ -217,7 +217,7 @@ ACL_REGRESSION: PASS
 
 - Command: `node scripts/firefox-runtime.mjs`
 - Exit code: 0
-- Time: 36.1 s
+- Time: 39.8 s
 - Result: G3 PASS {"idProof":true,"helloReady":true,"rows":5,"pass":5,"shaMatches":5,"minPass":3,"takeoverOk":true,"postVerify":"5/5","postVerifyOk":true,"registryUnchanged":true,"engineClean":true,"overall":true,"final":true}
 
 ```text
@@ -238,22 +238,22 @@ G3 PASS {"idProof":true,"helloReady":true,"rows":5,"pass":5,"shaMatches":5,"minP
 
 - Command: `cmd /c scripts\pd-gate.cmd`
 - Exit code: 0
-- Time: 220.4 s
-- Result: **Overall gate: PASS**; Total wall time: 219.0 s
+- Time: 225.5 s
+- Result: **Overall gate: PASS**; Total wall time: 223.8 s
 
 ```text
 ## Summary
-- `tls_full`: PASS — {"name": "tls_full", "ok": true, "elapsed": 22.238870200002566, "max_segments": 24, "min_len": 1310720, "all_ge_mib": true}
-- `tls_resume`: PASS — {"name": "tls_resume", "ok": true, "killed_downloaded": 277061632, "elapsed": 17.071597900001507, "boot_state": "paused"}
-- `tls_pause`: PASS — {"name": "tls_pause", "ok": true, "pause_ms": 63.611700003093574, "pre_pause_done": 145014784, "paused_done": 148242432, "elapsed_after_resume": 19.37280230000033}
-- `tls_speed`: PASS — {"name": "tls_speed", "ok": true, "elapsed": 37.227403400000185, "rate": 28842780.477136225, "cap": 33554432, "expected_min": 31.998046875, "max_speed_seen": 33751040, "max_segments": 24}
-- `full`: PASS — {"name": "full", "ok": true, "elapsed": 22.375221299997065, "max_segments": 24, "min_len": 1220608, "all_ge_mib": true}
-- `resume`: PASS — {"name": "resume", "ok": true, "killed_downloaded": 276635648, "elapsed": 17.005169500000193, "boot_state": "paused"}
-- `pause_resume`: PASS — {"name": "pause_resume", "ok": true, "pause_ms": 47.696599998744205, "pre_pause_done": 143622144, "paused_done": 146046976, "elapsed_after_resume": 19.383867700002156}
-- `speed`: PASS — {"name": "speed", "ok": true, "elapsed": 36.046741599995585, "rate": 29787486.367426105, "cap": 33554432, "expected_min": 31.998046875, "max_speed_seen": 34013184, "max_segments": 24}
+- `tls_full`: PASS — {"name": "tls_full", "ok": true, "elapsed": 22.585828399998718, "max_segments": 24, "min_len": 1252352, "all_ge_mib": true}
+- `tls_resume`: PASS — {"name": "tls_resume", "ok": true, "killed_downloaded": 269905920, "elapsed": 17.51234619999741, "boot_state": "paused"}
+- `tls_pause`: PASS — {"name": "tls_pause", "ok": true, "pause_ms": 46.448000000964385, "pre_pause_done": 145293312, "paused_done": 147652608, "elapsed_after_resume": 19.629219200003718}
+- `tls_speed`: PASS — {"name": "tls_speed", "ok": true, "elapsed": 40.17797239999345, "rate": 26724639.39469915, "cap": 33554432, "expected_min": 31.998046875, "max_speed_seen": 31916032, "max_segments": 24}
+- `full`: PASS — {"name": "full", "ok": true, "elapsed": 22.870794299997215, "max_segments": 24, "min_len": 1236992, "all_ge_mib": true}
+- `resume`: PASS — {"name": "resume", "ok": true, "killed_downloaded": 275095552, "elapsed": 17.19862640000065, "boot_state": "paused"}
+- `pause_resume`: PASS — {"name": "pause_resume", "ok": true, "pause_ms": 32.16850000171689, "pre_pause_done": 145195008, "paused_done": 146046976, "elapsed_after_resume": 19.48325240000122}
+- `speed`: PASS — {"name": "speed", "ok": true, "elapsed": 36.15144419999706, "rate": 29701215.200694177, "cap": 33554432, "expected_min": 31.998046875, "max_speed_seen": 34150738, "max_segments": 22}
 **Overall gate: PASS**
-- Total wall time: 219.0 s
-warning: ignoring "\.blood" for the workspace store; default stores live in the user cache
+- Total wall time: 223.8 s
+warning: ignoring "<repo>\\.blood" for the workspace store; default stores live in the user cache
 ```
 
 ## Notes
