@@ -18,11 +18,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/morshedmilton/blood-idm/releases/download/v0.2.0/BloodIDM-Setup-0.2.0.exe"><img src="https://img.shields.io/badge/Download-BloodIDM--Setup--0.2.0.exe-d41f36?style=for-the-badge&logo=windows&logoColor=white" alt="Download BloodIDM-Setup-0.2.0.exe"></a>
+  <a href="https://github.com/morshedmilton/blood-idm/releases/download/v0.3.0/BloodIDM-Setup-0.3.0.exe"><img src="https://img.shields.io/badge/Download-BloodIDM--Setup--0.3.0.exe-d41f36?style=for-the-badge&logo=windows&logoColor=white" alt="Download BloodIDM-Setup-0.3.0.exe"></a>
   <a href="https://github.com/morshedmilton/blood-idm/releases"><img src="https://img.shields.io/badge/All%20releases-GitHub-181717?style=for-the-badge&logo=github&logoColor=white" alt="All releases"></a>
 </p>
 
-> **Status:** v0.2.0 is the current public release (Windows installer + Chrome/Firefox extension zips). v0.3.0 launch polish is in progress on `main`.
+> **Status:** **v0.3.0** is the current public release — self-contained Windows installer, glass UI, Chrome/Edge/Firefox extension zips: [release notes](docs/release-notes-v0.3.0.md) · [release page](https://github.com/morshedmilton/blood-idm/releases/tag/v0.3.0).
 
 ---
 
@@ -62,13 +62,13 @@
 
 ## Screenshots
 
-### Glass UI (v0.3 redesign, in progress)
+### Glass UI (v0.3)
 
 | Glass UI — main window | Glass UI — window state |
 |---|---|
 | ![Blood IDM glass UI main](docs/screenshots/ui-glass-main.png) | ![Blood IDM glass UI page](docs/screenshots/ui-glass-page.png) |
 
-Real screenshots from the running Blood IDM desktop app (v0.2.0 WebView2 shell):
+Real screenshots from the running Blood IDM desktop app (v0.3 glass shell with real Windows DWM Acrylic; the six views below are the app screens):
 
 | Dashboard | Active downloads |
 |---|---|
@@ -94,8 +94,8 @@ Real screenshots from the running Blood IDM desktop app (v0.2.0 WebView2 shell):
 | **Traffic control** | Global and per-job speed limit, rolling quota (per-minute buckets, 24 h window), categories by extension and site | [`logs/g4-tls.md`](logs/g4-tls.md) |
 | **Local API** | JSON-RPC 2.0 on loopback with per-start 64-hex bearer token, constant-time token check, exact Host check, loopback Origin guard, CSP on UI responses | [`engine/api/`](engine/api/) |
 | **Native messaging host** | `blood-nmh.exe`: stdio framing, protocol v1 envelope validation, version handshake, caller allowlist | [`nmh/`](nmh/) |
-| **Browser extension** | Chrome MV3 + Firefox MV3 from one source: download takeover, page media detection (`video`/`audio`, HLS `.m3u8`, DASH `.mpd`), badge + popup list, context menus, address guard (http/https only, no localhost/private ranges), host-only cookies | [`logs/browser-matrix.md`](logs/browser-matrix.md), [`logs/firefox-runtime.md`](logs/firefox-runtime.md) |
-| **Glass UI** | Dark glassmorphism frontend, dashboard, queue, speed graph, settings, keyboard navigation, reduced motion, WCAG AA contrast tests | [`ui/`](ui/) |
+| **Browser extension** | Chrome MV3 + Firefox MV3 from one source: download takeover, page media detection (`video`/`audio`, HLS `.m3u8`, DASH `.mpd`), badge + popup list, context menus, address guard (http/https only, no localhost/private ranges), host-only cookies | [`logs/browser-matrix.md`](logs/browser-matrix.md) (Chrome 19/20), [`logs/firefox-runtime.md`](logs/firefox-runtime.md) (5/5), [`logs/t6-extension-final.md`](logs/t6-extension-final.md) (Edge sideload PASS) |
+| **Glass UI** | Dark glassmorphism frontend in a frameless shell with real Windows DWM Acrylic blur-behind (`DWMSBT_TRANSIENTWINDOW`), dashboard, queue, speed graph, settings, keyboard navigation, reduced motion, WCAG AA contrast tests | [`ui/`](ui/), [`docs/adr/0004-glass-ui-fallback.md`](docs/adr/0004-glass-ui-fallback.md) |
 | **TLS** | HTTPS via TLS 1.3 with the system trust store | [`docs/KNOWN-LIMITATIONS.md`](docs/KNOWN-LIMITATIONS.md) |
 
 ### How it fits together
@@ -113,7 +113,7 @@ Browser extension ──native messaging──▶ blood-nmh.exe ──loopback J
 
 ![Blood IDM speed benchmark](docs/screenshots/benchmark-speed.png)
 
-1 GiB download, single run per configuration, engine v0.2.0 ([`logs/bench.md`](logs/bench.md)):
+1 GiB download, single run per configuration, engine unchanged since v0.2.0 ([`logs/bench.md`](logs/bench.md)):
 
 | Protocol | Connections | Time | Throughput | Engine peak RAM |
 |---|---:|---:|---:|---:|
@@ -132,22 +132,22 @@ Browser extension ──native messaging──▶ blood-nmh.exe ──loopback J
 
 ### 1. One-click installer (recommended)
 
-1. Download **[BloodIDM-Setup-0.2.0.exe](https://github.com/morshedmilton/blood-idm/releases/download/v0.2.0/BloodIDM-Setup-0.2.0.exe)** (48,542,908 bytes).
-   - SHA-256: `e68b30b5486d01eb4a5be5de118c8e78fe3cea7408c816507519e408060e5fd7`
-2. Run it as administrator. It installs to `C:\Program Files\Blood IDM`, adds Start Menu and Desktop shortcuts, registers the native messaging host for Chrome and Firefox, and includes the engine, desktop shell, UI and native host.
-3. Launch **Blood IDM** from the Start Menu.
+1. Download **[BloodIDM-Setup-0.3.0.exe](https://github.com/morshedmilton/blood-idm/releases/download/v0.3.0/BloodIDM-Setup-0.3.0.exe)** (350,238,672 bytes).
+   - SHA-256: `9f8d6868af9ba41c4e70c1851105d34e326bfbfef4082e428cc52bed4933ff3a`
+2. Run it as administrator. It installs to `C:\Program Files\Blood IDM`, adds Start Menu and Desktop shortcuts, registers the native messaging host for Chrome and Firefox, and bundles everything needed: the .NET 10 desktop shell, **WebView2 Fixed Version 159.0.4402.78**, the Blood engine, native messaging host, UI and extension files. **No internet connection or pre-installed runtime is required during install.**
+3. Launch **Blood IDM** from the Start Menu (optional sign-in auto-start, minimized to tray).
 
-Optional silent install: `BloodIDM-Setup-0.2.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART`.
+Optional silent install: `BloodIDM-Setup-0.3.0.exe /S` (or `/quiet`). Add `/TASKS=autostart` to start minimized to tray when you sign in.
 
 > **Unsigned build:** Windows SmartScreen may show an "unrecognized app" warning. Click **More info → Run anyway**, or verify the SHA-256 first:
 > ```powershell
-> Get-FileHash .\BloodIDM-Setup-0.2.0.exe -Algorithm SHA256
+> Get-FileHash .\BloodIDM-Setup-0.3.0.exe -Algorithm SHA256
 > ```
-> Defender on-demand scan evidence: [`logs/av-scan.md`](logs/av-scan.md). Full artifact hashes: [`docs/release-notes-v0.2.0.md`](docs/release-notes-v0.2.0.md).
+> Full artifact hashes and honest limitations: [`docs/release-notes-v0.3.0.md`](docs/release-notes-v0.3.0.md). Earlier release: [`v0.2.0`](https://github.com/morshedmilton/blood-idm/releases/tag/v0.2.0).
 
 ### 2. Portable
 
-No separate portable ZIP is published for v0.2.0. The portable equivalent is the engine binary plus the `ui/` folder:
+No separate portable ZIP is published. The portable equivalent is the engine binary plus the `ui/` folder:
 
 ```bat
 build\BloodIDM.exe --ui ui
@@ -173,7 +173,7 @@ node ext\scripts\build.mjs      :: -> ext\dist\chrome and ext\dist\firefox
 ```
 
 Desktop shell (optional, .NET 10 SDK): `cmd /c scripts\shell-build.cmd` → `build\BloodIDM-Shell.exe`.<br>
-Installer (optional, Inno Setup 6): `ISCC.exe installer\bloodidm.iss` → `dist\BloodIDM-Setup-0.2.0.exe`.
+Installer (optional, Inno Setup 6): `ISCC.exe installer\bloodidm.iss` → `dist\BloodIDM-Setup-0.3.0.exe`.
 
 **Run from source**
 
@@ -204,11 +204,11 @@ The extension talks to `com.bloodidm.nmh` (`blood-nmh.exe`). The installer regis
 
 | Browser | Package | Install steps | Native host |
 |---|---|---|---|
-| **Chrome** (also Brave, Vivaldi) | [`BloodIDM-Extension-Chrome-v0.2.0.zip`](https://github.com/morshedmilton/blood-idm/releases/download/v0.2.0/BloodIDM-Extension-Chrome-v0.2.0.zip) or `ext/dist/chrome` | Extract the zip to a folder you keep (it must contain `manifest.json` directly). Open `chrome://extensions` (`brave://extensions`, `vivaldi://extensions`), turn on **Developer mode**, click **Load unpacked**, select the folder. Pin the extension from the toolbar menu. | Registered by the installer for Chrome. Brave/Vivaldi users need the same manifest path registered under their browser's `NativeMessagingHosts\com.bloodidm.nmh` key. |
-| **Edge** | Same Chromium build (`BloodIDM-Extension-Chrome-v0.2.0.zip` / `ext/dist/chrome`) | Open `edge://extensions`, turn on **Developer mode**, **Load unpacked**, select the extracted folder. | The v0.2.0 installer does not register Edge; add `HKCU\Software\Microsoft\Edge\NativeMessagingHosts\com.bloodidm.nmh` pointing to the installed `nmh\manifests\com.bloodidm.nmh.chrome.json`, then restart Edge — see [`docs/store-listing/edge-native-host-note.md`](docs/store-listing/edge-native-host-note.md). |
-| **Firefox** | [`BloodIDM-Extension-Firefox-v0.2.0.zip`](https://github.com/morshedmilton/blood-idm/releases/download/v0.2.0/BloodIDM-Extension-Firefox-v0.2.0.zip) or `ext/dist/firefox` | Extract the zip. Open `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** → select `manifest.json`. (AMO listing is pending owner submission.) | Registered by the installer. Permanent add-on ID: `{bd2f9483-8522-42f4-a849-9ae97a8a22d8}`. |
+| **Chrome** (also Brave, Vivaldi) | [`BloodIDM-Extension-Chrome-v0.3.0.zip`](https://github.com/morshedmilton/blood-idm/releases/download/v0.3.0/BloodIDM-Extension-Chrome-v0.3.0.zip) or `ext/dist/chrome` | Extract the zip to a folder you keep (it must contain `manifest.json` directly). Open `chrome://extensions` (`brave://extensions`, `vivaldi://extensions`), turn on **Developer mode**, click **Load unpacked**, select the folder. Pin the extension from the toolbar menu. | Registered by the installer for Chrome. Brave/Vivaldi users need the same manifest path registered under their browser's `NativeMessagingHosts\com.bloodidm.nmh` key. |
+| **Edge** | [`BloodIDM-Extension-Edge-v0.3.0.zip`](https://github.com/morshedmilton/blood-idm/releases/download/v0.3.0/BloodIDM-Extension-Edge-v0.3.0.zip) (identical Chromium build to Chrome) | Open `edge://extensions`, turn on **Developer mode**, **Load unpacked**, select the extracted folder (or install from Edge Add-ons when listed). | The installer does not register Edge; add `HKCU\Software\Microsoft\Edge\NativeMessagingHosts\com.bloodidm.nmh` pointing to the installed `nmh\manifests\com.bloodidm.nmh.chrome.json`, then restart Edge — see [`docs/store-listing/edge-native-host-note.md`](docs/store-listing/edge-native-host-note.md). |
+| **Firefox** | [`BloodIDM-Extension-Firefox-v0.3.0.zip`](https://github.com/morshedmilton/blood-idm/releases/download/v0.3.0/BloodIDM-Extension-Firefox-v0.3.0.zip) or `ext/dist/firefox` | Extract the zip. Open `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** → select `manifest.json`. (AMO listing is pending owner submission.) | Registered by the installer. Permanent add-on ID: `{bd2f9483-8522-42f4-a849-9ae97a8a22d8}`. |
 
-Chromium builds pin the extension ID `caggjiglglibaojhnehgfphmopcmapab` via a public manifest `key`. Unpacked extensions do not auto-update: download the newer release zip, replace the folder contents, and click **Reload** on the extension card. See [`docs/store-listing/`](docs/store-listing/) for store packages and listing text.
+v0.3.0 extension zips: Chrome/Edge 194,510 B `b5fcbe997c9249975d1b035250e2544c622d84049184260b18b0da6cc37c79f5`; Firefox 194,270 B `d3643924defcd931e8c51a859cdd27dd1c02a1e4aa16dced15201e28eb28e4ad`. Chromium builds pin the extension ID `caggjiglglibaojhnehgfphmopcmapab` via a public manifest `key`. Unpacked extensions do not auto-update: download the newer release zip, replace the folder contents, and click **Reload** on the extension card. See [`docs/store-listing/`](docs/store-listing/) for store packages and listing text.
 
 | Extension popup — connected to the engine | Download all links — confirm page |
 |---|---|
@@ -227,7 +227,7 @@ Chromium builds pin the extension ID `caggjiglglibaojhnehgfphmopcmapab` via a pu
 
 **Does HTTPS have limits?** Yes. TLS 1.2 and older are unsupported; session resumption/0-RTT and proxy CONNECT are not implemented; HTTP/2 is unsupported; proxy environment variables are ignored. Exact matrix: [`docs/KNOWN-LIMITATIONS.md`](docs/KNOWN-LIMITATIONS.md).
 
-**Does the installer need .NET or WebView2?** The v0.2.0 desktop shell is a .NET 10 WinForms + WebView2 host bundled with the installer; the engine, native host and API are pure Blood. The v0.3.0 line is moving the UI to a glass redesign with real DWM blur and a more self-contained installer.
+**Does the installer need .NET or WebView2?** No. The v0.3.0 installer is self-contained: it bundles the .NET 10 single-file shell and WebView2 Fixed Version 159.0.4402.78, so no internet connection or pre-installed runtime is needed. The engine, native host and API are pure Blood. The UI is the HTML/CSS/WebView2 glass app in a frameless shell with real Windows DWM Acrylic blur-behind; the Blood-native BloodUI rewrite was blocked by Blood 0.0.25 package checks and is recorded in [ADR 0004](docs/adr/0004-glass-ui-fallback.md).
 
 **Why does Windows warn about the app?** The binaries are not code-signed yet (no certificate purchased). Verify the published SHA-256 before running.
 
@@ -235,11 +235,11 @@ Chromium builds pin the extension ID `caggjiglglibaojhnehgfphmopcmapab` via a pu
 
 **Does it work offline?** Installation and the UI do not need internet, but downloads obviously do. The engine only connects to the URLs you add or that the extension hands over.
 
-**How can I verify the tests?** Evidence lives in [`logs/`](logs/): `full-matrix.md` (one run: 12/12 steps), `browser-matrix.md` (20/20 real-site takeovers), `firefox-runtime.md` (5/5), `g4-tls.md`, `install-smoke-fresh.md`. CI runs on every push (`.github/workflows/ci.yml`).
+**How can I verify the tests?** Evidence lives in [`logs/`](logs/): `full-matrix.md`, `browser-matrix.md` (Chrome 19/20 — row 10 Cloudflare speed-test returned HTTP 403 from the server, not an extension failure), `firefox-runtime.md` (5/5), `t6-extension-final.md` (Edge sideload PASS), `install-fresh-v03.md` (40/40), `audit-v03.md`. CI runs on every push (`.github/workflows/ci.yml`).
 
 ## Roadmap
 
-- **v0.3.0 — public launch (in progress):** brand asset set (`assets/logo/`), glass UI redesign with real DWM blur behind, self-contained installer, extension store packages (AMO/Edge; Chrome Web Store optional), docs/audit cleanup.
+- **v0.3.0 — public launch (shipped):** brand asset set (`assets/logo/`), glass UI in a frameless shell with real DWM Acrylic blur-behind (fallback per ADR 0004), self-contained installer, rebuilt README with real screenshots, extension zips (Chrome/Edge/Firefox), docs/audit cleanup. Store submissions (AMO, Edge) remain owner actions.
 - **Planned after v0.3.0:** TLS 1.2 support, TLS session resumption, proxy CONNECT support, HTTP/2; FTP, HLS/DASH muxing; clipboard monitoring; code signing; broader browser-store listings.
 - **Not planned for v1.0:** non-Windows platforms, heavy plugin system, cloud accounts.
 
