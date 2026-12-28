@@ -29,7 +29,8 @@ export function manifestFor(base, browser) {
   } else if (browser === 'firefox') {
     // Firefox MV3 uses an event page (background.scripts); service_worker is not supported there.
     m.background = { scripts: ['background.js'], type: 'module' };
-    m.browser_specific_settings = { gecko: { id: FIREFOX_ADDON_ID, strict_min_version: '112.0' } };
+    // AMO requires the data collection declaration on new extensions; this build sends no data anywhere.
+    m.browser_specific_settings = { gecko: { id: FIREFOX_ADDON_ID, strict_min_version: '142.0', data_collection_permissions: { required: ['none'] } } };
   } else {
     throw new Error(`unknown browser: ${browser}`);
   }

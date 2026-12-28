@@ -78,7 +78,7 @@ test('build produces dist/chrome and dist/firefox: valid MV3 manifests, identica
     assert.deepEqual(chrome.background, { service_worker: 'background.js', type: 'module' });
     assert.deepEqual(firefox.background, { scripts: ['background.js'], type: 'module' });
     assert.equal(firefox.browser_specific_settings.gecko.id, FIREFOX_ADDON_ID);
-    assert.equal(firefox.browser_specific_settings.gecko.strict_min_version, '112.0');
+    assert.equal(firefox.browser_specific_settings.gecko.strict_min_version, '142.0');
     assert.equal(chrome.browser_specific_settings, undefined);
     // PK-1: stable Chrome ID derived from the manifest key; nmh allowed_origins must match it.
     assert.equal(chrome.key, CHROME_EXTENSION_KEY);

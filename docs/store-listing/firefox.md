@@ -14,13 +14,13 @@ Listing text for addons.mozilla.org. Source: `ext/src` → build → `ext/dist/f
 | Category | Download Management |
 | Tags | download, download manager, media |
 | Language | English |
-| Version | 1.0.0 (`ext/dist/firefox/manifest.json`) |
-| Compatibility | Firefox 112.0 and later (`browser_specific_settings.gecko.strict_min_version` = `"112.0"`) |
+| Version | 0.3.0 (`ext/dist/firefox/manifest.json`) |
+| Compatibility | Firefox 142.0 and later (`browser_specific_settings.gecko.strict_min_version` = `"142.0"`; also declares `data_collection_permissions.required = ["none"]`) |
 | Add-on ID | `{bd2f9483-8522-42f4-a849-9ae97a8a22d8}` (permanent PK-1 ID in the built manifest — keep `allowed_extensions` in sync) |
 | License | Apache License 2.0 — https://github.com/morshedmilton/blood-idm/blob/main/LICENSE |
 | Homepage | https://github.com/morshedmilton/blood-idm |
 | Support site / email | https://github.com/morshedmilton/blood-idm/issues |
-| Privacy policy | **Not written yet** — see [`README.md`](README.md) open gaps |
+| Privacy policy | https://github.com/morshedmilton/blood-idm/blob/main/docs/store-listing/privacy-policy.md |
 | Recommended platform | Windows (the native messaging host is Windows-only) |
 
 ### Description
@@ -81,6 +81,4 @@ or derived from Internet Download Manager.
 
 ## Submission
 
-Owner-manual steps are tracked in [`owner-actions.md`](owner-actions.md) (not done yet). Icons now
-ship in `ext/src/manifest.json` (16/32/48/128/256); screenshots and the privacy policy are still
-missing — see [`README.md`](README.md).
+Owner-manual steps are tracked in [`owner-actions.md`](owner-actions.md). Package: `dist/BloodIDM-Extension-Firefox-v0.3.0.zip` (194,270 B, sha256 `d3643924defcd931e8c51a859cdd27dd1c02a1e4aa16dced15201e28eb28e4ad`). `npx web-ext@10.10.0 lint -s ext/dist/firefox` -> **0 errors, 0 notices, 0 warnings**. Icons 16/32/48/128/256 ship in the manifest; screenshots `docs/screenshots/ext-popup.png` and `docs/screenshots/ext-confirm.png`; real runtime evidence `logs/firefox-runtime.md` (5/5 takeovers PASS).

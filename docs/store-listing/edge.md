@@ -16,10 +16,10 @@ field labels, limits and declarations in the current dashboard — they can chan
 | Short description | Hands browser downloads and page media to the Blood IDM download manager on your PC. |
 | Category | Productivity |
 | Language | English |
-| Version | 1.0.0 (`ext/dist/chrome/manifest.json` — check after rebuild; release is v0.2.0) |
+| Version | 0.3.0 (`ext/dist/chrome/manifest.json`; package `dist/BloodIDM-Extension-Edge-v0.3.0.zip`, 194,510 B, sha256 `b5fcbe997c9249975d1b035250e2544c622d84049184260b18b0da6cc37c79f5`) |
 | Homepage URL | https://github.com/morshedmilton/blood-idm |
 | Support URL | https://github.com/morshedmilton/blood-idm/issues |
-| Privacy policy URL | **Not written yet** — see `README.md` open gaps |
+| Privacy policy URL | https://github.com/morshedmilton/blood-idm/blob/main/docs/store-listing/privacy-policy.md |
 
 ### Detailed description
 
@@ -44,7 +44,7 @@ Requirements:
 • Windows 10 or Windows 11, 64-bit
 • Blood IDM engine running on the same computer (https://github.com/morshedmilton/blood-idm)
 • The Blood IDM native messaging host (com.bloodidm.nmh) installed alongside the engine
-  (Edge host registration is not provided by the current installer — see docs/store-listing/README.md)
+  (Edge host registration is not yet in the current installer; see docs/store-listing/edge-native-host-note.md)
 
 Blood IDM is free software under the Apache License 2.0. It is not affiliated with, endorsed by,
 or derived from Internet Download Manager.
@@ -85,7 +85,7 @@ the same computer, through its native messaging host.
 |---|---|
 | Package icons | Present — `icons` block in the built manifest ships 16/32/48/128/256 px (`ext/dist/chrome/icons/`) |
 | Store logo 128×128 (if the dashboard asks for a separate one) | Use `ext/dist/chrome/icons/icon-128.png`; confirm the current dashboard requirement |
-| Screenshots | **Missing** — capture from the popup, media list and "Download all links…" page; check current size requirements in the dashboard |
+| Screenshots | Present — `docs/screenshots/ext-popup.png` (840x1040) and `docs/screenshots/ext-confirm.png` (1120x1040), real captures of the built extension UI |
 | Promo tiles | Check whether the dashboard asks for them; none produced |
 
 ### Reviewer notes
@@ -96,8 +96,7 @@ the same computer, through its native messaging host.
   needed to read it.
 - Same Chromium MV3 package as the Chrome build (`ext/dist/chrome`), with no Edge-specific
   manifest differences.
-- Current host registration covers Chrome and Firefox only; Edge native messaging host support is
-  an open engineering gap tracked in `docs/store-listing/README.md`.
+- Host registration: installer change is specified in `docs/store-listing/edge-native-host-note.md` (add HKCU Edge NativeMessagingHosts key pointing at `com.bloodidm.nmh.chrome.json`). Edge sideload test PASS: Edge 159 loaded `ext/dist/chrome` with pinned ID `caggjiglglibaojhnehgfphmopcmapab`, native hello ready, real takeover 3,782 bytes SHA-256 match (`logs/browser-matrix.md`, `tests/fixtures/edge-sideload/evidence.json`).
 
 ## Before submitting
 

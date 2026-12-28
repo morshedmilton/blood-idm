@@ -3,7 +3,7 @@
 import { buildRequest, validateEnvelope, validateHelloParams, PROTOCOL_VERSION } from './core/protocol.js';
 
 export const HOST_NAME = 'com.bloodidm.nmh';
-export const EXTENSION_VERSION = '1.0.0';
+export const EXTENSION_VERSION = '0.3.0';
 export const HELLO_TIMEOUT_MS = 3000;
 export const REQUEST_TIMEOUT_MS = 10000;
 export const PING_TIMEOUT_MS = 2500;

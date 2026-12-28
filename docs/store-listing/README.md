@@ -1,57 +1,56 @@
-# Extension distribution — $0 plan (single source of truth)
+# Extension distribution — v0.3.0 ($0 plan + optional CWS)
 
-Status: decided 2026-12-27. **No Chrome Web Store developer fee.** The old plan (CWS $5 fee + submit;
-AMO submit) is retired — ignore any leftover CWS instruction elsewhere in the repo.
+Single source of truth for the v0.3.0 extension packages, listing text, screenshots and owner steps.
 
 ## Channels
 
-| Browser | Channel | Cost | Required? | Updates | Guide |
-|---|---|---|---|---|---|
-| Firefox | AMO (addons.mozilla.org) listed submission — reviewed and signed by Mozilla | $0 | **Mandatory** | Automatic through AMO | [`firefox.md`](firefox.md) |
-| Microsoft Edge | Edge Add-ons submission — same Chromium extension build | $0 | **Mandatory** | Through the Edge Add-ons listing | [`edge.md`](edge.md) |
-| Chrome, Brave, Vivaldi | Extension zip attached to the GitHub Release, installed with **Load unpacked** | $0 | Manual install (no store listing) | User downloads the newer zip and reloads | [`chrome.md`](chrome.md) |
+| Browser | Channel | Cost | Package |
+|---|---|---|---|
+| Firefox | AMO listed submission | $0 (mandatory) | `dist/BloodIDM-Extension-Firefox-v0.3.0.zip` |
+| Microsoft Edge | Edge Add-ons (Partner Center) | $0 (mandatory) | `dist/BloodIDM-Extension-Edge-v0.3.0.zip` (same bytes as Chrome) |
+| Chrome, Brave, Vivaldi | GitHub Release zip + Load unpacked | $0 | `dist/BloodIDM-Extension-Chrome-v0.3.0.zip` |
+| Chrome Web Store | Optional listing | $5 owner choice | same Chrome zip |
 
-Edge runs the same Chromium MV3 package as Chrome: the build script (`ext/scripts/build.mjs`)
-produces only `ext/dist/chrome` and `ext/dist/firefox`. There is no separate Edge build directory;
-zip the contents of `ext/dist/chrome` (with `manifest.json` at the zip root) for Edge.
-
-## Build inputs
+## Build & package (reproducible)
 
 ```bat
 node ext\scripts\build.mjs
+node ext\scripts\lint.mjs
+node --test ext\tests
+npx web-ext@10.10.0 lint -s ext\dist\firefox
 ```
 
-Output: `ext\dist\chrome` (Chrome/Brave/Vivaldi + Edge store upload) and `ext\dist\firefox` (AMO).
-The repository has no automated zip or release-upload script for the extension; packaging and
-attaching are owner manual steps (see [`owner-actions.md`](owner-actions.md)).
+```powershell
+Compress-Archive -Path ext\dist\chrome\*  -DestinationPath dist\BloodIDM-Extension-Chrome-v0.3.0.zip
+Compress-Archive -Path ext\dist\firefox\* -DestinationPath dist\BloodIDM-Extension-Firefox-v0.3.0.zip
+Copy-Item dist\BloodIDM-Extension-Chrome-v0.3.0.zip dist\BloodIDM-Extension-Edge-v0.3.0.zip
+```
 
-## Open gaps — verify before claiming anything works or is live
+Output roots contain `manifest.json` directly (verified with `tar -tf`). Build/test results: ext tests 62/62, lint clean, `web-ext lint` 0 errors / 0 warnings.
 
-These are verified facts about the repository as of this writing; do not invent store URLs or
-store requirements that are not listed here.
+## Packages (v0.3.0, manifest version 0.3.0)
 
-- **Privacy policy URL**: not written or hosted yet. Both stores ask for it.
-- **Store screenshots**: not produced yet.
-- **Version alignment**: `ext/src/manifest.json` says `1.0.0` while the project release is
-  `v0.2.0`. Decide the extension version before uploading / zipping.
-- **Firefox add-on ID** is the permanent PK-1 ID `{bd2f9483-8522-42f4-a849-9ae97a8a22d8}` (also in the native messaging host manifest and `nmh/caller.blood`). Keep `allowed_extensions` in sync if it ever changes.
-- **Edge native messaging host**: `nmh/manifests/registry.json` and `installer/bloodidm.iss` register
-  the host only for Chrome and Firefox. There is no Edge host manifest entry or Edge registry key yet.
-  Edge takeover needs an engineering change before it can work; the Edge store listing is independent
-  of that gap. Do not claim Edge works until the real-browser matrix says so.
-- **Chromium unpacked extension ID**: the host manifest `allowed_origins` is still the placeholder
-  ID. For end users loading an unpacked build, the extension ID / host allowlist has to be settled
-  by the PK gate (e.g. a fixed manifest key or a per-user registration step). Docs do not solve this.
-- **Real store URLs** for AMO and Edge Add-ons do not exist yet. Leave them as placeholders until
-  the owner submits and copies the live URL back into these docs.
-- **Store forms can change** (field limits, required declarations, fees). Check the current AMO and
-  Partner Center dashboards at submission time; the plan assumes $0 for both.
+| Artifact | Bytes | SHA-256 |
+|---|---|---|
+| `dist/BloodIDM-Extension-Chrome-v0.3.0.zip` | 194510 | `b5fcbe997c9249975d1b035250e2544c622d84049184260b18b0da6cc37c79f5` |
+| `dist/BloodIDM-Extension-Edge-v0.3.0.zip` | 194510 | `b5fcbe997c9249975d1b035250e2544c622d84049184260b18b0da6cc37c79f5` |
+| `dist/BloodIDM-Extension-Firefox-v0.3.0.zip` | 194270 | `d3643924defcd931e8c51a859cdd27dd1c02a1e4aa16dced15201e28eb28e4ad` |
+
+Extension IDs are stable: Chrome/Edge `caggjiglglibaojhnehgfphmopcmapab` (manifest `key`), Firefox `{bd2f9483-8522-42f4-a849-9ae97a8a22d8}` (permanent gecko id).
+
+## Shared assets
+
+- Privacy policy: [privacy-policy.md](privacy-policy.md) — public URL `https://github.com/morshedmilton/blood-idm/blob/main/docs/store-listing/privacy-policy.md`
+- Screenshots (real capture script `ext/scripts/screenshots.mjs`): `docs/screenshots/ext-popup.png`, `docs/screenshots/ext-confirm.png`
+- Regression: Chrome 19/20 (row 10 Cloudflare 403; `logs/browser-matrix.md`), Firefox 5/5 (`logs/firefox-runtime.md`), Edge sideload PASS (`logs/browser-matrix.md`, script `tests/browser_matrix_edge.mjs`).
 
 ## Files
 
-- `README.md` — this plan: the single source of truth for distribution decisions.
-- `firefox.md` — AMO listing copy, permission reasons, reviewer notes.
-- `edge.md` — Edge Add-ons listing copy, permission reasons, reviewer notes.
-- `chrome.md` — Chromium GitHub Release zip + Load unpacked guide (Chrome / Brave / Vivaldi).
-- `owner-actions.md` — owner-only manual actions (submissions, publishing, real IDs/URLs); never
-  automated and not done yet.
+- `owner-actions.md` — exact owner steps (~10 min total)
+- `privacy-policy.md` — public privacy policy
+- `firefox.md` / `edge.md` / `chrome.md` — listing copy, permission reasons, reviewer notes (Chrome also has optional CWS listing text)
+- `edge-native-host-note.md` — exact installer-team change for Edge native messaging
+
+## Remaining engineering note (not a store blocker for listing approval)
+
+Edge native-messaging host key is not yet in the installer (`installer/bloodidm.iss`) or `nmh/manifests/registry.json`; Edge sideload takeover was verified PASS with the key present. Owner can apply the one-line `reg add` from `edge-native-host-note.md` until installer-team ships it.

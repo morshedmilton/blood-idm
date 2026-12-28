@@ -1,64 +1,54 @@
-# Owner manual actions — extension distribution ($0 plan)
+# Owner manual actions — extension distribution (v0.3.0, ~10 minutes)
 
-Status: **not done**. These actions are owner-only and manual: no agent or script submits to a
-store, publishes a release, pays anything, or clicks the final publish button. Tick a box only
-after the owner has actually done it. Store URLs are recorded only after the store gives a real one.
+Status: ready to submit. Only the owner can do store logins/submissions (never automated by agents). Follow the steps below in order. Use the v0.3.0 zips in `dist/` and the listing text in this folder.
 
-## Before submitting
+## What is already prepared
 
-- [ ] **Privacy policy**: host a short privacy page (answers in `firefox.md` / `edge.md`) and record
-  the real URL for AMO and Edge Add-ons. Not written yet.
-- [ ] **Screenshots**: capture from the popup, media list and "Download all links…" page; check the
-  current size requirements in each dashboard. None produced yet.
-- [ ] **Extension version**: `ext/src/manifest.json` says `1.0.0` while the project release is
-  `v0.2.0`; decide the version before uploading / zipping (code change belongs to engineering).
-- [x] **Firefox add-on ID**: permanent PK-1 ID `{bd2f9483-8522-42f4-a849-9ae97a8a22d8}` is set in `ext/scripts/build.mjs` (written to the Firefox manifest) and synced with `nmh/manifests/com.bloodidm.nmh.firefox.json` and `nmh/caller.blood`. Firefox runtime is not verified here (browser not installed).
-- [x] **Real extension IDs + host allowlist (PK-1)**: real Chrome ID `caggjiglglibaojhnehgfphmopcmapab` (pinned by the Chrome manifest `key`; read from real Chrome 159 via CDP `Extensions.loadUnpacked` + `chrome.runtime.id`) is in `nmh/manifests/com.bloodidm.nmh.chrome.json` `allowed_origins`; HKCU `NativeMessagingHosts` values point at `nmh/manifests/com.bloodidm.nmh.chrome.json` / `...firefox.json`; installer manifest generator updated. Evidence: `logs/pk-1-ids.md`.
-- [ ] **Edge native messaging host**: `nmh/manifests/registry.json` and `installer/bloodidm.iss`
-  currently register the host only for Chrome and Firefox. Add Edge host manifest/registry support
-  (engineering change) before claiming Edge takeover works. See `README.md` open gaps.
-- [ ] **Build the extension**: `node ext\scripts\build.mjs` → `ext\dist\chrome`, `ext\dist\firefox`.
-- [ ] **Make the zips**: zip the contents of `ext\dist\chrome` (Chromium/Edge upload; `manifest.json`
-  at zip root) and `ext\dist\firefox` (AMO upload). Firefox source is unminified — no separate
-  source archive needed.
+| Browser | Package | Size | SHA-256 |
+|---|---|---|---|
+| Chrome / Brave / Vivaldi (+ optional CWS) | `dist/BloodIDM-Extension-Chrome-v0.3.0.zip` | 194,510 B | `b5fcbe997c9249975d1b035250e2544c622d84049184260b18b0da6cc37c79f5` |
+| Microsoft Edge Add-ons | `dist/BloodIDM-Extension-Edge-v0.3.0.zip` (identical bytes to Chrome zip) | 194,510 B | `b5fcbe997c9249975d1b035250e2544c622d84049184260b18b0da6cc37c79f5` |
+| Firefox AMO | `dist/BloodIDM-Extension-Firefox-v0.3.0.zip` | 194,270 B | `d3643924defcd931e8c51a859cdd27dd1c02a1e4aa16dced15201e28eb28e4ad` |
 
-## Mandatory store submissions
+- Manifest version 0.3.0; Chrome/Edge ID pinned by manifest `key` = `caggjiglglibaojhnehgfphmopcmapab`; Firefox add-on ID `{bd2f9483-8522-42f4-a849-9ae97a8a22d8}` (permanent, unchanged from PK-1).
+- `web-ext lint` on the Firefox build: **0 errors, 0 warnings**.
+- Privacy policy URL (public): `https://github.com/morshedmilton/blood-idm/blob/main/docs/store-listing/privacy-policy.md`
+- Screenshots (real extension UI, pixel captures of popup + "Download all links…"): `docs/screenshots/ext-popup.png` (840x1040) and `docs/screenshots/ext-confirm.png` (1120x1040). Raw URLs: `https://raw.githubusercontent.com/morshedmilton/blood-idm/main/docs/screenshots/ext-popup.png` and `.../ext-confirm.png`.
+- Regression evidence: `logs/browser-matrix.md` (Chrome 19/20 - row 10 Cloudflare 403; Edge sideload PASS; E_DUPLICATE PASS; post-run rehash 19/19) and `logs/firefox-runtime.md` (Firefox 5/5 PASS, hello ready, ID proof).
+- The three zips are also ready to attach to the GitHub Release (not committed; built artifacts live in `dist/`).
 
-### 1. Firefox — addons.mozilla.org (AMO), listed
+## Step 1 — Firefox AMO (about 4 min, $0)
 
-- [ ] Sign in at addons.mozilla.org and choose listed / "On this site" distribution.
-- [ ] Upload the zip of `ext\dist\firefox`.
-- [ ] Fill the listing from [`firefox.md`](firefox.md); answer data-collection questions and add the
-  reviewer notes; check the current AMO form for extra declarations.
-- [ ] Submit for review, wait for the signed add-on, verify install and automatic update.
-- [ ] Record the real listing URL: `(not available yet — fill after approval)`
+1. Sign in at https://addons.mozilla.org → Developer Hub → Submit a new add-on → **On this site** (listed).
+2. Upload `dist/BloodIDM-Extension-Firefox-v0.3.0.zip` (sha256 `d3643924...`).
+3. Paste the listing fields from [firefox.md](firefox.md): name, summary, description, tags, license Apache-2.0, privacy policy URL above, data-collection answer **No** (the manifest declares `data_collection_permissions.required = ["none"]`).
+4. Add reviewer notes from [firefox.md](firefox.md) (Windows app + native host required; host manifest `com.bloodidm.nmh.firefox.json`).
+5. Submit for review; after approval verify installation and record the real listing URL here: `(fill after approval)`.
 
-### 2. Microsoft Edge — Edge Add-ons (Partner Center)
+## Step 2 — Microsoft Edge Add-ons (about 4 min, $0)
 
-- [ ] Sign in to the Edge Add-ons developer dashboard (Partner Center); confirm current
-  requirements/fees there.
-- [ ] Upload the zip of `ext\dist\chrome` (same Chromium build as Chrome).
-- [ ] Fill the listing from [`edge.md`](edge.md), including permission justifications, data
-  disclosures and reviewer notes.
-- [ ] Submit for review, wait for approval, verify install from the listing.
-- [ ] Record the real listing URL: `(not available yet — fill after approval)`
+1. Sign in to Partner Center / Edge Add-ons developer dashboard → new extension submission.
+2. Upload `dist/BloodIDM-Extension-Edge-v0.3.0.zip` (sha256 `b5fcbe99...`, manifest.json at zip root).
+3. Paste listing fields, permission justifications, data disclosures and reviewer notes from [edge.md](edge.md); privacy policy URL above; screenshots `docs/screenshots/ext-popup.png` + `docs/screenshots/ext-confirm.png`.
+4. Native messaging: the current installer does not yet register the Edge host key (engineering note for installer-team: [edge-native-host-note.md](edge-native-host-note.md)). Until the installer is updated, run the one-line `reg add` in that note (pointing at the full path to `nmh\manifests\com.bloodidm.nmh.chrome.json`).
+5. Submit for review; after approval verify installation/takeover and record the real listing URL here: `(fill after approval)`.
 
-## Chrome / Brave / Vivaldi — GitHub Release zip (no store)
+## Step 3 — Chrome / Brave / Vivaldi users (about 1 min, $0)
 
-- [ ] Attach the Chromium extension zip to the v0.2.0 GitHub Release (draft → owner publishes).
-- [ ] Record the real release asset URL: `(not available yet — fill after publish)`
-- [ ] Optional follow-up after publish: put the live download link in `README.md` install section
-  and in [`chrome.md`](chrome.md) placeholder.
+1. Attach `dist/BloodIDM-Extension-Chrome-v0.3.0.zip` (sha256 `b5fcbe99...`) to the v0.3.0 GitHub Release (release-team/owner).
+2. README already links the extension flow; users download the zip, extract it, open `chrome://extensions`, enable Developer mode, click **Load unpacked**, select the extracted folder (contains `manifest.json`).
+3. Optional: Chrome Web Store listing text is in [chrome.md](chrome.md) if you choose to pay the $5 registration fee.
 
-## Related owner actions from the v0.2 plan (not store distribution)
+## Optional — Chrome Web Store ($5, owner's choice only)
 
-- [ ] Publish the v0.2.0 GitHub draft release (one click).
-- [ ] Re-enable Windows Firewall: `netsh advfirewall set allprofiles state on`.
-- [ ] Optional later: code signing certificate; full fresh-VM pass.
+1. Pay the one-time $5 developer registration fee in the Chrome Web Store Developer Dashboard (not part of the $0 plan; agents never spend money).
+2. Upload the same `dist/BloodIDM-Extension-Chrome-v0.3.0.zip`.
+3. Use the optional CWS listing section in [chrome.md](chrome.md), privacy policy URL above, and the two `ext-*.png` screenshots.
 
 ## Verify after going live
 
-- [ ] Install from AMO in Firefox; takeover works; auto-update works.
-- [ ] Install from Edge Add-ons; takeover works (after Edge host registration exists).
-- [ ] Download the release zip in Chrome; Load unpacked; takeover works.
-- [ ] Replace placeholders in docs with the real URLs.
+- [ ] AMO listing approved; install from listing in Firefox; takeover works.
+- [ ] Edge listing approved; Edge host key registered; install from listing; takeover works.
+- [ ] Chrome release zip downloads; Load unpacked works; takeover works.
+- [ ] Replace `(fill after approval)` placeholders with real URLs.
+- [ ] (Release) push v0.3.0 tag; attach the three zips (+ installer) so release assets match the SHA-256 table.

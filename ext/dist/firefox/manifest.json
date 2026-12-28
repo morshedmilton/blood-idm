@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Blood IDM",
-  "version": "1.0.0",
+  "version": "0.3.0",
   "description": "Sends browser downloads and page media to the Blood IDM engine through its native messaging host.",
   "action": {
     "default_popup": "popup.html",
@@ -51,7 +51,12 @@
   "browser_specific_settings": {
     "gecko": {
       "id": "{bd2f9483-8522-42f4-a849-9ae97a8a22d8}",
-      "strict_min_version": "112.0"
+      "strict_min_version": "142.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
     }
   }
 }

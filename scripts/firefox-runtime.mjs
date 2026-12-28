@@ -9,6 +9,7 @@ import crypto from 'node:crypto';
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
+import os from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -31,6 +32,13 @@ const ENGINE = process.env.BLOOD_ENGINE ? path.resolve(ROOT, process.env.BLOOD_E
 const SEVENZIP = ['C:\\Program Files\\7-Zip\\7z.exe', 'C:\\Program Files (x86)\\7-Zip\\7z.exe'].find((p) => fs.existsSync(p));
 const BT = String.fromCharCode(96);
 const q = (s) => BT + s + BT;
+const sanitizeText = (s) => String(s)
+  .replaceAll(ROOT, '.')
+  .replaceAll(ROOT.replaceAll('\\', '\\\\'), '.')
+  .replaceAll(ROOT.replaceAll('\\', '/'), '.')
+  .replaceAll(os.homedir(), '<home>')
+  .replaceAll(os.homedir().replaceAll('\\', '\\\\'), '<home>')
+  .replaceAll(os.homedir().replaceAll('\\', '/'), '<home>');
 const argv = process.argv.slice(2);
 const onlyArg = argv.find((a) => a.startsWith('--only='));
 const only = onlyArg ? onlyArg.slice(7).split(',').map((s) => s.trim()).filter(Boolean) : null;
@@ -425,7 +433,7 @@ function writeOutputs() {
   const g = evidence.gates;
   const L = [];
   const add = (s) => L.push(s === undefined ? '' : s);
-  add('# Firefox runtime verification (G3)');
+  add('# Firefox runtime verification (G3, v0.3.0 final takeover)');
   add('');
   add('Status: **' + (g.overall ? 'PASS' : 'FAIL') + '** - ' + nowIso());
   add('');
@@ -434,7 +442,7 @@ function writeOutputs() {
   add('');
   add('## Environment');
   add('- Firefox (official win64, portable extraction): ' + q(FIREFOX) + ' - file version ' + q(String(evidence.firefox && evidence.firefox.fileVersion)) + ', BiDi capabilities browserVersion ' + q(String(evidence.firefox && evidence.firefox.capabilities && evidence.firefox.capabilities.browserVersion)) + ', buildID ' + q(String(evidence.firefox && evidence.firefox.capabilities && evidence.firefox.capabilities.buildID)) + '.');
-  add('- Headless, isolated profile ' + q('tests/fixtures/fx-run/profile') + ', launched ' + q('--headless --remote-debugging-port=<free> --new-instance --no-remote --profile <run>/profile about:blank') + ' from ' + q(FIREFOX) + '. The user\'s own Firefox Beta (D:\\Softwares\\Firefox Beta) and its profile are untouched.');
+  add('- Headless, isolated profile ' + q('tests/fixtures/fx-run/profile') + ', launched ' + q('--headless --remote-debugging-port=<free> --new-instance --no-remote --profile <run>/profile about:blank') + ' from ' + q(FIREFOX) + '. The user\'s own Firefox installation and profile are untouched.');
   add('- Engine: ' + q(String(evidence.binaries.engine.rel)) + ' (sha256 ' + q(evidence.binaries.engine.sha256) + ', ' + evidence.binaries.engine.bytes + ' B, PID ' + evidence.engine.pid + '), isolated LOCALAPPDATA=<run>/LocalAppData, USERPROFILE=<run>, TEMP=<run>/Temp. Written in this run from the checked-out engine build; engine source unchanged by G3.');
   add('- Native host: HKCU ' + q(REG_KEY) + ' -> ' + q(evidence.registry.before) + ' (repo manifest). Manifest host ' + q(evidence.nmh.manifest.path) + ' resolved to ' + q(evidence.nmh.hostPathResolved) + ' (sha256 ' + q(String(evidence.nmh.hostSha256)) + '). allowed_extensions = ' + JSON.stringify(evidence.nmh.manifest.allowed_extensions) + '. Registry swap needed: ' + evidence.registry.swappedToRepoManifest + '.');
   add('- Firefox was started with the test-only env ' + q('MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1') + ' so WebDriver BiDi may evaluate the extension popup page (Firefox system-access gate); no product code or pref was changed for this.');
@@ -515,7 +523,7 @@ function writeOutputs() {
   add('- Firefox stderr tail: ' + q(String(foxStderr || '').slice(-500)));
   add('- Engine stderr tail: ' + q(String(engStderr || '').slice(-300)));
   add('');
-  fs.writeFileSync(OUT, L.join('\n') + '\n');
+  fs.writeFileSync(OUT, sanitizeText(L.join('\n')) + '\n');
 }
 
 async function cleanup() {

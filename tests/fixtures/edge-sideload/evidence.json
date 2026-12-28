@@ -1,0 +1,103 @@
+{
+  "startedAt": "2026-12-28T17:01:30.776Z",
+  "command": "node tests/browser_matrix_edge.mjs",
+  "errors": [],
+  "extension": {
+    "dir": "ext\\dist\\chrome",
+    "manifestSha256": "bb4408591e3c9785b9663ad605a6cf00a8ff4cd04fbf3c966d299271c2e8f41d",
+    "version": "0.3.0",
+    "derivedId": "caggjiglglibaojhnehgfphmopcmapab"
+  },
+  "binaries": {
+    "edge": {
+      "path": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+      "version": "159.0.4402.78"
+    },
+    "engine": {
+      "path": "build\\BloodIDM.exe",
+      "sha256": "b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9",
+      "bytes": 2621440
+    }
+  },
+  "registry": {
+    "key": "HKCU\\Software\\Microsoft\\Edge\\NativeMessagingHosts\\com.bloodidm.nmh",
+    "before": "",
+    "manifest": "nmh\\manifests\\com.bloodidm.nmh.chrome.json",
+    "swappedForTest": true
+  },
+  "engine": {
+    "pid": 21832,
+    "port": 55387
+  },
+  "edge": {
+    "browser": "Edg/159.0.4402.78",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+    "loadUnpacked": {
+      "id": "caggjiglglibaojhnehgfphmopcmapab"
+    },
+    "extensionIdReturned": "caggjiglglibaojhnehgfphmopcmapab",
+    "runtime": {
+      "id": "caggjiglglibaojhnehgfphmopcmapab",
+      "name": "Blood IDM",
+      "version": "0.3.0"
+    },
+    "popupTab": "05681DE728A24B84DCE8C53A9A5FFAC9"
+  },
+  "nativeHello": {
+    "v": 1,
+    "id": "edge-hello",
+    "type": "response",
+    "ok": true,
+    "result": {
+      "protocol": 1,
+      "host": {
+        "name": "blood-nmh",
+        "version": "1.0.0"
+      },
+      "engine": {
+        "status": "ready",
+        "version": "1.0.0"
+      }
+    }
+  },
+  "takeover": {
+    "url": "https://cdn.jsdelivr.net/npm/jquery@3.7.1/package.json",
+    "reference": {
+      "status": 200,
+      "bytes": 3782,
+      "sha256": "e0a7941d62e473baba3d7e470bbf232d56736a189369674d6353e001a562f33c",
+      "chain": [
+        {
+          "status": 200,
+          "host": "cdn.jsdelivr.net"
+        }
+      ]
+    },
+    "events": {
+      "created": true,
+      "paused": true,
+      "interrupted": true
+    },
+    "engine": {
+      "id": "1",
+      "state": "complete",
+      "bytesDone": 3782,
+      "error": null,
+      "ms": 434
+    },
+    "file": {
+      "path": "tests\\fixtures\\edge-sideload\\Downloads\\BloodIDM\\Other\\package.json",
+      "bytes": 3782,
+      "sha256": "e0a7941d62e473baba3d7e470bbf232d56736a189369674d6353e001a562f33c"
+    },
+    "pass": true
+  },
+  "gates": {
+    "edgeSideloadId": true,
+    "nativeHelloReady": true,
+    "takeover": true,
+    "overall": true
+  },
+  "finishedAt": "2026-12-28T17:01:35.930Z",
+  "ok": true
+}

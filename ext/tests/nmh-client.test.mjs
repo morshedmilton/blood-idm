@@ -76,7 +76,7 @@ function harness({ clientName = 'blood-ext-chrome' } = {}) {
   return { client, ports, connectCalls, timers, port: () => ports[ports.length - 1] };
 }
 
-function helloResponse(id, status = 'ready', version = '1.0.0') {
+function helloResponse(id, status = 'ready', version = '0.3.0') {
   return {
     v: 1,
     id,
@@ -100,11 +100,11 @@ test('hello is sent first on a new port; requests correlate by id and follow §4
   assert.equal(hello.v, 1);
   assert.equal(hello.type, 'request');
   assert.equal(hello.method, 'hello');
-  assert.deepEqual(hello.params, { client: { name: 'blood-ext-firefox', version: '1.0.0' } });
+  assert.deepEqual(hello.params, { client: { name: 'blood-ext-firefox', version: '0.3.0' } });
   port.deliver(helloResponse(hello.id));
   await settle();
   assert.equal(h.client.status, 'ready');
-  assert.equal(h.client.engineVersion, '1.0.0');
+  assert.equal(h.client.engineVersion, '0.3.0');
   assert.equal(h.client.helloDone, true);
   assert.equal(port.posted.length, 2);
   const req = port.posted[1];

@@ -19,10 +19,10 @@ for the owner's packaging / release actions.
 2. Zip the **contents** of `ext\dist\chrome` so `manifest.json` sits at the zip root:
 
    ```powershell
-   Compress-Archive -Path ext\dist\chrome\* -DestinationPath dist\blood-idm-extension-chromium-v0.2.0.zip
+   Compress-Archive -Path ext\dist\chrome\* -DestinationPath dist\BloodIDM-Extension-Chrome-v0.3.0.zip
    ```
 
-   Verify with `tar -tf dist\blood-idm-extension-chromium-v0.2.0.zip` that `manifest.json` is at the
+   Verify with `tar -tf dist\BloodIDM-Extension-Chrome-v0.3.0.zip` that `manifest.json` is at the
    top level, not inside a folder.
 3. Attach the zip to the GitHub Release for the version (owner action; release asset URL is a
    placeholder until the release is published):
@@ -63,6 +63,25 @@ the zip.
 
 - No Chrome Web Store listing, no store review, no automatic updates.
 - Chrome/Brave/Vivaldi may show developer-mode / unpacked-extension warnings; that is expected.
-- The unpacked extension's ID and the native-messaging host allowlist must be settled before
-  release — see `README.md` open gaps (PK gate).
+- Extension ID is pinned by the manifest `key` to `caggjiglglibaojhnehgfphmopcmapab` (matches the native host allowlist); Firefox uses permanent ID `{bd2f9483-8522-42f4-a849-9ae97a8a22d8}`.
 - Windows 10/11 x64 only (the native messaging host is Windows-only).
+
+## v0.3.0 package, screenshots and privacy
+
+- Package: `dist/BloodIDM-Extension-Chrome-v0.3.0.zip` — 194,510 B — sha256 `b5fcbe997c9249975d1b035250e2544c622d84049184260b18b0da6cc37c79f5` (same bytes as Edge upload).
+- Screenshots: `docs/screenshots/ext-popup.png` (840x1040) and `docs/screenshots/ext-confirm.png` (1120x1040), captured from the real extension UI by `ext/scripts/screenshots.mjs`.
+- Privacy policy: https://github.com/morshedmilton/blood-idm/blob/main/docs/store-listing/privacy-policy.md
+- Regression: `logs/browser-matrix.md` — 19/20 real sites PASS (row 10 Cloudflare speed-test returned HTTP 403; E_DUPLICATE PASS; media badge 5/5; post-run rehash 19/19).
+
+## Optional Chrome Web Store listing ($5 owner choice only)
+
+Under the $0 plan this is **not required** (users load unpacked from the release zip). If the owner chooses to pay the one-time $5 fee:
+
+- Name: Blood IDM
+- Summary/description: reuse the AMO description in `firefox.md` (replace "Firefox" with "Chrome").
+- Category: Productivity; Language: English; Version 0.3.0.
+- Single purpose: "Hand browser downloads and page media to the local Blood IDM download manager."
+- Permissions justifications: same table as `edge.md` (Edge/Chrome share MV3 permission set).
+- Data disclosures: no data collected/transmitted to developer or third parties; no remote code.
+- Upload: `dist/BloodIDM-Extension-Chrome-v0.3.0.zip`; screenshots: `docs/screenshots/ext-popup.png`, `docs/screenshots/ext-confirm.png` (1280x800 store frames can be padded from these; check current CWS size rules).
+- Privacy policy: same URL as above.

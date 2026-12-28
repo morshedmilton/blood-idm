@@ -57,12 +57,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const nowIso = () => new Date().toISOString();
 function sha256File(p) { return crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex'); }
 function walk(dir, out = []) { if (!fs.existsSync(dir)) return out; for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const p = path.join(dir, e.name); if (e.isDirectory()) walk(p, out); else out.push(p); } return out; }
+const rel = (p) => { const r = path.relative(ROOT, p); return r && !r.startsWith('..') ? r : p; };
+// Written evidence and logs must not carry machine-specific absolute paths.
+const sanitizeText = (s) => String(s).replaceAll(ROOT, '.').replaceAll(ROOT.replaceAll('\\', '/'), '.').replaceAll(os.homedir(), '<home>').replaceAll(os.homedir().replaceAll('\\', '/'), '<home>');
+const scrub = (v) => Array.isArray(v) ? v.map(scrub) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, scrub(x)])) : typeof v === 'string' ? sanitizeText(v) : v;
 function sh(cmd, args, opts = {}) { return spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, ...opts }); }
 function baseEnv() {
   const e = { ...process.env };
   if (!e.SystemRoot) e.SystemRoot = 'C:\\WINDOWS';
   if (!e.windir) e.windir = e.SystemRoot;
-  if (!e.USERPROFILE) e.USERPROFILE = 'C:\\Users\\morsh';
+  if (!e.USERPROFILE) e.USERPROFILE = os.homedir();
   if (!e.LOCALAPPDATA) e.LOCALAPPDATA = path.join(e.USERPROFILE, 'AppData', 'Local');
   if (!e.APPDATA) e.APPDATA = path.join(e.USERPROFILE, 'AppData', 'Roaming');
   if (!e.TEMP) e.TEMP = path.join(e.USERPROFILE, 'AppData', 'Local', 'Temp');
@@ -439,9 +443,9 @@ function writeOutputs() {
   const rowsRun = evidence.rows;
   const g = gateSummary(rowsRun);
   const full = rowsRun.length === ROWS.length;
-  fs.writeFileSync(EVID, JSON.stringify(evidence, null, 2));
+  fs.writeFileSync(EVID, JSON.stringify(scrub(evidence), null, 2));
   const L = [];
-  L.push('# PK-2 browser takeover matrix - 20 real sites');
+  L.push('# PK-2 browser takeover matrix - 20 real sites (v0.3.0 final)');
   L.push('');
   L.push('Status: ' + (full ? 'complete' : 'IN PROGRESS (' + rowsRun.length + '/' + ROWS.length + ' rows)') + ' - updated ' + nowIso());
   L.push('');
@@ -451,10 +455,10 @@ function writeOutputs() {
   L.push('');
   L.push('- Browser: ' + (evidence.chrome ? evidence.chrome.browser : 'not launched') + ' (headless=new, real Chrome from ' + q('C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe') + '), isolated ' + q('--user-data-dir') + ' under ' + q('tests/fixtures/pk-matrix/run/chrome-profile') + ' (removed after the run unless --keep-profile).');
   L.push('- Extension: unpacked ' + q('ext/dist/chrome') + ', loaded with CDP ' + q('Extensions.loadUnpacked') + ' (required on Chrome 137+: ' + q('--load-extension') + ' is ignored by branded Chrome). Manifest key derived ID ' + q(evidence.binaries.extension.derivedId) + '; CDP returned ' + q(String(evidence.chrome && evidence.chrome.extensionIdReturned)) + '.');
-  L.push('- Native host: ' + q(NMH) + ' (sha256 ' + q(evidence.binaries.nmh.sha256) + ', ' + evidence.binaries.nmh.bytes + ' bytes) - resolved from the repo manifest ' + q(REPO_MANIFEST) + ' (path ' + q(evidence.registry && evidence.registry.hostFromManifest || '') + '), the manifest the HKCU key points to.');
-  L.push('- Engine: ' + q(ENGINE) + ' (sha256 ' + q(evidence.binaries.engine.sha256) + ', ' + evidence.binaries.engine.bytes + ' bytes), started elevated (inherits the admin test runner token) with LOCALAPPDATA=<run>/LocalAppData and USERPROFILE=<run>, so engine data and downloads (<run>/Downloads/BloodIDM/...) are isolated.');
-  L.push('- api.json ACL (read-only audit, no harness grant): ' + q(String((evidence.engine && evidence.engine.apiAcl && evidence.engine.apiAcl.output) || '').replace(/\s+/g, ' ')));
-  L.push('- HKCU registry: NOT modified. ' + q(REG_KEY) + ' points at repo manifest ' + q(REPO_MANIFEST) + ' before and after the run; the real host ' + q(NMH) + ' is used. No harness proxy.');
+  L.push('- Native host: ' + q(rel(NMH)) + ' (sha256 ' + q(evidence.binaries.nmh.sha256) + ', ' + evidence.binaries.nmh.bytes + ' bytes) - resolved from the repo manifest ' + q(rel(REPO_MANIFEST)) + ' (path ' + q(rel(evidence.registry && evidence.registry.hostFromManifest || '')) + '), the manifest the HKCU key points to.');
+  L.push('- Engine: ' + q(rel(ENGINE)) + ' (sha256 ' + q(evidence.binaries.engine.sha256) + ', ' + evidence.binaries.engine.bytes + ' bytes), started elevated (inherits the admin test runner token) with LOCALAPPDATA=<run>/LocalAppData and USERPROFILE=<run>, so engine data and downloads (<run>/Downloads/BloodIDM/...) are isolated.');
+  L.push('- api.json ACL (read-only audit, no harness grant): ' + q(sanitizeText(String((evidence.engine && evidence.engine.apiAcl && evidence.engine.apiAcl.output) || '').replace(/\s+/g, ' '))));
+  L.push('- HKCU registry: NOT modified. ' + q(REG_KEY) + ' points at repo manifest ' + q(rel(REPO_MANIFEST)) + ' before and after the run; the real host ' + q(rel(NMH)) + ' is used. No harness proxy.');
   L.push('- Chrome launch: temporary Scheduled Task ' + q(CHROME_TASK) + ' with /RL LIMITED /IT launches Chrome with a Medium-integrity token (Administrators deny-only, de-elevated); the task launcher sets LOCALAPPDATA to the isolated run dir, which the native host inherits (USERPROFILE/TEMP inherited). No env proxy, no ACL grant, no registry override.');
   L.push('');
   L.push('## Gate summary');
