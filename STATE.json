@@ -1,7 +1,7 @@
 {
   "project": "blood-idm",
   "phase": "v0.3.0-public",
-  "currentTask": "v0.3.0 PUBLIC LAUNCH: T0-T7 done; T8 in progress (v0.3.0 published, independent verifier running, full matrix running)",
+  "currentTask": "v0.3.0 PUBLIC LAUNCH COMPLETE (T0-T8 done, independent verifier PASS 95/100; T4 fallback cap 15/20)",
   "gates": {
     "P0": "done",
     "PA": "done",
@@ -29,11 +29,12 @@
     "G8": "done",
     "G9": "done"
   },
-  "lastGreenCommit": "d12274c",
+  "lastGreenCommit": "ee8f16b",
   "updated": "2026-12-29",
   "blockers": [
     "Owner-only: submit extensions to Firefox AMO and Edge Add-ons ($0 plan); Chrome/Brave/Vivaldi get zip + Load unpacked.",
-    "Optional owner: Chrome Web Store $5, code-signing certificate (binaries unsigned), fresh Windows VM test."
+    "Optional owner: Chrome Web Store $5, code-signing certificate (binaries unsigned), fresh Windows VM test.",
+    "Optional admin cleanup: leftover BloodFreshTmp* temp profiles from fresh-profile tests."
   ],
   "hashes": {
     "BloodIDM_exe": {
@@ -122,7 +123,7 @@
       "T5": "done",
       "T6": "done",
       "T7": "done",
-      "T8": "in_progress"
+      "T8": "done"
     },
     "release": {
       "version": "0.3.0",
@@ -138,7 +139,16 @@
         "blood-nmh.exe",
         "BloodIDM-Shell.exe"
       ]
-    }
+    },
+    "verifier": "logs/verifier-v0.3.0.md — PASS 95/100 (commit 4c3f0a1)",
+    "finalReport": "logs/FINAL-REPORT-v0.3.0.md",
+    "fullMatrix": "logs/full-matrix.md — PASS 12/12, 365.0 s (final tree, commit ee8f16b logs)",
+    "score": {
+      "total": 95,
+      "max": 100,
+      "gap": "T4 fallback 15/20 (BloodUI blocked by Blood 0.0.25 caps + no LICENSE)"
+    },
+    "updated": "2026-12-29"
   },
   "v03Hashes": {
     "BloodIDM-Setup-0.3.0.exe": {
