@@ -4,10 +4,9 @@ All notable changes to Blood IDM are recorded in this file. The format is based 
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.3.0] — public launch (in progress)
+## [0.3.0] — public launch (released 2026-12-29)
 
-Work in progress on the v0.3.0 "public launch" tasks (T0–T8). Only verified items are listed; later entries are
-added by each team as its evidence lands under `logs/`.
+v0.3.0 "public launch" tasks T0–T8 complete. Public release: https://github.com/morshedmilton/blood-idm/releases/tag/v0.3.0
 
 ### Added
 - **T2 — brand assets.** Blood-drop logo set in `assets/logo/` (favicons 16–64, app icons 256/512/1024/4K,
@@ -39,6 +38,14 @@ added by each team as its evidence lands under `logs/`.
   present); Blood deps `tls` + `tls.io` pinned to upstream tag `v0.0.25` in `package.lock`.
 
 [0.3.0]: https://github.com/morshedmilton/blood-idm/releases/tag/v0.3.0
+
+### v0.3.0 launch additions (T3–T6, T8)
+- **T3 — README + purge:** world-class English README (banner, badges, comparison table, real screenshots + GIF, benchmark chart, FAQ, roadmap) and repo-wide local-path purge with `tools/check-local-paths.mjs` gate (0 hits); repo topics set.
+- **T4 — glass UI (fallback, scored 15/20):** borderless shell + real Windows DWM Acrylic blur-behind, blood-red dark glass redesign, frameless titlebar; UI tests 73/73; ADR 0004 + `logs/ui-native.md`. BloodUI native rewrite blocked by Blood 0.0.25 package capability checks and no upstream LICENSE.
+- **T5 — self-contained installer v0.3.0:** bundles .NET 10 self-contained shell + WebView2 Fixed Version 159.0.4402.78, engine, NMH, UI, extensions; `/S` + `/quiet`, optional `/TASKS=autostart`, clean uninstall, Chrome/Firefox/Edge native host keys. Fresh-profile test 40/40 PASS (`logs/install-fresh-v03.md`).
+- **T6 — extension final:** Chrome/Edge v0.3.0 zip + Firefox v0.3.0 zip, store listings + privacy policy, Chrome 19/20 real-site matrix (one real-server Cloudflare 403), Firefox 5/5, Edge sideload PASS.
+- **T8 — release:** v0.3.0 published public with 7 assets; full matrix PASS 12/12 (365.0 s) on final tree; independent verifier `logs/verifier-v0.3.0.md`; final report `logs/FINAL-REPORT-v0.3.0.md`.
+
 ## [0.2.0] — `D` (published public)
 
 ### Added

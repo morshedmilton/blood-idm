@@ -1,7 +1,7 @@
 {
   "project": "blood-idm",
-  "phase": "v0.3.0-public-launch",
-  "currentTask": "v0.3.0 PUBLIC LAUNCH: T0/T1/T2/T7 done; T3/T4/T5/T6 in progress; T8 pending",
+  "phase": "v0.3.0-public",
+  "currentTask": "v0.3.0 PUBLIC LAUNCH: T0-T7 done; T8 in progress (v0.3.0 published, independent verifier running, full matrix running)",
   "gates": {
     "P0": "done",
     "PA": "done",
@@ -30,7 +30,7 @@
     "G9": "done"
   },
   "lastGreenCommit": "d12274c",
-  "updated": "2026-12-28",
+  "updated": "2026-12-29",
   "blockers": [
     "Owner-only: submit extensions to Firefox AMO and Edge Add-ons ($0 plan); Chrome/Brave/Vivaldi get zip + Load unpacked.",
     "Optional owner: Chrome Web Store $5, code-signing certificate (binaries unsigned), fresh Windows VM test."
@@ -117,12 +117,57 @@
       "T0": "done",
       "T1": "done",
       "T2": "done",
-      "T3": "in_progress",
-      "T4": "in_progress (fallback: DWM glass in /ui/ + shell; T4 cap 15/20)",
-      "T5": "in_progress",
-      "T6": "in_progress",
+      "T3": "done",
+      "T4": "done (fallback 15/20: DWM glass in /ui/ + shell; BloodUI blocked)",
+      "T5": "done",
+      "T6": "done",
       "T7": "done",
-      "T8": "pending"
+      "T8": "in_progress"
+    },
+    "release": {
+      "version": "0.3.0",
+      "tag": "v0.3.0",
+      "draft": false,
+      "url": "https://github.com/morshedmilton/blood-idm/releases/tag/v0.3.0",
+      "assets": [
+        "BloodIDM-Setup-0.3.0.exe",
+        "BloodIDM-Extension-Chrome-v0.3.0.zip",
+        "BloodIDM-Extension-Edge-v0.3.0.zip",
+        "BloodIDM-Extension-Firefox-v0.3.0.zip",
+        "BloodIDM.exe",
+        "blood-nmh.exe",
+        "BloodIDM-Shell.exe"
+      ]
+    }
+  },
+  "v03Hashes": {
+    "BloodIDM-Setup-0.3.0.exe": {
+      "bytes": 350238672,
+      "sha256": "9f8d6868af9ba41c4e70c1851105d34e326bfbfef4082e428cc52bed4933ff3a"
+    },
+    "BloodIDM.exe": {
+      "bytes": 2621440,
+      "sha256": "b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9"
+    },
+    "blood-nmh.exe": {
+      "bytes": 612864,
+      "sha256": "1312919baab2e59bfeb874fe001a8100b50c5176272c6f27a38f93919d2d5cda"
+    },
+    "BloodIDM-Shell.exe (bundled build BloodIDM-Shell-v03.exe)": {
+      "bytes": 50114779,
+      "sha256": "8ff1d713aa235c4eca2106e6f59f6a3ccca9218ba65eb995581679e381eedc58"
+    },
+    "BloodIDM-Extension-Chrome-v0.3.0.zip": {
+      "bytes": 194510,
+      "sha256": "b5fcbe997c9249975d1b035250e2544c622d84049184260b18b0da6cc37c79f5"
+    },
+    "BloodIDM-Extension-Edge-v0.3.0.zip": {
+      "bytes": 194510,
+      "sha256": "b5fcbe997c9249975d1b035250e2544c622d84049184260b18b0da6cc37c79f5"
+    },
+    "BloodIDM-Extension-Firefox-v0.3.0.zip": {
+      "bytes": 194270,
+      "sha256": "d3643924defcd931e8c51a859cdd27dd1c02a1e4aa16dced15201e28eb28e4ad"
     }
   }
 }
