@@ -1,6 +1,8 @@
-# Blood IDM v0.2.0 — draft release notes
+# Blood IDM v0.2.0 — public release notes
 
-> Status: **final draft, not published** — tag `v0.2.0` and the draft GitHub release with final assets are ready; publishing is the owner's action.
+**Blood IDM** is a free, open-source (Apache-2.0) download manager for Windows 10/11, with a native Blood download engine, browser takeover (Chrome/Firefox/Edge), multi-connection acceleration, pause/resume, speed limits and a local loopback UI.
+
+> Status: **published** — tag `v0.2.0`.
 > Date: 2026-12-28 · Windows 10/11 x64 · Chrome + Firefox
 
 ## Highlights
@@ -15,7 +17,7 @@
 - **Security follow-ups:** P2 triage completed; H-03, H-07, H-09 fixed; H-04/H-05/H-06 accepted WONTFIX with reasons; H-08 resolved by the shell with the ADR 0003 exception caveat.
 
 ## Install
-1. Download `BloodIDM-Setup-0.2.0.exe` from the GitHub release assets (owner publishes the draft).
+1. Download `BloodIDM-Setup-0.2.0.exe` from the GitHub release assets.
 2. Verify SHA-256 (below), then run the installer. It installs per-machine to `C:\Program Files\Blood IDM` (admin required), ships `BloodIDM.exe` (engine), `BloodIDM-Shell.exe` (desktop), `blood-nmh.exe`, UI assets and Chrome/Firefox extension files.
 3. Start **Blood IDM** from the Start Menu/Desktop shortcut (launches `BloodIDM-Shell.exe`), or run `BloodIDM.exe --ui ui` for the CLI/engine + loopback UI.
 4. Load the extension: Chrome/Brave/Vivaldi via `chrome://extensions` -> Developer mode -> Load unpacked -> `<install>\ext\chrome` (or the v0.2.0 extension zip); Firefox via AMO (owner submission) or temporary add-on from `<install>\ext\firefox`.
@@ -57,8 +59,8 @@ This release is **not code-signed**: `Get-AuthenticodeSignature` reports `NotSig
 - **Build environment:** native Blood linking needs the vendored CRT shim (`tools/crt-shim/`) + Windows Kits 10 x64 SDK + LLVM clang; use `scripts\native.cmd`. Bare `blood test` does not set `LIB`/`INCLUDE`. VS Build Tools are not required. CI Windows job needs the standard windows-latest image; Ubuntu CI runs `blood check` only (VM engine refuses host-effect tests on Linux).
 - **Unsigned binaries** — SmartScreen unknown-publisher warning; code signing is an optional owner action.
 
-## Owner actions before/at publish
-1. **Publish the draft release** (`docs/OWNER-ACTIONS.md`): https://github.com/morshedmilton/blood-idm/releases/tag/v0.2.0 — `gh release edit v0.2.0 --draft=false`. Do not publish before checking assets match the SHA-256 table above.
+## Next steps after publish
+1. ~~Publish the release~~ — done (public at https://github.com/morshedmilton/blood-idm/releases/tag/v0.2.0).
 2. Confirm or reject **ADR 0003** (.NET shell exception).
 3. **Re-enable Windows Firewall** (currently OFF): `netsh advfirewall set allprofiles state on`.
 4. Submit extensions to **Firefox AMO** and **Edge Add-ons** (free plan); Chromium users get the zip.

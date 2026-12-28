@@ -1,7 +1,7 @@
 {
   "project": "blood-idm",
-  "phase": "v0.2.0-final",
-  "currentTask": "G1-G9 complete; draft release with final assets ready; owner actions remain (publish, ADR 0003 decision, firewall, store submissions)",
+  "phase": "v0.3.0-public-launch",
+  "currentTask": "v0.3.0 PUBLIC LAUNCH: T0/T1 complete (v0.2.0 public); T2-T7 in parallel teams",
   "gates": {
     "P0": "done",
     "PA": "done",
@@ -32,11 +32,8 @@
   "lastGreenCommit": "d12274c",
   "updated": "2026-12-28",
   "blockers": [
-    "Owner-only: publish the v0.2.0 draft GitHub release (tag v0.2.0, 3 final assets, isDraft=true): https://github.com/morshedmilton/blood-idm/releases/tag/v0.2.0 — gh release edit v0.2.0 --draft=false",
-    "Owner-only: confirm or reject ADR 0003 (.NET 10 WinForms + WebView2 shell exception to ADR 0001); see docs/adr/0003-webview2-shell-host-exception.md.",
-    "Owner-only: Windows Firewall is OFF for all profiles on this machine — run (admin): netsh advfirewall set allprofiles state on",
-    "Owner-only: submit extensions to Firefox AMO and Edge Add-ons ($0 plan); Chrome/Brave/Vivaldi get zip + Load unpacked — docs/store-listing/owner-actions.md.",
-    "Optional owner: Chrome Web Store $5, code-signing certificate (binaries unsigned), fresh Windows VM test; leftover BloodFreshTmp* test profiles need admin logoff/removal (not a product defect)."
+    "Owner-only: submit extensions to Firefox AMO and Edge Add-ons ($0 plan); Chrome/Brave/Vivaldi get zip + Load unpacked.",
+    "Optional owner: Chrome Web Store $5, code-signing certificate (binaries unsigned), fresh Windows VM test."
   ],
   "hashes": {
     "BloodIDM_exe": {
@@ -84,14 +81,46 @@
   "release": {
     "version": "0.2.0",
     "tag": "v0.2.0",
-    "draft": true,
+    "draft": false,
     "draftUrl": "https://github.com/morshedmilton/blood-idm/releases/tag/v0.2.0",
     "assets": [
       "BloodIDM-Setup-0.2.0.exe",
       "BloodIDM-Extension-Chrome-v0.2.0.zip",
-      "BloodIDM-Extension-Firefox-v0.2.0.zip"
+      "BloodIDM-Extension-Firefox-v0.2.0.zip",
+      "BloodIDM.exe",
+      "blood-nmh.exe",
+      "BloodIDM-Shell.exe"
     ],
-    "installerSha256": "e68b30b5486d01eb4a5be5de118c8e78fe3cea7408c816507519e408060e5fd7"
+    "installerSha256": "e68b30b5486d01eb4a5be5de118c8e78fe3cea7408c816507519e408060e5fd7",
+    "url": "https://github.com/morshedmilton/blood-idm/releases/tag/v0.2.0",
+    "published": true
   },
-  "lastGreenCommitNote": "d12274c was the last test-green/evidence commit (verifier report + state); later commits are doc wording/state notes only; tag v0.2.0 is moved to final doc commit. All test evidence remains logs/full-matrix.md + logs/browser-matrix.md on final binaries."
+  "lastGreenCommitNote": "d12274c was the last test-green/evidence commit (verifier report + state); later commits are doc wording/state notes only; tag v0.2.0 is moved to final doc commit. All test evidence remains logs/full-matrix.md + logs/browser-matrix.md on final binaries.",
+  "v03": {
+    "phase": "v0.3.0-public-launch",
+    "started": "2026-12-28",
+    "completed": {
+      "T0": "pass (logs/t0-reverify.md)",
+      "T1": "pass (logs/t1-publish.md)"
+    },
+    "inProgress": [
+      "T2",
+      "T3",
+      "T4",
+      "T5",
+      "T6",
+      "T7"
+    ],
+    "tasks": {
+      "T0": "done",
+      "T1": "done",
+      "T2": "in_progress",
+      "T3": "in_progress",
+      "T4": "in_progress",
+      "T5": "in_progress",
+      "T6": "in_progress",
+      "T7": "in_progress",
+      "T8": "pending"
+    }
+  }
 }
