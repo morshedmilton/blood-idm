@@ -1,0 +1,6 @@
+2026-12-28 23:23:27.798 engine-stdout Blood IDM ready at http://127.0.0.1:50777/ui/
+2026-12-28 23:23:27.887 engine-ready pid=29868 port=50777
+2026-12-28 23:23:28.184 tray-icon-created
+2026-12-28 23:23:28.189 glass=dwm-system-backdrop acrylic=true
+2026-12-28 23:23:28.478 webview-ready origin=http://127.0.0.1:50777
+2026-12-28 23:23:28.539 navigation-completed success=True
