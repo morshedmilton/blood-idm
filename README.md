@@ -1,217 +1,255 @@
 <p align="center">
-  <img src="ui/assets/logo-512.png" alt="Blood IDM" width="140">
+  <img src="assets/logo/banner-1280x640.png" alt="Blood IDM banner" width="760">
 </p>
 
 <h1 align="center">Blood IDM</h1>
 
-<p align="center">Free, open-source, IDM-class download manager for Windows — core engine written 100% in Blood.</p>
+<p align="center">
+  <strong>Free, open-source, IDM-class download manager for Windows</strong><br>
+  A 100% Blood-language download engine, browser takeover, and a glass UI — no ads, no telemetry, no license fee.
+</p>
 
-- Repository: <https://github.com/morshedmilton/blood-idm>
-- License: [Apache License 2.0](LICENSE)
-- Platform: Windows 10 (22H2+) / 11 x64 · Chrome + Firefox · current release **v0.2.0** (draft; owner publishes)
+<p align="center">
+  <a href="https://github.com/morshedmilton/blood-idm/actions/workflows/ci.yml"><img src="https://github.com/morshedmilton/blood-idm/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="Apache-2.0 license"></a>
+  <a href="https://github.com/morshedmilton/blood-idm/releases"><img src="https://img.shields.io/github/v/release/morshedmilton/blood-idm?sort=semver" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D4?logo=windows&logoColor=white" alt="Windows 10/11 x64">
+  <img src="https://img.shields.io/badge/core-100%25%20Blood-d41f36" alt="100% Blood core">
+</p>
 
-Blood IDM is a segmented download manager. A small Blood engine downloads files over HTTP/HTTPS with
-multiple connections (up to 16), splits segments while a transfer runs, resumes after pause or
-crash, and serves a glassmorphism web UI and a local JSON-RPC API on `127.0.0.1`. Chrome and
-Firefox extensions catch browser downloads, report videos/audio on pages, and pass them to the
-engine through a native messaging host (also written in Blood).
+<p align="center">
+  <a href="https://github.com/morshedmilton/blood-idm/releases/download/v0.2.0/BloodIDM-Setup-0.2.0.exe"><img src="https://img.shields.io/badge/Download-BloodIDM--Setup--0.2.0.exe-d41f36?style=for-the-badge&logo=windows&logoColor=white" alt="Download BloodIDM-Setup-0.2.0.exe"></a>
+  <a href="https://github.com/morshedmilton/blood-idm/releases"><img src="https://img.shields.io/badge/All%20releases-GitHub-181717?style=for-the-badge&logo=github&logoColor=white" alt="All releases"></a>
+</p>
+
+> **Status:** v0.2.0 is the current public release (Windows installer + Chrome/Firefox extension zips). v0.3.0 launch polish is in progress on `main`.
+
+---
+
+## Table of contents
+
+- [Why Blood IDM](#why-blood-idm)
+- [Screenshots](#screenshots)
+- [Features](#features)
+- [Speed benchmark](#speed-benchmark)
+- [Install](#install)
+- [Browser extension setup](#browser-extension-setup)
+- [FAQ](#faq)
+- [Roadmap](#roadmap)
+- [Contributing](#contributing)
+- [License](#license)
+
+## Why Blood IDM
+
+- **$0 and open source** — Apache-2.0, every line on GitHub.
+- **100% Blood core** — the download engine, native messaging host and local API server are written in Blood. No C/C++/Node core logic.
+- **Segmented downloads** — up to 16 parallel connections, dynamic segment splitting, pause/resume and crash recovery.
+- **Browser takeover** — Chrome, Edge, Firefox (and other Chromium browsers) hand downloads to the engine via native messaging.
+- **Local and private** — the API listens on loopback with a per-start bearer token; the UI is served from the same origin; no analytics, no remote calls.
+- **No ads, no upsells, no bundled offers.**
+
+| | **Blood IDM** | Internet Download Manager (IDM) | Free Download Manager (FDM) |
+|---|---|---|---|
+| Price | **$0** | Paid license (trial) | Free |
+| Source code | **Open source (Apache-2.0)** | Closed, proprietary | Closed, proprietary |
+| Download engine | **100% Blood** | Proprietary | Proprietary |
+| Platform (desktop) | Windows 10/11 x64 | Windows | Windows, macOS, Linux |
+| Browser takeover | Chrome, Edge, Firefox (sideload / store pack) | Yes | Yes |
+| Ads / bundled offers | **None** | None | None in core app |
+| Telemetry | **None** | — | — |
+
+<sub>Comparison reflects publicly listed product information at the time of writing; competitors may change. Blood IDM is an independent clean-room project and is not affiliated with, endorsed by, or derived from IDM or FDM.</sub>
+
+## Screenshots
+
+### Glass UI (v0.3 redesign, in progress)
+
+| Glass UI — main window | Glass UI — window state |
+|---|---|
+| ![Blood IDM glass UI main](docs/screenshots/ui-glass-main.png) | ![Blood IDM glass UI page](docs/screenshots/ui-glass-page.png) |
+
+Real screenshots from the running Blood IDM desktop app (v0.2.0 WebView2 shell):
+
+| Dashboard | Active downloads |
+|---|---|
+| ![Dashboard](docs/screenshots/ui-dashboard.png) | ![Active downloads](docs/screenshots/ui-active-download.png) |
+| **Completed** | **Categories** |
+| ![Completed](docs/screenshots/ui-completed.png) | ![Categories](docs/screenshots/ui-categories.png) |
+| **Scheduler** | **Settings** |
+| ![Scheduler](docs/screenshots/ui-scheduler.png) | ![Settings](docs/screenshots/ui-settings.png) |
+
+### UI walkthrough (animated)
+
+![Blood IDM UI walkthrough](docs/screenshots/ui-walkthrough.gif)
+
+<sub>Animated walkthrough of the real app screens, captured from the running desktop app.</sub>
 
 ## Features
 
-**Download engine (Blood, `engine/`)**
-- Segmented HTTP/HTTPS download engine (TLS 1.3, system trust store): up to 16 connections, dynamic segment splitting, single-range fallback when a server ignores `Range`.
-- Resume after pause or kill: per-job `.bloodpart` state, change detection (ETag / Last-Modified / size), part files, atomic assembly into the destination file.
-- Retry with bounded backoff, connect/idle timeouts, redirect following (secrets dropped on cross-origin redirects), `Content-Disposition` filename parsing, chunked framing, Basic auth pass-through.
-- Speed limit (global and per-job), per-site connection caps, disk-space preflight.
-- Queues with concurrency limits and a scheduler (start/stop time, weekday mask, one-time date, repeat, retry cap).
-- Rolling traffic quota (per-minute buckets, 24 h window), categories by extension + site pattern, duplicate-URL guard, atomic replace at final rename.
-- Crash recovery: `state.json` index with quarantine of corrupt files, jobs re-derived from temp dirs, orphan sweep logged to `engine.log`.
-- Single instance per user (`%LOCALAPPDATA%\BloodIDM\api.json` + alive-pid + authenticated `ping`).
+| Area | What you get | Evidence |
+|---|---|---|
+| **Download engine** | HTTP/HTTPS segmented downloads, up to 16 connections, dynamic splitting, Range fallback, redirects, chunked transfer, Basic auth pass-through, `Content-Disposition` filenames | [`engine/`](engine/), [`logs/full-matrix.md`](logs/full-matrix.md) |
+| **Resume & recovery** | Per-job `.bloodpart` + part files, ETag/Last-Modified/size change detection, atomic final rename, crash recovery from `state.json` + temp dirs, corrupt index quarantine | [`docs/specs/engine-spec.md`](docs/specs/engine-spec.md) |
+| **Queues & scheduling** | Queue concurrency limits, start/stop time, weekday mask, one-time date, repeat, retry cap, per-site connection caps | [`docs/specs/FRD.md`](docs/specs/FRD.md) |
+| **Traffic control** | Global and per-job speed limit, rolling quota (per-minute buckets, 24 h window), categories by extension and site | [`logs/g4-tls.md`](logs/g4-tls.md) |
+| **Local API** | JSON-RPC 2.0 on loopback with per-start 64-hex bearer token, constant-time token check, exact Host check, loopback Origin guard, CSP on UI responses | [`engine/api/`](engine/api/) |
+| **Native messaging host** | `blood-nmh.exe`: stdio framing, protocol v1 envelope validation, version handshake, caller allowlist | [`nmh/`](nmh/) |
+| **Browser extension** | Chrome MV3 + Firefox MV3 from one source: download takeover, page media detection (`video`/`audio`, HLS `.m3u8`, DASH `.mpd`), badge + popup list, context menus, address guard (http/https only, no localhost/private ranges), host-only cookies | [`logs/browser-matrix.md`](logs/browser-matrix.md), [`logs/firefox-runtime.md`](logs/firefox-runtime.md) |
+| **Glass UI** | Dark glassmorphism frontend, dashboard, queue, speed graph, settings, keyboard navigation, reduced motion, WCAG AA contrast tests | [`ui/`](ui/) |
+| **TLS** | HTTPS via TLS 1.3 with the system trust store | [`docs/KNOWN-LIMITATIONS.md`](docs/KNOWN-LIMITATIONS.md) |
 
-**Local API and UI server (`engine/api/`)**
-- JSON-RPC 2.0 over loopback `POST /rpc` with a fresh 64-hex token per start, constant-time token check, exact `Host` check and loopback `Origin` guard.
-- Serves the static UI on `GET /ui/…` from the same listener (path-traversal safe, CSP header, no token needed).
-- Queue, job, category, settings, quota and media methods used by the extension host and the UI.
+### How it fits together
 
-**Native messaging host (Blood, `nmh/`)**
-- `blood-nmh.exe`: stdio framing (4-byte length, 1 MiB cap), protocol v1 envelope validation, version handshake, engine bridge over the local API, caller allowlist.
+```text
+Browser extension ──native messaging──▶ blood-nmh.exe ──loopback JSON-RPC──▶ BloodIDM.exe
+                                                                               │
+                                   http(s) segmented transfers, queue, store ◀─┘
+                                            │
+                                            ▼
+                                   glass UI (WebView2 shell / browser tab)
+```
 
-**Browser extension (vanilla JS, `ext/`)**
-- One source tree built for Chrome MV3 and Firefox MV3.
-- Browser download takeover: pauses the browser download, adds the job to the engine, cancels or resumes the browser download based on the engine reply.
-- Page media detection: `<video>`/`<audio>`/`<source>` elements plus response-header observation for `video/*`, `audio/*`, `.m3u8`, `.mpd`; badge count and popup list.
-- Context menus: "Download with Blood IDM" and "Download all links…" (pre-checked list, 200-item cap, per-item results).
-- Address guard: http/https only, rejects localhost, loopback, private and reserved addresses; host-only cookies; no token or port knowledge in the extension.
+## Speed benchmark
 
-**Glass UI (`ui/`)**
-- Glassmorphism frontend (HTML/CSS/JS, no framework) consuming the local API: dashboard, queue view, per-file progress, speed graph, settings.
-- Design tokens, keyboard navigation, reduced-motion support and WCAG AA contrast covered by tests.
+![Blood IDM speed benchmark](docs/screenshots/benchmark-speed.png)
+
+1 GiB download, single run per configuration, engine v0.2.0 ([`logs/bench.md`](logs/bench.md)):
+
+| Protocol | Connections | Time | Throughput | Engine peak RAM |
+|---|---:|---:|---:|---:|
+| HTTP | 16 | 4.98 s | **205.8 MiB/s** | 10.1 MiB |
+| HTTP | 1 | 5.70 s | 179.8 MiB/s | 8.8 MiB |
+| HTTPS | 16 | 164.24 s | 6.2 MiB/s | 16.7 MiB |
+| HTTPS | 1 | 210.51 s | 4.9 MiB/s | 10.9 MiB |
+
+- HTTP was measured against a no-rate-cap loopback fixture; HTTPS ran over the public internet (ThinkBroadband 1 GB zip).
+- Throughput = payload bytes / wall time from `download.add` until terminal `job.status`. Reproduce with `node scripts/bench.mjs`.
+- HTTPS numbers depend on the network path and vary between runs.
 
 ## Install
 
-### Windows installer (unsigned)
+**Requirements:** Windows 10 (22H2 or later) or Windows 11, 64-bit.
 
-Run `dist\BloodIDM-Setup-0.2.0.exe` (built from `installer\bloodidm.iss` with Inno Setup 6). It installs
-to `C:\Program Files\Blood IDM` (per-machine, admin), ships the desktop shell (`BloodIDM-Shell.exe`),
-engine (`BloodIDM.exe`), native host, UI and extensions, adds Start Menu and Desktop shortcuts to the
-shell, and registers the native messaging host `com.bloodidm.nmh` for Chrome and Firefox under HKCU
-(`...\NativeMessagingHosts\com.bloodidm.nmh`) with manifests pointing at the installed
-`blood-nmh.exe`. Uninstalling removes the files, shortcuts and registry keys and asks whether to keep
-`%LOCALAPPDATA%\BloodIDM` user data (kept by default in a silent uninstall).
+### 1. One-click installer (recommended)
 
-The binaries are not code-signed yet, so Windows SmartScreen may warn. Defender on-demand scan results are in `logs/av-scan.md`; final SHA-256 hashes and evidence are in `docs/release-notes-v0.2.0.md` and `logs/FINAL-REPORT-v0.2.0.md`; release notes and known limitations are in [`docs/release-notes-v0.2.0.md`](docs/release-notes-v0.2.0.md) and `CHANGELOG.md`. To build the installer:
+1. Download **[BloodIDM-Setup-0.2.0.exe](https://github.com/morshedmilton/blood-idm/releases/download/v0.2.0/BloodIDM-Setup-0.2.0.exe)** (48,542,908 bytes).
+   - SHA-256: `e68b30b5486d01eb4a5be5de118c8e78fe3cea7408c816507519e408060e5fd7`
+2. Run it as administrator. It installs to `C:\Program Files\Blood IDM`, adds Start Menu and Desktop shortcuts, registers the native messaging host for Chrome and Firefox, and includes the engine, desktop shell, UI and native host.
+3. Launch **Blood IDM** from the Start Menu.
+
+Optional silent install: `BloodIDM-Setup-0.2.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART`.
+
+> **Unsigned build:** Windows SmartScreen may show an "unrecognized app" warning. Click **More info → Run anyway**, or verify the SHA-256 first:
+> ```powershell
+> Get-FileHash .\BloodIDM-Setup-0.2.0.exe -Algorithm SHA256
+> ```
+> Defender on-demand scan evidence: [`logs/av-scan.md`](logs/av-scan.md). Full artifact hashes: [`docs/release-notes-v0.2.0.md`](docs/release-notes-v0.2.0.md).
+
+### 2. Portable
+
+No separate portable ZIP is published for v0.2.0. The portable equivalent is the engine binary plus the `ui/` folder:
+
 ```bat
-"C:\Users\morsh\AppData\Local\Programs\Inno Setup 6\ISCC.exe" installer\bloodidm.iss
+build\BloodIDM.exe --ui ui
 ```
 
-### From source
+The engine prints `Blood IDM ready at http://127.0.0.1:<port>/ui/` and stores user data under `%LOCALAPPDATA%\BloodIDM`.
 
-Build from source:
+### 3. Build from source
 
-### Prerequisites
-- Windows 10 22H2 or 11, x64
-- Blood compiler — `blood 0.0.25` (checked-in builds; `blood check` passes)
-- Windows SDK + MSVC C++ libs (or the local CRT shim described in `BLOCKED.md`) and LLVM/clang at `C:\Program Files\LLVM\bin\clang.exe`; `scripts\native.cmd` expects the MSVC Build Tools paths
-- Node.js 20+ (UI and extension tests, extension build)
+**Prerequisites**
+
+- Windows 10 22H2 / 11 x64
+- Blood compiler `0.0.25` (`blood check` should pass)
+- Windows SDK 10/11 x64 + LLVM/clang; the repo ships a CRT shim in `tools/crt-shim/` and `scripts/native.cmd` wires the include/lib paths (Visual Studio C++ workloads are not required)
+- Node.js 20+ (UI/extension tests and extension build)
 - Python 3 (1 GiB end-to-end gate)
+- .NET 10 SDK + Inno Setup 6 only if you rebuild the desktop shell / installer
 
-### Build
 ```bat
 cmd /c scripts\native.cmd build engine.app.main -o build\BloodIDM.exe
 cmd /c scripts\native.cmd build bloodidm.nmh.main -o build\blood-nmh.exe
-node ext\scripts\build.mjs
+node ext\scripts\build.mjs      :: -> ext\dist\chrome and ext\dist\firefox
 ```
 
-`scripts\native.cmd` loads the MSVC environment, sets `BLOOD_CC`, disables test cohorting
-(`BLOOD_TEST_COHORT=0`, avoids Windows Firewall prompts) and forces cold test verdicts
-(`BLOOD_NO_VERDICT_CACHE=1`). On machines without VS Build Tools C++ libs, point `LIB` at the
-local CRT shim + Windows SDK libs first (see `BLOCKED.md`); native `blood test` then links.
+Desktop shell (optional, .NET 10 SDK): `cmd /c scripts\shell-build.cmd` → `build\BloodIDM-Shell.exe`.<br>
+Installer (optional, Inno Setup 6): `ISCC.exe installer\bloodidm.iss` → `dist\BloodIDM-Setup-0.2.0.exe`.
 
-## Usage
-
-### 1. Start the engine
+**Run from source**
 
 ```bat
-build\BloodIDM.exe                  :: UI served from .\ui (relative to the current directory)
-build\BloodIDM.exe --ui <dir>       :: UI served from <dir>
+build\BloodIDM.exe --ui ui
 ```
 
-The engine prints one line when the API is ready:
+- Default download folder: `%USERPROFILE%\Downloads`.
+- Data: `%LOCALAPPDATA%\BloodIDM\` (`state.json`, `api.json`, `engine.log`, `tmp\<job-id>\`).
+- Exit codes: `0` clean stop, `1` engine/store failure, `2` bad usage, `3` already running.
 
-```
-Blood IDM ready at http://127.0.0.1:<port>/ui/
-```
+**Development commands**
 
-- The port is chosen by the OS; the token, port and pid are written to
-  `%LOCALAPPDATA%\BloodIDM\api.json` (owner-only ACL) and deleted on clean shutdown.
-- Data lives in `%LOCALAPPDATA%\BloodIDM\`: `state.json` (index), `api.json` (descriptor),
-  `credentials.json`, `engine.log`, `tmp\<job-id>\job.bloodpart` + `part-<n>` files.
-- Default download folder is `%USERPROFILE%\Downloads`; categories, temp folder, limits, quota and
-  capture settings are managed through the API / UI.
-- Exit codes: `0` stopped cleanly, `1` engine or store failure, `2` bad usage,
-  `3` already running (stderr: `Blood IDM is already running (pid <pid>)`).
-
-### 2. Glass UI
-
-- **Desktop shell (recommended):** `build\BloodIDM-Shell.exe` — a thin .NET 10 WinForms + Evergreen
-  WebView2 host (self-contained single file, built by `scripts\shell-build.cmd`). It starts the Blood
-  engine, hosts `http://127.0.0.1:<port>/ui/`, adds the tray icon, close-to-tray, single-instance
-  focus and stops its engine child cleanly on exit. The installer puts it in `{app}` and points the
-  Start Menu / Desktop shortcuts at it.
-  **ADR exception:** ADR 0001 says the shell process is Blood-only; this thin host is a documented
-  exception ([ADR 0003](docs/adr/0003-webview2-shell-host-exception.md), pending owner confirmation).
-- **Plain browser tab:** open the printed `http://127.0.0.1:<port>/ui/`. The engine serves the page
-  without a token, but the API token is injected by the desktop shell (`window.bloodShell.config` /
-  `window.BLOOD_CONFIG`); from a browser tab the page loads and `/rpc` calls report
-  `engine token not provided by the shell`.
-
-### 3. Browser extension
-
-Build output (after `node ext\scripts\build.mjs`): `ext\dist\chrome` and `ext\dist\firefox`.
-
-- **Chrome**: `chrome://extensions` → enable Developer mode → *Load unpacked* → select `ext\dist\chrome`.
-- **Firefox**: `about:debugging#/runtime/this-firefox` → *Load Temporary Add-on…* → select
-  `ext\dist\firefox\manifest.json`.
-
-The extension talks to the native messaging host `com.bloodidm.nmh`:
-
-1. Copy `build\blood-nmh.exe` next to the host manifests in `nmh\manifests\` (the manifests use
-   `"path": "blood-nmh.exe"`, relative to the manifest directory).
-2. The Chrome build pins its ID with a public manifest `key` (in `ext/scripts/build.mjs`):
-   ID `caggjiglglibaojhnehgfphmopcmapab`; `nmh\manifests\com.bloodidm.nmh.chrome.json` allows
-   `chrome-extension://caggjiglglibaojhnehgfphmopcmapab/`. Firefox uses the permanent gecko ID
-   `{bd2f9483-8522-42f4-a849-9ae97a8a22d8}` (`allowed_extensions` in the Firefox manifest).
-3. Register the manifest path in the per-user registry key (details in `nmh\manifests\registry.json`
-   and `docs/specs/nmh-protocol.md` §13.4):
-   - Chrome: `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.bloodidm.nmh`
-   - Firefox: `HKCU\Software\Mozilla\NativeMessagingHosts\com.bloodidm.nmh`
-
-With the engine running, downloads started in the browser are taken over by Blood IDM, and the
-toolbar popup lists media found on the current page. When the engine is not running the extension
-leaves browser downloads alone.
-
-## Logo
-
-<img src="ui/assets/logo-512.png" alt="Blood IDM" width="96">
-
-Original brand artwork for Blood IDM: a crimson drop catch-tray mark in a dark glass tile. It is
-not derived from Internet Download Manager or any other product's artwork. The full brand guide is
-[`ui/assets/LOGO.md`](ui/assets/LOGO.md); PNG sizes `logo-16.png` … `logo-1024.png`, `favicon.*` and
-multi-size `icon.ico` live in [`ui/assets/`](ui/assets).
-
-## Development
-
-```
-blood check                                   # typecheck the workspace
-cmd /c scripts\native.cmd test                # native Blood tests (engine, nmh, os, store, queue, api)
-cmd /c scripts\native.cmd test spike          # PC spike tests
-cmd /c scripts\native.cmd test --fuzz 50 nmh  # NMH envelope fuzz
-node --test ui/tests                          # UI tests
-node --test ext/tests                         # extension tests
-node ext\scripts\lint.mjs                     # extension static security/build checks
-cmd /c scripts\shell-build.cmd                # build desktop shell -> build\BloodIDM-Shell.exe (needs .NET 10 SDK)
-node scripts\shell-smoke.mjs                  # shell smoke (6 screens, tray, single instance, clean exit)
-node scripts\full-matrix.mjs                  # whole PH matrix -> logs/full-matrix.md
-MSYS_NO_PATHCONV=1 cmd /c "scripts\pd-gate.cmd"  # 1 GiB @ 16 parts e2e driver (python tests\pd_gate.py)
+```bat
+blood check                                   :: typecheck the workspace
+cmd /c scripts\native.cmd test                :: native Blood tests (engine, nmh, os, store, queue, api)
+cmd /c scripts\native.cmd test spike          :: PC spike tests
+cmd /c scripts\native.cmd test --fuzz 50 nmh  :: NMH envelope fuzz
+node --test ui/tests                          :: UI tests
+node --test ext/tests                         :: extension tests
+node ext\scripts\lint.mjs                     :: extension static checks
+node scripts\full-matrix.mjs                  :: full test matrix -> logs/full-matrix.md
 ```
 
-`scripts\full-matrix.mjs` runs all eight checks (typecheck, native tests, UI tests, extension tests,
-extension build, spike, fuzz, 1 GiB gate) and writes `logs\full-matrix.md`. Test plans and status
-logs are in `tests\TEST-PLAN.md`, `logs\full-matrix.md` and `logs\hardening-review.md`.
+## Browser extension setup
 
-### Repository layout
+The extension talks to `com.bloodidm.nmh` (`blood-nmh.exe`). The installer registers the native messaging host for Chrome and Firefox under HKCU. Without the engine running, the extension leaves browser downloads alone.
 
-```
-engine/        Blood core: url/job, http, transfer, queue (boot, runner, scheduler, quota, categories),
-               store (.bloodpart), api (JSON-RPC + static UI server), os seam; app.blood = production entry
-nmh/           Blood native messaging host + host manifests
-ext/           shared WebExtension source -> ext/dist/chrome and ext/dist/firefox
-ui/            glassmorphism frontend (HTML/CSS/JS) + brand assets; ui/shell = .NET WebView2 host (ADR 0003 exception)
-docs/          frozen specs (FRD, engine-spec, nmh-protocol, ui-spec), ADRs, behavioural evidence
-tests/         test plan, fixtures, 1 GiB gate driver
-scripts/       native.cmd build/test wrapper, full-matrix.mjs, gates
-logs/          recorded gate and matrix outputs
-```
+| Browser | Package | Install steps | Native host |
+|---|---|---|---|
+| **Chrome** (also Brave, Vivaldi) | [`BloodIDM-Extension-Chrome-v0.2.0.zip`](https://github.com/morshedmilton/blood-idm/releases/download/v0.2.0/BloodIDM-Extension-Chrome-v0.2.0.zip) or `ext/dist/chrome` | Extract the zip to a folder you keep (it must contain `manifest.json` directly). Open `chrome://extensions` (`brave://extensions`, `vivaldi://extensions`), turn on **Developer mode**, click **Load unpacked**, select the folder. Pin the extension from the toolbar menu. | Registered by the installer for Chrome. Brave/Vivaldi users need the same manifest path registered under their browser's `NativeMessagingHosts\com.bloodidm.nmh` key. |
+| **Edge** | Same Chromium build (`BloodIDM-Extension-Chrome-v0.2.0.zip` / `ext/dist/chrome`) | Open `edge://extensions`, turn on **Developer mode**, **Load unpacked**, select the extracted folder. | The v0.2.0 installer does not register Edge; add `HKCU\Software\Microsoft\Edge\NativeMessagingHosts\com.bloodidm.nmh` pointing to the installed `nmh\manifests\com.bloodidm.nmh.chrome.json` (or install the package on a machine where the host is registered), then restart Edge. |
+| **Firefox** | [`BloodIDM-Extension-Firefox-v0.2.0.zip`](https://github.com/morshedmilton/blood-idm/releases/download/v0.2.0/BloodIDM-Extension-Firefox-v0.2.0.zip) or `ext/dist/firefox` | Extract the zip. Open `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** → select `manifest.json`. (AMO listing is pending owner submission.) | Registered by the installer. Permanent add-on ID: `{bd2f9483-8522-42f4-a849-9ae97a8a22d8}`. |
 
-Specs: [`docs/specs/FRD.md`](docs/specs/FRD.md) (features), [`docs/specs/engine-spec.md`](docs/specs/engine-spec.md),
-[`docs/specs/nmh-protocol.md`](docs/specs/nmh-protocol.md), [`docs/specs/ui-spec.md`](docs/specs/ui-spec.md);
-decisions: [`docs/adr/`](docs/adr).
+Chromium builds pin the extension ID `caggjiglglibaojhnehgfphmopcmapab` via a public manifest `key`. Unpacked extensions do not auto-update: download the newer release zip, replace the folder contents, and click **Reload** on the extension card. See [`docs/store-listing/`](docs/store-listing/) for store packages and listing text.
 
-## Known gaps
 
-- **TLS scope**: HTTPS over TLS 1.3 with the system trust store is wired (PJ); TLS 1.2-only servers, session resumption, 0-RTT and proxy CONNECT are untested/deferred. The TLS speed-cap scenario is slower than HTTP (documented in `logs/pj-realworld.md`).
-- **Signing**: the installer and binaries are not code-signed yet.
-- **Desktop shell**: thin .NET WinForms + WebView2 host in `ui/shell/` (ADR 0003 exception to the
-  Blood-only shell rule; owner confirmation pending). The engine has no graceful shutdown RPC, so the
-  shell terminates its own child engine tree and removes a stale `api.json`. Tray-menu clicks and the
-  Ctrl+C path are not automated; evidence in `logs/pl-shell.md`.
-- **Store assets**: extension icons are in the extension package; store screenshots are not produced
-  yet (see [`docs/store-listing/`](docs/store-listing)).
-- **v1.1 scope**: FTP, HLS, DASH, proxy support, challenge-response auth, file conflict policy and
-  clipboard monitoring are deferred (FRD §1.2).
+## FAQ
+
+**Is Blood IDM really free?** Yes. Apache-2.0, no paid tier, no account, no ads.
+
+**Is it a clone of IDM?** No. Blood IDM is an independent clean-room project. It never copies IDM code, assets, icons, strings, UI layout or config formats; features are derived from public standards and written specs in [`docs/specs/`](docs/specs/).
+
+**Which browsers are supported?** Chrome, Edge and Firefox (Chrome MV3 and Firefox MV3 builds). Brave/Vivaldi use the same Chromium build with their own native-host key. Safari and mobile browsers are out of scope.
+
+**Which protocols are supported?** HTTP/HTTPS segmented downloads. TLS 1.3 only, with the system trust store. HLS/DASH media URLs are detected by the extension; full media muxing is not implemented yet.
+
+**Does HTTPS have limits?** Yes. TLS 1.2 and older are unsupported; session resumption/0-RTT and proxy CONNECT are not implemented; HTTP/2 is unsupported; proxy environment variables are ignored. Exact matrix: [`docs/KNOWN-LIMITATIONS.md`](docs/KNOWN-LIMITATIONS.md).
+
+**Does the installer need .NET or WebView2?** The v0.2.0 desktop shell is a .NET 10 WinForms + WebView2 host bundled with the installer; the engine, native host and API are pure Blood. The v0.3.0 line is moving the UI to a glass redesign with real DWM blur and a more self-contained installer.
+
+**Why does Windows warn about the app?** The binaries are not code-signed yet (no certificate purchased). Verify the published SHA-256 before running.
+
+**Where is my data stored?** `%LOCALAPPDATA%\BloodIDM\`. Uninstall removes program files, shortcuts and registry keys; user data is kept unless you delete it.
+
+**Does it work offline?** Installation and the UI do not need internet, but downloads obviously do. The engine only connects to the URLs you add or that the extension hands over.
+
+**How can I verify the tests?** Evidence lives in [`logs/`](logs/): `full-matrix.md` (one run: 12/12 steps), `browser-matrix.md` (20/20 real-site takeovers), `firefox-runtime.md` (5/5), `g4-tls.md`, `install-smoke-fresh.md`. CI runs on every push (`.github/workflows/ci.yml`).
+
+## Roadmap
+
+- **v0.3.0 — public launch (in progress):** brand asset set (`assets/logo/`), glass UI redesign with real DWM blur behind, self-contained installer, extension store packages (AMO/Edge; Chrome Web Store optional), docs/audit cleanup.
+- **Planned after v0.3.0:** TLS 1.2 support, TLS session resumption, proxy CONNECT support, HTTP/2; FTP, HLS/DASH muxing; clipboard monitoring; code signing; broader browser-store listings.
+- **Not planned for v1.0:** non-Windows platforms, heavy plugin system, cloud accounts.
+
+## Contributing
+
+1. Open an issue or discussion before large changes.
+2. Respect the clean-room rule: no IDM code, assets, strings or layout; describe behaviour in [`docs/specs/`](docs/specs/) first.
+3. Run the relevant tests (`blood check`, `node --test ui/tests`, `node --test ext/tests`, `node scripts/full-matrix.mjs` when the toolchain is available).
+4. Keep changes small and focused; use plain commit messages (add / fix / update) and include evidence in `logs/` when behaviour changes.
 
 ## License
 
-Licensed under the [Apache License, Version 2.0](LICENSE). You may use, modify and redistribute
-Blood IDM under the terms of that license, including its patent grant and attribution
-requirements.
+[Apache License 2.0](LICENSE). You may use, modify and redistribute Blood IDM under its terms, including the patent grant and attribution requirements.
+
+---
+
+<p align="center"><sub>Blood IDM — built in the open with the Blood programming language. Not affiliated with Internet Download Manager.</sub></p>

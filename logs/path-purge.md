@@ -16,7 +16,7 @@ Goal: no local machine paths in tracked repo files (README, docs, logs, scripts,
 - Owner profile path hits: ~138 (incl. GitHub handle URL occurrences that are NOT local paths)
 - Repo folder name hits (the `!` folder name): 132
 - C:/Users/* path hits: 122
-- /e/! form: 0
+- MSYS-style profile path form: 0
 
 ## Change
 
