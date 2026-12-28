@@ -1,0 +1,286 @@
+{
+  "installer": "dist/BloodIDM-Setup-0.3.0.exe",
+  "installerBytes": 350238672,
+  "installerSha256": "9f8d6868af9ba41c4e70c1851105d34e326bfbfef4082e428cc52bed4933ff3a",
+  "shellBuildSha256": "8ff1d713aa235c4eca2106e6f59f6a3ccca9218ba65eb995581679e381eedc58",
+  "engineBuildSha256": "b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9",
+  "nmhBuildSha256": "1312919baab2e59bfeb874fe001a8100b50c5176272c6f27a38f93919d2d5cda",
+  "freshLocalAppData": "C:\\ProgramData\\blood-v03-fresh-profile",
+  "installExitS": 0,
+  "fileCount": 183,
+  "installedBytes": 905193738.0,
+  "installedHashes": {
+    "shell": "8ff1d713aa235c4eca2106e6f59f6a3ccca9218ba65eb995581679e381eedc58",
+    "engine": "b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9",
+    "nmh": "1312919baab2e59bfeb874fe001a8100b50c5176272c6f27a38f93919d2d5cda"
+  },
+  "shellPid": 26484,
+  "engine": {
+    "pid": 31632,
+    "port": 58142,
+    "version": 1,
+    "tokenLength": 64
+  },
+  "shellLogTail": "2026-12-29 01:08:54.743 engine-stdout Blood IDM ready at http://127.0.0.1:58142/ui/ | 2026-12-29 01:08:54.836 engine-ready pid=31632 port=58142 | 2026-12-29 01:08:54.958 tray-icon-created | 2026-12-29 01:08:54.965 glass=dwm-system-backdrop acrylic=true | 2026-12-29 01:08:55.995 webview-ready origin=http://127.0.0.1:58142 runtime=fixed version=159.0.4402.78 | 2026-12-29 01:08:56.096 navigation-completed success=True",
+  "webviewProcesses": [
+    "C:\\Program Files\\Blood IDM\\webview2\\msedgewebview2.exe",
+    "C:\\Program Files\\Blood IDM\\webview2\\msedgewebview2.exe",
+    "C:\\Program Files\\Blood IDM\\webview2\\msedgewebview2.exe",
+    "C:\\Program Files\\Blood IDM\\webview2\\msedgewebview2.exe",
+    "C:\\Program Files\\Blood IDM\\webview2\\msedgewebview2.exe",
+    "C:\\Program Files\\Blood IDM\\webview2\\msedgewebview2.exe"
+  ],
+  "shellWindowHandle": 592616,
+  "shellMainWindowTitle": "Blood IDM",
+  "downloadJob": {
+    "id": "1",
+    "state": "complete",
+    "url": "https://raw.githubusercontent.com/morshedmilton/blood-idm/main/LICENSE",
+    "filename": null,
+    "bytesTotal": 11358,
+    "bytesDone": 11358,
+    "speedBps": 11358,
+    "error": null
+  },
+  "jobDetails": {
+    "job": {
+      "id": "1",
+      "state": "complete",
+      "url": "https://raw.githubusercontent.com/morshedmilton/blood-idm/main/LICENSE",
+      "filename": null,
+      "bytesTotal": 11358,
+      "bytesDone": 11358,
+      "speedBps": 11358,
+      "error": null
+    },
+    "details": {
+      "destPath": null,
+      "category": "Other",
+      "queue": "Main",
+      "sizeKnown": true,
+      "rangesSupported": false,
+      "maxConnections": 8,
+      "speedCapBps": null,
+      "attempts": 0,
+      "createdAtS": 1798484936,
+      "updatedAtS": 1798484937,
+      "segments": []
+    }
+  },
+  "downloadDest": "C:\\Users\\morsh\\Downloads\\BloodIDM\\Other\\blood-v03-download-c47372b3.bin",
+  "downloadSha256": {
+    "expected": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "got": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "bytes": 11358
+  },
+  "freshProfileBytes": 5322940.0,
+  "uninstallExit": 0,
+  "installExitQuiet": 0,
+  "autostartValue": "\"C:\\Program Files\\Blood IDM\\BloodIDM-Shell.exe\" --minimized",
+  "note": "Fresh profile simulated with an empty LOCALAPPDATA, DOTNET_ROOT pointing to a nonexistent path and DOTNET_MULTILEVEL_LOOKUP=0. New-LocalUser was rejected by harness auto-review. Host has shared HKLM .NET 10 / Evergreen WebView2; isolation is proven by runtime=fixed log + msedgewebview2 path under installed app.",
+  "checks": [
+    {
+      "name": "pre.app-dir-absent",
+      "pass": true,
+      "detail": "C:\\Program Files\\Blood IDM"
+    },
+    {
+      "name": "install./S-exit-0",
+      "pass": true,
+      "detail": "exit=0"
+    },
+    {
+      "name": "install.log-succeeded",
+      "pass": true,
+      "detail": "logBytes=66581"
+    },
+    {
+      "name": "install.app-dir",
+      "pass": true,
+      "detail": "C:\\Program Files\\Blood IDM"
+    },
+    {
+      "name": "install.required-files",
+      "pass": true,
+      "detail": "missing="
+    },
+    {
+      "name": "hash.installed-shell-matches-build",
+      "pass": true,
+      "detail": "installed=8ff1d713aa235c4eca2106e6f59f6a3ccca9218ba65eb995581679e381eedc58 build=8ff1d713aa235c4eca2106e6f59f6a3ccca9218ba65eb995581679e381eedc58"
+    },
+    {
+      "name": "hash.installed-engine-matches-build",
+      "pass": true,
+      "detail": "installed=b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9"
+    },
+    {
+      "name": "hash.installed-nmh-matches-build",
+      "pass": true,
+      "detail": "installed=1312919baab2e59bfeb874fe001a8100b50c5176272c6f27a38f93919d2d5cda"
+    },
+    {
+      "name": "install.version-0.3.0",
+      "pass": true,
+      "detail": "DisplayVersion=0.3.0"
+    },
+    {
+      "name": "shortcuts.desktop",
+      "pass": true,
+      "detail": "target=C:\\Program Files\\Blood IDM\\BloodIDM-Shell.exe"
+    },
+    {
+      "name": "shortcuts.start-menu",
+      "pass": true,
+      "detail": "target=C:\\Program Files\\Blood IDM\\BloodIDM-Shell.exe"
+    },
+    {
+      "name": "registry.chrome-host",
+      "pass": true,
+      "detail": "value=C:\\Program Files\\Blood IDM\\nmh\\manifests\\com.bloodidm.nmh.chrome.json"
+    },
+    {
+      "name": "registry.firefox-host",
+      "pass": true,
+      "detail": "value=C:\\Program Files\\Blood IDM\\nmh\\manifests\\com.bloodidm.nmh.firefox.json"
+    },
+    {
+      "name": "registry.edge-host",
+      "pass": true,
+      "detail": "value=C:\\Program Files\\Blood IDM\\nmh\\manifests\\com.bloodidm.nmh.chrome.json"
+    },
+    {
+      "name": "autostart.absent-by-default",
+      "pass": true,
+      "detail": "Run value absent"
+    },
+    {
+      "name": "launch.engine-api-json",
+      "pass": true,
+      "detail": "api=C:\\ProgramData\\blood-v03-fresh-profile\\BloodIDM\\api.json shellExited=False"
+    },
+    {
+      "name": "launch.webview-navigation",
+      "pass": true,
+      "detail": "navigation-completed success=True"
+    },
+    {
+      "name": "launch.bundled-fixed-runtime",
+      "pass": true,
+      "detail": "2026-12-29 01:08:55.995 webview-ready origin=http://127.0.0.1:58142 runtime=fixed version=159.0.4402.78"
+    },
+    {
+      "name": "launch.glass-acrylic",
+      "pass": true,
+      "detail": "2026-12-29 01:08:54.965 glass=dwm-system-backdrop acrylic=true"
+    },
+    {
+      "name": "launch.webview-process-from-bundled-folder",
+      "pass": true,
+      "detail": "bundled msedgewebview2 procs=6"
+    },
+    {
+      "name": "launch.window-visible",
+      "pass": true,
+      "detail": "hwnd=592616 title=Blood IDM"
+    },
+    {
+      "name": "download.rpc-ping",
+      "pass": true,
+      "detail": "{\"ok\":true,\"engine\":\"1.0.0\"}"
+    },
+    {
+      "name": "download.add-job",
+      "pass": true,
+      "detail": "jobId=1 url=https://raw.githubusercontent.com/morshedmilton/blood-idm/main/LICENSE"
+    },
+    {
+      "name": "download.real-https-complete",
+      "pass": true,
+      "detail": "state=complete bytesDone=11358 bytesTotal=11358 error="
+    },
+    {
+      "name": "download.file-sha256-matches",
+      "pass": true,
+      "detail": "dest=C:\\Users\\morsh\\Downloads\\BloodIDM\\Other\\blood-v03-download-c47372b3.bin sha256=cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "name": "launch.ui-served",
+      "pass": true,
+      "detail": "GET /ui/ HTTP 200 bytes=11051"
+    },
+    {
+      "name": "fresh.profile-has-webview2-userdata",
+      "pass": true,
+      "detail": "WebView2 user data created under fresh LOCALAPPDATA"
+    },
+    {
+      "name": "uninstall.app-dir-removed",
+      "pass": true,
+      "detail": "appDir exists=False exit=0"
+    },
+    {
+      "name": "uninstall.data-dir-removed",
+      "pass": true,
+      "detail": "real LOCALAPPDATA\\BloodIDM exists=False"
+    },
+    {
+      "name": "uninstall.shortcuts-removed",
+      "pass": true,
+      "detail": "desktop=False startMenu=False"
+    },
+    {
+      "name": "uninstall.registry-removed",
+      "pass": true,
+      "detail": "chrome=False firefox=False edge=False uninstall=False"
+    },
+    {
+      "name": "uninstall.no-processes",
+      "pass": true,
+      "detail": "left="
+    },
+    {
+      "name": "quiet.install-exit-0",
+      "pass": true,
+      "detail": "exit=0"
+    },
+    {
+      "name": "autostart.run-value",
+      "pass": true,
+      "detail": "Run=\"C:\\Program Files\\Blood IDM\\BloodIDM-Shell.exe\" --minimized"
+    },
+    {
+      "name": "registry.edge-present-after-reinstall",
+      "pass": true,
+      "detail": "edge=C:\\Program Files\\Blood IDM\\nmh\\manifests\\com.bloodidm.nmh.chrome.json"
+    },
+    {
+      "name": "quiet.uninstall-clean",
+      "pass": true,
+      "detail": "appDir=False dataDir=False"
+    },
+    {
+      "name": "autostart.run-value-removed",
+      "pass": true,
+      "detail": "Run="
+    },
+    {
+      "name": "quiet.edge-key-removed",
+      "pass": true,
+      "detail": "edge=False"
+    },
+    {
+      "name": "host.no-shared-dotnet-in-fresh-profile",
+      "pass": true,
+      "detail": "fresh LOCALAPPDATA has no dotnet directory"
+    },
+    {
+      "name": "host.fresh-profile-has-no-prior-appdata",
+      "pass": true,
+      "detail": "data produced under fresh LOCALAPPDATA"
+    }
+  ],
+  "allPass": true,
+  "finishedAt": "2026-12-28T19:09:27.4485730Z"
+}
+

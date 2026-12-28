@@ -36,3 +36,12 @@ __pycache__/
 *.keystore
 credentials.json
 .mcp.local.json
+
+# T5 installer build scratch (contains local machine paths / large WebView2 runtime)
+build/wv2-cache/
+build/wv2-runtime-*/
+build/wv2-v03/
+build/setup-wrapper.obj
+logs/install-build-v03.log
+logs/install-shell-build-v03.log
+logs/install-fresh-v03-run.log
