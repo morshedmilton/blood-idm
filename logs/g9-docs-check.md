@@ -14,7 +14,7 @@
 - Extension zip checks (System.IO.Compression): `manifest.json` is at zip root in both; Firefox manifest name `Blood IDM`, version `1.0.0`, gecko id `{bd2f9483-8522-42f4-a849-9ae97a8a22d8}`; Chrome manifest name `Blood IDM`, version `1.0.0`, pinned `key` present. Local zip SHA-256 equals draft asset digests (Chrome `95732E76…EB19B`, Firefox `D4997DE7…B2E4`).
 - Installer assertions: `installer/bloodidm.iss` line 32 ships `..\build\BloodIDM-Shell.exe`; lines 46–47 (Start Menu + Desktop) point at `{app}\BloodIDM-Shell.exe`. Pre-PL installer (`git show c008a4c^:installer/bloodidm.iss`) pointed both shortcuts at `{app}\BloodIDM.exe`.
 - ADR 0003 status: `Proposed — interim implementation shipped in v0.2.0; owner confirmation required`; ADR 0001 Amendment B revoke steps: remove `ui/shell/` + `build/BloodIDM-Shell.exe`, revert installer shortcuts.
-- ISCC path exists: `C:/Users/morsh/AppData/Local/Programs/Inno Setup 6/ISCC.exe` = True.
+- ISCC path exists: `%USERPROFILE%/AppData/Local/Programs/Inno Setup 6/ISCC.exe` = True.
 - Store-listing README open gaps (as written): privacy policy URL not hosted, screenshots not produced, ext manifest version `1.0.0` vs project `v0.2.0`, Edge native-messaging host not registered (Chrome/Firefox only), retired CWS $5 plan → G9 lists CWS $5 as optional only.
 
 ## Phase 2 verification command (PowerShell, run from repo root)

@@ -3,7 +3,7 @@
 - Date: 2026-12-28 (Asia/Dhaka)
 - Status: **GOAL 100/100** — G1–G9 all green + pushed; only owner-only actions remain (`docs/OWNER-ACTIONS.md`).
 - Repo: https://github.com/morshedmilton/blood-idm · branch `main` · tag `v0.2.0` (re-pointed to final commit; release stays draft, never published by agents).
-- Plan/prompt: `C:/Users/morsh/Downloads/blood-idm-v0.2-workflow-plan.md` (PJ–PM) + `C:/Users/morsh/Downloads/blood-idm-nonstop-autoloop-prompt.md` (G1–G9).
+- Plan/prompt: `%USERPROFILE%/Downloads/blood-idm-v0.2-workflow-plan.md` (PJ–PM) + `%USERPROFILE%/Downloads/blood-idm-nonstop-autoloop-prompt.md` (G1–G9).
 
 ## Gates G1–G9
 

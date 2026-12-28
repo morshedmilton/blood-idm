@@ -4,7 +4,7 @@
 
 - Date (UTC): 2026-12-28
 - Owner of git: root/lead. PM made **no commit, tag or push**; release is a draft for owner publication.
-- Plan: `C:/Users/morsh/Downloads/blood-idm-v0.2-workflow-plan.md` (phases PJ, PK, PL, PM).
+- Plan: `%USERPROFILE%/Downloads/blood-idm-v0.2-workflow-plan.md` (phases PJ, PK, PL, PM).
 
 ## Gates
 
@@ -47,7 +47,7 @@ Notes: local loopback HTTP fixture is one Python process and limits parallelism,
 - Compile: `ISCC.exe installer\bloodidm.iss` → `Successful compile (8.641 sec)`, exit 0; warning only `PrivilegesRequired=admin` with HKCU usage (known Inno warning). Result `dist/BloodIDM-Setup-0.2.0.exe`, 48,543,069 B, sha256 `C9A6B03619B6B9670F1CCF10B577C1581447FC745FBCA609987AA36E6C54BD9D`; ISCC log contains `BloodIDM-Shell.exe`, no `ui\shell` entries.
 - Silent install (`/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-`): `C:\Program Files\Blood IDM` created; verified installed files include `BloodIDM-Shell.exe` size 50,111,195 sha256 `9255A3FF…0C13B`, `BloodIDM.exe` sha `A071…6FF8`, `blood-nmh.exe` sha `28CD…86F5`; installed `ui` top-level = `assets,js,styles,vendor,index.html` (no `ui\shell`); Start Menu + Desktop shortcuts target `C:\Program Files\Blood IDM\BloodIDM-Shell.exe`; HKCU native-host values point to `C:\Program Files\Blood IDM\nmh\manifests\com.bloodidm.nmh.{chrome,firefox}.json`, host manifests contain the installed `blood-nmh.exe` path and real extension IDs; uninstall DisplayVersion = `0.2.0`.
 - Installed engine isolated smoke (fresh temp LOCALAPPDATA/USERPROFILE): printed `Blood IDM ready at http://127.0.0.1:60399/ui/` and wrote matching `api.json` PID/port (earlier run).
-- Silent uninstall (`unins000.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART`) exit 0: app dir removed, Start Menu + Desktop shortcuts removed, HKCU native-host keys removed, uninstall key removed, `%LOCALAPPDATA%\BloodIDM` user data kept (default No to delete prompt). Pre-existing repo HKCU values restored afterwards to `E:\! Don't Sleep\Blood IDM\nmh\manifests\...` (PK-2 uses repo paths).
+- Silent uninstall (`unins000.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART`) exit 0: app dir removed, Start Menu + Desktop shortcuts removed, HKCU native-host keys removed, uninstall key removed, `%LOCALAPPDATA%\BloodIDM` user data kept (default No to delete prompt). Pre-existing repo HKCU values restored afterwards to `nmh\manifests\...` (PK-2 uses repo paths).
 - Limits: no fresh Windows VM/clean profile available; verified on this machine's existing user profile with admin shell. Not launched from Program Files shell UI to avoid disturbing user desktop; shell smoke 33/33 covers runtime behavior (`logs/pl-shell-smoke.json`). Evidence log: `logs/install-smoke-v0.2.md`.
 
 ### 4. AV / SmartScreen — `logs/av-scan.md`

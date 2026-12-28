@@ -61,7 +61,7 @@
     {
       "name": "screenshot dashboard",
       "pass": true,
-      "detail": "E:\\! Don't Sleep\\Blood IDM\\logs\\pl-shell-shots\\01-dashboard.png"
+      "detail": "logs\\pl-shell-shots\\01-dashboard.png"
     },
     {
       "name": "screen 2/6 active renders",
@@ -71,7 +71,7 @@
     {
       "name": "screenshot active",
       "pass": true,
-      "detail": "E:\\! Don't Sleep\\Blood IDM\\logs\\pl-shell-shots\\02-active.png"
+      "detail": "logs\\pl-shell-shots\\02-active.png"
     },
     {
       "name": "screen 3/6 completed renders",
@@ -81,7 +81,7 @@
     {
       "name": "screenshot completed",
       "pass": true,
-      "detail": "E:\\! Don't Sleep\\Blood IDM\\logs\\pl-shell-shots\\03-completed.png"
+      "detail": "logs\\pl-shell-shots\\03-completed.png"
     },
     {
       "name": "screen 4/6 categories renders",
@@ -91,7 +91,7 @@
     {
       "name": "screenshot categories",
       "pass": true,
-      "detail": "E:\\! Don't Sleep\\Blood IDM\\logs\\pl-shell-shots\\04-categories.png"
+      "detail": "logs\\pl-shell-shots\\04-categories.png"
     },
     {
       "name": "screen 5/6 scheduler renders",
@@ -101,7 +101,7 @@
     {
       "name": "screenshot scheduler",
       "pass": true,
-      "detail": "E:\\! Don't Sleep\\Blood IDM\\logs\\pl-shell-shots\\05-scheduler.png"
+      "detail": "logs\\pl-shell-shots\\05-scheduler.png"
     },
     {
       "name": "screen 6/6 settings renders",
@@ -111,7 +111,7 @@
     {
       "name": "screenshot settings",
       "pass": true,
-      "detail": "E:\\! Don't Sleep\\Blood IDM\\logs\\pl-shell-shots\\06-settings.png"
+      "detail": "logs\\pl-shell-shots\\06-settings.png"
     },
     {
       "name": "WM_CLOSE with close-to-tray=true hides window to tray (process alive, window hidden)",

@@ -10,4 +10,4 @@ bloodidm.nmh.fuzz: framing next_frame on random bounded buffers and offsets (dep
 ok listed=0 picked=33 executed=33 passed=33 failed=0 skipped=0 refused=0
 
 The system cannot find the path specified.
-warning: ignoring "E:/! Don't Sleep/Blood IDM\\.blood" for the workspace store; default stores live in the user cache
+warning: ignoring "\.blood" for the workspace store; default stores live in the user cache

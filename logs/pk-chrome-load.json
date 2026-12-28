@@ -1,7 +1,7 @@
 {
   "browser": "Chrome/159.0.8154.113",
   "method": "CDP Extensions.loadUnpacked from headless=new real Chrome --enable-unsafe-extension-debugging; verified via chrome.runtime.id in extension service worker",
-  "extPath": "E:\\! Don't Sleep\\Blood IDM\\ext\\dist\\chrome",
+  "extPath": "ext\\dist\\chrome",
   "chromeId": "caggjiglglibaojhnehgfphmopcmapab",
   "runtime": {
     "id": "caggjiglglibaojhnehgfphmopcmapab",

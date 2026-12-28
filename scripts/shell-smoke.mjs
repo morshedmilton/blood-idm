@@ -6,7 +6,7 @@ import path from "node:path";
 
 const ROOT = process.cwd();
 const EXE = path.join(ROOT, "build", "BloodIDM-Shell.exe");
-const LOCAL = "C:\\Users\\morsh\\AppData\\Local";
+const LOCAL = process.env.LOCALAPPDATA;
 const DATA_DIR = path.join(LOCAL, "BloodIDM");
 const API_JSON = path.join(DATA_DIR, "api.json");
 const PREFS_JSON = path.join(DATA_DIR, "ui-prefs.json");

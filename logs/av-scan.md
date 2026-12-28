@@ -16,10 +16,10 @@
 Raw output excerpts:
 
 ```
-Scanning E:\! Don't Sleep\Blood IDM\build\BloodIDM.exe found no threats.
-Scanning E:\! Don't Sleep\Blood IDM\build\blood-nmh.exe found no threats.
-Scanning E:\! Don't Sleep\Blood IDM\build\BloodIDM-Shell.exe found no threats.
-Scanning E:\! Don't Sleep\Blood IDM\dist\BloodIDM-Setup-0.2.0.exe found no threats.
+Scanning build\BloodIDM.exe found no threats.
+Scanning build\blood-nmh.exe found no threats.
+Scanning build\BloodIDM-Shell.exe found no threats.
+Scanning dist\BloodIDM-Setup-0.2.0.exe found no threats.
 ```
 
 `Get-MpThreatDetection` returned no rows in this session. `Get-MpComputerStatus` returned no rows (Defender status cmdlet unavailable/blocked in this shell), so signature version/date could not be recorded; the on-demand scanner itself ran and returned exit 0 for all four files.

@@ -5,10 +5,10 @@ Status: **PASS** - 2026-12-27T23:17:43.997Z
 Command: `node scripts/firefox-runtime.mjs`
 
 ## Environment
-- Firefox (official win64, portable extraction): `E:\! Don't Sleep\Blood IDM\.tools\firefox\core\firefox.exe` - file version `162.0.2`, BiDi capabilities browserVersion `162.0.2`, buildID `20261218144139`.
-- Headless, isolated profile `tests/fixtures/fx-run/profile`, launched `--headless --remote-debugging-port=<free> --new-instance --no-remote --profile <run>/profile about:blank` from `E:\! Don't Sleep\Blood IDM\.tools\firefox\core\firefox.exe`. The user's own Firefox Beta (D:\Softwares\Firefox Beta) and its profile are untouched.
+- Firefox (official win64, portable extraction): `.tools\firefox\core\firefox.exe` - file version `162.0.2`, BiDi capabilities browserVersion `162.0.2`, buildID `20261218144139`.
+- Headless, isolated profile `tests/fixtures/fx-run/profile`, launched `--headless --remote-debugging-port=<free> --new-instance --no-remote --profile <run>/profile about:blank` from `.tools\firefox\core\firefox.exe`. The user's own Firefox Beta install and its profile are untouched.
 - Engine: `build\BloodIDM.exe` (sha256 `b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9`, 2621440 B, PID 52556), isolated LOCALAPPDATA=<run>/LocalAppData, USERPROFILE=<run>, TEMP=<run>/Temp. Written in this run from the checked-out engine build; engine source unchanged by G3.
-- Native host: HKCU `HKCU\Software\Mozilla\NativeMessagingHosts\com.bloodidm.nmh` -> `E:\! Don't Sleep\Blood IDM\nmh\manifests\com.bloodidm.nmh.firefox.json` (repo manifest). Manifest host `blood-nmh.exe` resolved to `E:\! Don't Sleep\Blood IDM\nmh\manifests\blood-nmh.exe` (sha256 `1312919baab2e59bfeb874fe001a8100b50c5176272c6f27a38f93919d2d5cda`). allowed_extensions = ["{bd2f9483-8522-42f4-a849-9ae97a8a22d8}"]. Registry swap needed: false.
+- Native host: HKCU `HKCU\Software\Mozilla\NativeMessagingHosts\com.bloodidm.nmh` -> `nmh\manifests\com.bloodidm.nmh.firefox.json` (repo manifest). Manifest host `blood-nmh.exe` resolved to `nmh\manifests\blood-nmh.exe` (sha256 `1312919baab2e59bfeb874fe001a8100b50c5176272c6f27a38f93919d2d5cda`). allowed_extensions = ["{bd2f9483-8522-42f4-a849-9ae97a8a22d8}"]. Registry swap needed: false.
 - Firefox was started with the test-only env `MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1` so WebDriver BiDi may evaluate the extension popup page (Firefox system-access gate); no product code or pref was changed for this.
 
 ## Extension ID proof (permanent gecko ID)
@@ -35,7 +35,7 @@ Firefox exposes the permanent add-on ID as `runtime.id`; `management.getSelf().i
 `{"message":{"v":1,"id":1,"type":"response","ok":true,"result":{"protocol":1,"host":{"name":"blood-nmh","version":"1.0.0"},"engine":{"status":"ready","version":"1.0.0"}}}}`
 
 - Engine `ping` at start: `{"jsonrpc":"2.0","id":1,"result":{"ok":true,"engine":"1.0.0"}}`; at end: `{"jsonrpc":"2.0","id":1,"result":{"ok":true,"engine":"1.0.0"}}`
-- blood-nmh.exe processes observed while Firefox was connected: `[{"pid":46104,"ppid":77768,"cmd":"\"E:\\! Don't Sleep\\Blood IDM\\nmh\\manifests\\blood-nmh.exe\" \"E:\\! Don't Sleep\\Blood IDM\\nmh\\manifests\\com.bloodidm.nmh.firefox.json\" {bd2f9483-8522-42f4-a849-9ae97a8a22d8}"}]`
+- blood-nmh.exe processes observed while Firefox was connected: `[{"pid":46104,"ppid":77768,"cmd":"\"nmh\\manifests\\blood-nmh.exe\" \"nmh\\manifests\\com.bloodidm.nmh.firefox.json\" {bd2f9483-8522-42f4-a849-9ae97a8a22d8}"}]`
 
 ## Real browser download takeover
 
@@ -92,14 +92,14 @@ Trigger: the real extension popup page (loaded in a tab by a test-only helper ex
 | connectNative hello ready + popup "Connected" + engine version | PASS |
 | Real takeover rows pass (>= 3) / SHA-256 + bytes match | 5/5 pass, 5 SHA-256 matches |
 | Post-run re-hash of archived engine files | 5/5 (PASS) |
-| HKCU Firefox native messaging key unchanged after run | PASS (`E:\! Don't Sleep\Blood IDM\nmh\manifests\com.bloodidm.nmh.firefox.json` -> `E:\! Don't Sleep\Blood IDM\nmh\manifests\com.bloodidm.nmh.firefox.json`) |
+| HKCU Firefox native messaging key unchanged after run | PASS (`nmh\manifests\com.bloodidm.nmh.firefox.json` -> `nmh\manifests\com.bloodidm.nmh.firefox.json`) |
 | Cleanup (Firefox tree + engine stopped, no Blood nmh from this run left) | PASS |
 | **Overall** | **PASS** |
 
 ## Notes / limitations
 - Temporary add-on install is required on release Firefox (unsigned persistent add-on is rejected; verified negative in development). Temporary add-ons are removed when the browser exits.
 - WebDriver BiDi could not navigate to `moz-extension://`/about: pages directly (create/navigate returned about:blank or unsupported operation), and release Firefox would not load an unsigned persistent add-on. Workaround used only by the test: a tiny temporary observer extension calls `browser.tabs.create(popupUrl)` so the real product popup page is a normal tab context that BiDi can script (with `MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1`). No product code/manifest was changed for automation.
-- This run executes engine, Firefox and nmh under the same (elevated) session token. Observed engine api.json ACL: `E:\! Don't Sleep\Blood IDM\tests\fixtures\fx-run\LocalAppData\BloodIDM\api.json OWNER RIGHTS:(F)
+- This run executes engine, Firefox and nmh under the same (elevated) session token. Observed engine api.json ACL: `tests\fixtures\fx-run\LocalAppData\BloodIDM\api.json OWNER RIGHTS:(F)
                                                                                 NT AUTHORITY\INTERACTIVE:(R)
 
 Successfully processed 1 files; Failed processing 0 files`. Elevated engine + de-elevated browser remains G2 scope; G3 did not modify engine ACL or use an icacls workaround.
@@ -108,7 +108,7 @@ Successfully processed 1 files; Failed processing 0 files`. Elevated engine + de
 
 ## Cleanup
 - Firefox PID 30400 tree killed: true; engine PID 52556 stopped: true; leftover blood-nmh.exe killed: `[]`.
-- Registry after run: `E:\! Don't Sleep\Blood IDM\nmh\manifests\com.bloodidm.nmh.firefox.json`.
+- Registry after run: `nmh\manifests\com.bloodidm.nmh.firefox.json`.
 - Firefox stderr tail: `*** You are running in headless mode.
 Dynamically enable window occlusion 0
 WebDriver BiDi listening on ws://127.0.0.1:53020

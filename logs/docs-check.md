@@ -89,7 +89,7 @@ Missing evidence still to produce before report can claim gates done:
 
 ### 7. Workflow plan file (reference, not repo)
 
-- `C:\Users\morsh\Downloads\blood-idm-v0.2-workflow-plan.md` lines 124-125 still say 'Chrome Web Store dev fee + submit extension; AMO submit Firefox extension'. Superseded by $0 plan in `docs/store-listing/README.md` (no CWS; AMO + Edge mandatory; Chromium GitHub Release zip). Update plan or treat store-listing README as authoritative.
+- `%USERPROFILE%\Downloads\blood-idm-v0.2-workflow-plan.md` lines 124-125 still say 'Chrome Web Store dev fee + submit extension; AMO submit Firefox extension'. Superseded by $0 plan in `docs/store-listing/README.md` (no CWS; AMO + Edge mandatory; Chromium GitHub Release zip). Update plan or treat store-listing README as authoritative.
 - Line 123 firewall re-enable and line 126 optional code signing/fresh VM remain valid owner actions (also listed in `docs/store-listing/owner-actions.md`).
 
 ### 8. Missing deliverable from earlier assignment

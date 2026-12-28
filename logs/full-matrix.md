@@ -30,7 +30,7 @@
 
 ```text
 ok: check
-warning: ignoring "E:/! Don't Sleep/Blood IDM\\.blood" for the workspace store; default stores live in the user cache
+warning: ignoring "\.blood" for the workspace store; default stores live in the user cache
 ```
 
 ## 2. native blood test (cold)
@@ -51,7 +51,7 @@ bloodidm.nmh.fuzz: envelope parsers never trap on random malformed JSON (depth 0
 bloodidm.nmh.fuzz: framing next_frame on random bounded buffers and offsets (depth 0, Direct) vm
   pass cases=8
 ok listed=0 picked=150 executed=150 passed=150 failed=0 skipped=0 refused=0
-warning: ignoring "E:/! Don't Sleep/Blood IDM\\.blood" for the workspace store; default stores live in the user cache
+warning: ignoring "\.blood" for the workspace store; default stores live in the user cache
 ```
 
 ## 3. nmh tests
@@ -72,7 +72,7 @@ bloodidm.nmh.fuzz: envelope parsers never trap on random malformed JSON (depth 0
 bloodidm.nmh.fuzz: framing next_frame on random bounded buffers and offsets (depth 0, Direct) vm
   pass cases=8
 ok listed=0 picked=33 executed=33 passed=33 failed=0 skipped=0 refused=0
-warning: ignoring "E:/! Don't Sleep/Blood IDM\\.blood" for the workspace store; default stores live in the user cache
+warning: ignoring "\.blood" for the workspace store; default stores live in the user cache
 ```
 
 ## 4. ui tests
@@ -167,7 +167,7 @@ built firefox
 
 ```text
 ok listed=0 picked=12 executed=12 passed=12 failed=0 skipped=0 refused=0
-warning: ignoring "E:/! Don't Sleep/Blood IDM\\.blood" for the workspace store; default stores live in the user cache
+warning: ignoring "\.blood" for the workspace store; default stores live in the user cache
 ```
 
 ## 9. nmh fuzz (blood test --fuzz 50 nmh)
@@ -253,7 +253,7 @@ G3 PASS {"idProof":true,"helloReady":true,"rows":5,"pass":5,"shaMatches":5,"minP
 - `speed`: PASS — {"name": "speed", "ok": true, "elapsed": 36.046741599995585, "rate": 29787486.367426105, "cap": 33554432, "expected_min": 31.998046875, "max_speed_seen": 34013184, "max_segments": 24}
 **Overall gate: PASS**
 - Total wall time: 219.0 s
-warning: ignoring "E:/! Don't Sleep/Blood IDM\\.blood" for the workspace store; default stores live in the user cache
+warning: ignoring "\.blood" for the workspace store; default stores live in the user cache
 ```
 
 ## Notes

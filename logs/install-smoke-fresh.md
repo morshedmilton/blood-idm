@@ -1,7 +1,7 @@
 # Blood IDM - fresh Windows profile default-path install / engine / uninstall smoke (FINAL INSTALLER)
 
 - Started (UTC): 2026-12-27T23:24:44.4763263Z; finished (UTC): 2026-12-27T23:24:58.0017464Z
-- Host: DESKTOP-83D0CKH; operator: DESKTOP-83D0CKH\morsh
+- Host: <host>; operator: <host>\<user>
 - Installer: C:\ProgramData\blood-fresh-7d5883\Setup.exe - bytes=48542908, SHA-256 e68b30b5486d01eb4a5be5de118c8e78fe3cea7408c816507519e408060e5fd7
 - Isolation: temporary local admin user + scheduled task (LogonType Password, RunLevel Highest); user BloodFreshTmp7d5883 (SID S-1-5-21-348888795-2965151470-1904744919-1011)
 - Overall: **PASS** - all actor checks green, installed binaries match build/, orchestrator checks green
@@ -21,21 +21,21 @@
 
 | Check | Result | Detail |
 |---|---|---|
-| actor.fresh-identity | PASS | user=BloodFreshTmp7d5883 profile=C:\Users\BloodFreshTmp7d5883 localAppData=C:\Users\BloodFreshTmp7d5883\AppData\Local |
+| actor.fresh-identity | PASS | user=BloodFreshTmp7d5883 profile=%USERPROFILE% localAppData=%USERPROFILE%\AppData\Local |
 | actor.elevated-admin | PASS | isAdmin=True |
 | actor.fresh-no-prior-appdata | PASS | LOCALAPPDATA\BloodIDM existed=False |
 | install.exit-code-0 | PASS | exit=0 |
-| install.log-succeeded | PASS | log=C:\Users\BloodFreshTmp7d5883\AppData\Local\Temp\blood-install.log bytes=32799 |
+| install.log-succeeded | PASS | log=%USERPROFILE%\AppData\Local\Temp\blood-install.log bytes=32799 |
 | install.app-dir-exists | PASS | appDir=C:\Program Files\Blood IDM |
 | files.required-present | PASS | present=10/10 missing= |
 | files.no-ui-shell-dev-folder | PASS | ui\shell present=False |
 | manifests.point-to-installed-nmh | PASS | chrome=C:\Program Files\Blood IDM\blood-nmh.exe firefox=C:\Program Files\Blood IDM\blood-nmh.exe |
-| shortcuts.desktop-target | PASS | C:\Users\Public\Desktop\Blood IDM.lnk -> C:\Program Files\Blood IDM\BloodIDM-Shell.exe |
+| shortcuts.desktop-target | PASS | %PUBLIC%\Desktop\Blood IDM.lnk -> C:\Program Files\Blood IDM\BloodIDM-Shell.exe |
 | shortcuts.start-menu-target | PASS | C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Blood IDM.lnk -> C:\Program Files\Blood IDM\BloodIDM-Shell.exe |
 | hkcu.chrome-native-host | PASS | value=C:\Program Files\Blood IDM\nmh\manifests\com.bloodidm.nmh.chrome.json expected=C:\Program Files\Blood IDM\nmh\manifests\com.bloodidm.nmh.chrome.json |
 | hkcu.firefox-native-host | PASS | value=C:\Program Files\Blood IDM\nmh\manifests\com.bloodidm.nmh.firefox.json expected=C:\Program Files\Blood IDM\nmh\manifests\com.bloodidm.nmh.firefox.json |
 | uninstall-key.present-0.2.0 | PASS | DisplayVersion=0.2.0 InstallLocation=C:\Program Files\Blood IDM\ |
-| engine.api-json-written | PASS | path=C:\Users\BloodFreshTmp7d5883\AppData\Local\BloodIDM\api.json |
+| engine.api-json-written | PASS | path=%USERPROFILE%\AppData\Local\BloodIDM\api.json |
 | engine.descriptor-pid-matches | PASS | descriptor pid=74184 started pid=74184 port=49847 |
 | engine.descriptor-version-and-token | PASS | version=1 tokenLength=64 |
 | engine.ready-line | PASS | stdout=Blood IDM ready at http://127.0.0.1:49847/ui/ |
@@ -46,7 +46,7 @@
 | shell.exe-present-with-hash | PASS | C:\Program Files\Blood IDM\BloodIDM-Shell.exe bytes=50111195 sha256=1a73edac8b5a1c7c22d56e242e687f792a88fdd95b185ba4cc9e69cc66d1d8b9 |
 | engine.stopped-after-test | PASS | pid=74184 stillAlive=False |
 | uninstall.app-dir-removed | PASS | appDir exists=False |
-| uninstall.desktop-shortcut-removed | PASS | C:\Users\Public\Desktop\Blood IDM.lnk exists=False |
+| uninstall.desktop-shortcut-removed | PASS | %PUBLIC%\Desktop\Blood IDM.lnk exists=False |
 | uninstall.start-menu-shortcut-removed | PASS | C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Blood IDM.lnk exists=False |
 | uninstall.hkcu-chrome-key-removed | PASS | keyExists=False value= |
 | uninstall.hkcu-firefox-key-removed | PASS | keyExists=False value= |
@@ -64,10 +64,10 @@
 
 ## Cleanup + post-state (orchestrator)
 
-- Temp user BloodFreshTmp7d5883 removed; profile C:\Users\BloodFreshTmp7d5883 removed; task removed; workdir removed
+- Temp user BloodFreshTmp7d5883 removed; profile %USERPROFILE% removed; task removed; workdir removed
 - [CORRECTION 2026-12-28] The line above is the orchestrator's own cleanup check; an independent check (`Get-LocalUser`) later found leftover `BloodFreshTmp*` local users/profiles remain Loaded=True (410684, 7d5883, 8a79f8, c5244d). Treat temp-profile cleanup as partial (admin logoff/removal needed); app dir, shortcuts, HKCU/HKLM keys were verified removed.
 - App dir absent=True; Public Desktop shortcut absent=True; Public Start Menu shortcut absent=True; HKLM uninstall key absent=True
-- Current user HKCU unchanged: Chrome=E:\! Don't Sleep\Blood IDM\mh\manifests\com.bloodidm.nmh.chrome.json; Firefox=E:\! Don't Sleep\Blood IDM\mh\manifests\com.bloodidm.nmh.firefox.json
+- Current user HKCU unchanged: Chrome=mh\manifests\com.bloodidm.nmh.chrome.json; Firefox=mh\manifests\com.bloodidm.nmh.firefox.json
 
 ## Build-hash reconciliation
 

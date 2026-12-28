@@ -1,6 +1,6 @@
 # G4 TLS speed-cap pacing profile — baseline
 
-- exe `E:\! Don't Sleep\Blood IDM\build\pd_gate-g4-trace.exe`; TLS fixture size 8388608 B, server rate 16.0 MiB/s, speed cap 8388608 B/s (8.0 MiB/s), max_conn=16
+- exe `build\pd_gate-g4-trace.exe`; TLS fixture size 8388608 B, server rate 16.0 MiB/s, speed cap 8388608 B/s (8.0 MiB/s), max_conn=16
 - Engine env: `BLOODIDM_TLS_ROOT_PEM`, `BLOODIDM_PACE_TRACE=1` (temporary per-read trace file `g4-pace-trace.log` under store temp_root, written by `pace_trace` in `engine/engine/transfer.blood`)
 - Elapsed 4.478 s; avg rate 1873430 B/s; last job state assembling; marker `{'jobId': '1', 'state': 'complete', 'downloaded': 8388608, 'total': 8388608}`
 - Reads traced: 513; delivered payload (sum n) = 8388608 B; fixture bytes_sent=9216000; requests=3

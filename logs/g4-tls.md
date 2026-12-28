@@ -33,12 +33,12 @@ After charging each read's actual `n` (before batching), `logs/g4-tls-profile-af
 Build environment (temp CRT shim + Windows SDK 10.0.26100.0; compiler clang; cohort off; cold verdicts):
 
 ```powershell
-$shim='C:\Users\morsh\AppData\Local\Temp\blood-msvc-shim'; $sdk='C:\Program Files (x86)\Windows Kits\10'
+$shim='%TEMP%\blood-msvc-shim'; $sdk='C:\Program Files (x86)\Windows Kits\10'
 $env:LIB="$shim;$sdk\Lib\10.0.26100.0\ucrt\x64;$sdk\Lib\10.0.26100.0\um\x64"
 $env:INCLUDE="$sdk\Include\10.0.26100.0\ucrt;$sdk\Include\10.0.26100.0\um;$sdk\Include\10.0.26100.0\shared"
 $env:BLOOD_CC='C:\Program Files\LLVM\bin\clang.exe'; $env:BLOOD_TEST_COHORT='0'; $env:BLOOD_NO_VERDICT_CACHE='1'
-& 'C:/Users/morsh/AppData/Local/Programs/Blood/bin/blood.exe' check
-& 'C:/Users/morsh/AppData/Local/Programs/Blood/bin/blood.exe' build engine.gate.main -o build\pd_gate-g4.exe
+& '%USERPROFILE%/AppData/Local/Programs/Blood/bin/blood.exe' check
+& '%USERPROFILE%/AppData/Local/Programs/Blood/bin/blood.exe' build engine.gate.main -o build\pd_gate-g4.exe
 ```
 
 - `blood check`: `ok: check`, exit 0.

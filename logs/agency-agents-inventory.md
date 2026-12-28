@@ -1,8 +1,8 @@
 # Agency Agents inventory — Blood IDM G1–G9
 
-- Source: `C:/Users/morsh/.agency-agents` (README + divisions.json + every division persona file frontmatter).
+- Source: `%USERPROFILE%/.agency-agents` (README + divisions.json + every division persona file frontmatter).
 - Scanned: 2026-12-27T20:57:10.599Z · 268 persona files across 18 divisions.
-- Usage: pick specialist personas by capability; also available as flat skills in `C:/Users/morsh/.dsh/skills`.
+- Usage: pick specialist personas by capability; also available as flat skills in `%USERPROFILE%/.dsh/skills`.
 
 ## Division summary
 

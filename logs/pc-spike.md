@@ -49,7 +49,7 @@ transport only speaks `http://`; `https://` fails with
 ## 1. VM tests (root, with `workspace.blood`)
 
 ```
-$ cd "E:/! Don't Sleep/Blood IDM"
+$ cd <repo-root>
 $ blood test --engine vm
 ok listed=0 picked=12 executed=12 passed=12 failed=0 skipped=0 refused=0
 
@@ -70,7 +70,7 @@ Blood needs the MSVC library environment for `lld-link`. Built through a small `
 ```
 call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat" >nul
 set BLOOD_CC=C:\Program Files\LLVM\bin\clang.exe
-cd /d "E:\! Don't Sleep\Blood IDM"
+cd /d "<repo-root>"
 blood build spike.main -o spike\spike.exe
 ```
 
@@ -105,10 +105,10 @@ Expected SHA-256 of the fixture:
 
 ```
 $ ./spike/spike.exe http://127.0.0.1:18080/file.bin \
-    'C:\Users\morsh\AppData\Local\Temp\pc-spike\full4.bin' \
+    '%TEMP%\pc-spike\full4.bin' \
     --connections 4 --sha256 dd4dd87ac92dd0462503941469c4f06a70c0e4a1a0a6545d4c2c4e98ea2821e1
 exit=0
-stdout: ok bytes=8388608 parts=4 sha256=dd4dd87ac92dd0462503941469c4f06a70c0e4a1a0a6545d4c2c4e98ea2821e1 output=C:\Users\morsh\AppData\Local\Temp\pc-spike\full4.bin
+stdout: ok bytes=8388608 parts=4 sha256=dd4dd87ac92dd0462503941469c4f06a70c0e4a1a0a6545d4c2c4e98ea2821e1 output=%TEMP%\pc-spike\full4.bin
 stderr: fetching 4 range(s) of 8388608 bytes
 ```
 
@@ -131,10 +131,10 @@ concurrent connections):
 
 ```
 $ ./spike/spike.exe http://127.0.0.1:18080/file.bin \
-    'C:\Users\morsh\AppData\Local\Temp\pc-spike\full8.bin' \
+    '%TEMP%\pc-spike\full8.bin' \
     --connections 8 --sha256 dd4dd87ac92dd0462503941469c4f06a70c0e4a1a0a6545d4c2c4e98ea2821e1
 exit=0
-stdout: ok bytes=8388608 parts=8 sha256=dd4dd87ac92dd0462503941469c4f06a70c0e4a1a0a6545d4c2c4e98ea2821e1 output=C:\Users\morsh\AppData\Local\Temp\pc-spike\full8.bin
+stdout: ok bytes=8388608 parts=8 sha256=dd4dd87ac92dd0462503941469c4f06a70c0e4a1a0a6545d4c2c4e98ea2821e1 output=%TEMP%\pc-spike\full8.bin
 stderr: fetching 8 range(s) of 8388608 bytes
 ```
 
@@ -144,7 +144,7 @@ Server log lines 11–27: 8 GETs in 2 ms, each `len=1048576`, all DONE in ~0.673
 
 ```
 $ ./spike/spike.exe http://127.0.0.1:18080/file.bin \
-    'C:\Users\morsh\AppData\Local\Temp\pc-spike\mismatch.bin' \
+    '%TEMP%\pc-spike\mismatch.bin' \
     --connections 4 --sha256 0000000000000000000000000000000000000000000000000000000000000000
 exit=1
 stderr: fetching 4 range(s) of 8388608 bytes
@@ -191,12 +191,12 @@ Resume command (same output path, with `--sha256`):
 
 ```
 $ ./spike/spike.exe http://127.0.0.1:18080/file.bin \
-    'C:\Users\morsh\AppData\Local\Temp\pc-spike\resume.bin' \
+    '%TEMP%\pc-spike\resume.bin' \
     --connections 4 --sha256 dd4dd87ac92dd0462503941469c4f06a70c0e4a1a0a6545d4c2c4e98ea2821e1
 exit=0
 stderr: resume: 4259840 of 8388608 bytes already on disk
 stderr: fetching 4 range(s) of 8388608 bytes
-stdout: ok bytes=8388608 parts=4 sha256=dd4dd87ac92dd0462503941469c4f06a70c0e4a1a0a6545d4c2c4e98ea2821e1 output=C:\Users\morsh\AppData\Local\Temp\pc-spike\resume.bin
+stdout: ok bytes=8388608 parts=4 sha256=dd4dd87ac92dd0462503941469c4f06a70c0e4a1a0a6545d4c2c4e98ea2821e1 output=%TEMP%\pc-spike\resume.bin
 ```
 
 4259840 = 4 × 1064960 counted from the part files. Server log lines 46–54 prove the

@@ -1,5 +1,5 @@
 {
-  "exe": "E:\\! Don't Sleep\\Blood IDM\\build\\pd_gate-g4.exe",
+  "exe": "build\\pd_gate-g4.exe",
   "probes": {
     "tls12_only": {
       "url": "https://127.0.0.1:57623/tls12.bin",
@@ -97,7 +97,7 @@
             "total": 2097152
           },
           "rc": 0,
-          "file": "C:\\Users\\morsh\\AppData\\Local\\Temp\\blood-g4-resume1-hwbsd__4\\downloads\\BloodIDM\\Other\\resume1.bin",
+          "file": "%TEMP%\\blood-g4-resume1-hwbsd__4\\downloads\\BloodIDM\\Other\\resume1.bin",
           "size": 2097152,
           "sha256": "39b1eb4640b23c8b99cb089b9fe6211906e33a8fc6e8b1b994a171ce3a1b4fc3",
           "sha_ok": true
@@ -113,7 +113,7 @@
             "total": 2097152
           },
           "rc": 0,
-          "file": "C:\\Users\\morsh\\AppData\\Local\\Temp\\blood-g4-resume2-73vaf3r_\\downloads\\BloodIDM\\Other\\resume2.bin",
+          "file": "%TEMP%\\blood-g4-resume2-73vaf3r_\\downloads\\BloodIDM\\Other\\resume2.bin",
           "size": 2097152,
           "sha256": "39b1eb4640b23c8b99cb089b9fe6211906e33a8fc6e8b1b994a171ce3a1b4fc3",
           "sha_ok": true
@@ -154,7 +154,7 @@
         "total": 1048576
       },
       "rc": 0,
-      "file": "C:\\Users\\morsh\\AppData\\Local\\Temp\\blood-g4-proxy-0ti379id\\downloads\\BloodIDM\\Other\\proxy.bin",
+      "file": "%TEMP%\\blood-g4-proxy-0ti379id\\downloads\\BloodIDM\\Other\\proxy.bin",
       "size": 1048576,
       "sha_ok": true,
       "proxy_connections": [],

@@ -27,7 +27,7 @@ This shell is a **C# .NET (WinForms + WebView2) host**, which deviates from that
 ### Blood-only route attempt (why the exception)
 
 - `blood guide ffi`: Blood has `extern service`, `std.ffi.CFn<F>` (from_raw/null) and `@c_fn` exports; `ffi` symbols must be admitted in `package.blood`; `Link { libs, c_sources }` on Windows.
-- Native linking in this environment needed the existing TEMP CRT shim (`C:\Users\morsh\AppData\Local\Temp\blood-msvc-shim` + Windows SDK `um\x64`, `ucrt\x64`); without it even a plain Blood hello fails: `lld-link: could not open legacy_stdio_definitions.lib / msvcrt.lib / vcruntime.lib`. With the shim, `blood build` of a hello package and a Win32 FFI package links.
+- Native linking in this environment needed the existing TEMP CRT shim (`%TEMP%\blood-msvc-shim` + Windows SDK `um\x64`, `ucrt\x64`); without it even a plain Blood hello fails: `lld-link: could not open legacy_stdio_definitions.lib / msvcrt.lib / vcruntime.lib`. With the shim, `blood build` of a hello package and a Win32 FFI package links.
 - Callback blocker (real compiler errors, attempts in `shell` spike removed after use):
   - `let cb: std.ffi.CFn<fn(u64, u32, u64, i64) -> i64> = wndproc` → `[check] unsupported closure: a closure or function can be stored or returned only as a fn(T) -> R` (a `@c_fn` item cannot be converted to `CFn`).
   - passing `wndproc` directly to an extern `fn(...)` parameter → `[check] rejected service_wiring: a @c_fn or @export function can be called from Blood only in its own package, and can't be a fn(...) value`; with `needs` it first fails `unsupported closure`, without `needs` it fails with the quoted rule.

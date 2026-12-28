@@ -62,7 +62,7 @@ if ($Role -eq 'Actor') {
     try {
         $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
         $r.isAdmin = $isAdmin
-        Add-Check 'actor.fresh-identity' (($r.userName -like 'BloodFreshTmp*') -and ($r.userProfile -like 'C:\Users\BloodFreshTmp*') -and ($env:LOCALAPPDATA -like 'C:\Users\BloodFreshTmp*')) "user=$($r.userName) profile=$($r.userProfile) localAppData=$($r.localAppData)"
+        Add-Check 'actor.fresh-identity' (($r.userName -like 'BloodFreshTmp*') -and ($r.userProfile -like "$env:SystemDrive\Users\BloodFreshTmp*") -and ($env:LOCALAPPDATA -like "$env:SystemDrive\Users\BloodFreshTmp*")) "user=$($r.userName) profile=$($r.userProfile) localAppData=$($r.localAppData)"
         Add-Check 'actor.elevated-admin' $isAdmin "isAdmin=$isAdmin"
         $priorData = Test-Path (Join-Path $env:LOCALAPPDATA 'BloodIDM')
         $r.appDataBefore = $priorData
@@ -220,7 +220,7 @@ if (Test-Path -LiteralPath $appDir) { throw "Refusing to run: $appDir already ex
 $rand = -join ((1..6) | ForEach-Object { '{0:x}' -f (Get-Random -Minimum 0 -Maximum 16) })
 $user = "BloodFreshTmp$rand"
 $work = Join-Path $env:ProgramData "blood-fresh-$rand"
-$resultPath = "C:\Users\$user\actor-result.json"
+$resultPath = "$env:SystemDrive\Users\$user\actor-result.json"
 $taskName = "BloodFreshInstall-$rand"
 $chromeKey = 'HKCU:\Software\Google\Chrome\NativeMessagingHosts\com.bloodidm.nmh'
 $ffKey = 'HKCU:\Software\Mozilla\NativeMessagingHosts\com.bloodidm.nmh'
@@ -233,7 +233,7 @@ $buildDir = Join-Path $repo 'build'
 $buildHashes = [ordered]@{}
 foreach ($n in @('BloodIDM.exe','BloodIDM-Shell.exe','blood-nmh.exe')) { $buildHashes[$n] = Get-Sha256 (Join-Path $buildDir $n) }
 $o.buildHashes = $buildHashes
-$o.preState = [ordered]@{ appDirExists = (Test-Path -LiteralPath $appDir); desktopShortcutExists = (Test-Path -LiteralPath 'C:\Users\Public\Desktop\Blood IDM.lnk'); startMenuShortcutExists = (Test-Path -LiteralPath 'C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Blood IDM.lnk'); currentUserHkcuChrome = $preChrome; currentUserHkcuFirefox = $preFf }
+$o.preState = [ordered]@{ appDirExists = (Test-Path -LiteralPath $appDir); desktopShortcutExists = (Test-Path -LiteralPath (Join-Path $env:PUBLIC 'Desktop\Blood IDM.lnk')); startMenuShortcutExists = (Test-Path -LiteralPath 'C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Blood IDM.lnk'); currentUserHkcuChrome = $preChrome; currentUserHkcuFirefox = $preFf }
 Add-Check 'pre.app-dir-absent' (-not $o.preState.appDirExists) "$appDir exists=$($o.preState.appDirExists)"
 $plain = $null
 try {
@@ -297,10 +297,10 @@ try {
                     Start-Sleep -Milliseconds 500
                 }
             }
-            $profilePath = "C:\Users\$user"
+            $profilePath = "$env:SystemDrive\Users\$user"
             $profileUnloaded = $false
             $profs = @()
-            if ($profilePath -like 'C:\Users\BloodFreshTmp*') {
+            if ($profilePath -like "$env:SystemDrive\Users\BloodFreshTmp*") {
                 $unloadDeadline = (Get-Date).AddSeconds(60)
                 while ((Get-Date) -lt $unloadDeadline) {
                     $profs = @(Get-CimInstance Win32_UserProfile -ErrorAction SilentlyContinue | Where-Object { $_.LocalPath -eq $profilePath })
@@ -313,7 +313,7 @@ try {
             if ($taskRegistered) { Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue }
             if ($userCreated) { Remove-LocalUser -Name $user -ErrorAction SilentlyContinue }
             Start-Sleep -Milliseconds 500
-            if ($profilePath -like 'C:\Users\BloodFreshTmp*' -and (Test-Path -LiteralPath $profilePath)) {
+            if ($profilePath -like "$env:SystemDrive\Users\BloodFreshTmp*" -and (Test-Path -LiteralPath $profilePath)) {
                 $removedProf = $false
                 $cleanupDeadline = (Get-Date).AddSeconds(45)
                 while ((Get-Date) -lt $cleanupDeadline) {
@@ -337,19 +337,19 @@ try {
     }
     Start-Sleep -Milliseconds 500
     $userGone = -not [bool](Get-LocalUser -Name $user -ErrorAction SilentlyContinue)
-    $profileGone = -not (Test-Path -LiteralPath "C:\Users\$user")
+    $profileGone = -not (Test-Path -LiteralPath "$env:SystemDrive\Users\$user")
     $taskGone = -not [bool](Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue)
     $workGone = -not (Test-Path -LiteralPath $work)
     $o.other = [ordered]@{ taskRegistered = $taskRegistered; userCreated = $userCreated }
-    $o.cleanup = [ordered]@{ keepUser = [bool]$KeepUser; userRemoved = $userGone; profileRemoved = $profileGone; taskRemoved = $taskGone; workDirRemoved = $workGone; workDir = $work; profilePath = "C:\Users\$user" }
+    $o.cleanup = [ordered]@{ keepUser = [bool]$KeepUser; userRemoved = $userGone; profileRemoved = $profileGone; taskRemoved = $taskGone; workDirRemoved = $workGone; workDir = $work; profilePath = "$env:SystemDrive\Users\$user" }
     if (-not $KeepUser) {
         Add-Check 'cleanup.temp-user-removed' $userGone "BloodFreshTmp user exists=$(-not $userGone)"
-        Add-Check 'cleanup.profile-removed' $profileGone "C:\Users\$user exists=$(-not $profileGone)"
+        Add-Check 'cleanup.profile-removed' $profileGone "$env:SystemDrive\Users\$user exists=$(-not $profileGone)"
         Add-Check 'cleanup.task-removed' $taskGone "task $taskName exists=$(-not $taskGone)"
         Add-Check 'cleanup.workdir-removed' $workGone "$work exists=$(-not $workGone)"
     }
     $appGone = -not (Test-Path -LiteralPath $appDir)
-    $deskGone = -not (Test-Path -LiteralPath 'C:\Users\Public\Desktop\Blood IDM.lnk')
+    $deskGone = -not (Test-Path -LiteralPath (Join-Path $env:PUBLIC 'Desktop\Blood IDM.lnk'))
     $startGone = -not (Test-Path -LiteralPath 'C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Blood IDM.lnk')
     $curUserDeskGone = -not (Test-Path -LiteralPath (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Blood IDM.lnk'))
     $unKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{33736BFC-484A-4C7C-9A26-8F67C83942F9}_is1'

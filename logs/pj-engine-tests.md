@@ -1,7 +1,7 @@
 # PJ engine tests — 2026-12-27
 
 Toolchain: blood 0.0.25; clang 23 (C:\Program Files\LLVM\bin\clang.exe); Windows SDK 10.0.26100.0.
-Native link used a local temp CRT shim (C:\Users\morsh\AppData\Local\Temp\blood-msvc-shim) because Visual Studio C++ build tools are not installed in this environment.
+Native link used a local temp CRT shim (%TEMP%\blood-msvc-shim) because Visual Studio C++ build tools are not installed in this environment.
 
 | Command | Result |
 |---|---|

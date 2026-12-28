@@ -26,14 +26,14 @@ Machine: Windows x64, Blood 0.0.25 (`blood 0.0.25 (#02fef4fd, store vintage #e48
 
 Command (clean env):
 ```
-cmd /d /c "set LIB=& set INCLUDE=& set BLOOD_CC=& cd /d E:\! Don't Sleep\Blood IDM && scripts\native.cmd test nmh"
+cmd /d /c "set LIB=& set INCLUDE=& set BLOOD_CC=& cd /d <repo-root> && scripts\native.cmd test nmh"
 ```
 Result: exit 1; `lld-link: error: could not open 'legacy_stdio_definitions.lib' / 'msvcrt.lib' / 'vcruntime.lib'`;
 `listed=0 picked=33 executed=4 passed=4 failed=0 skipped=0 refused=29`.
 
 ## Verification after fix (default wrapper, clean env)
 
-Exact clean-env prefix used: `cmd /d /c "set LIB=& set INCLUDE=& set BLOOD_CC=& set BLOOD_TEST_COHORT=& set BLOOD_NO_VERDICT_CACHE=& cd /d E:\! Don't Sleep\Blood IDM && <command>"`.
+Exact clean-env prefix used: `cmd /d /c "set LIB=& set INCLUDE=& set BLOOD_CC=& set BLOOD_TEST_COHORT=& set BLOOD_NO_VERDICT_CACHE=& cd /d <repo-root> && <command>"`.
 
 | Command | Exit | Result | Time |
 | --- | ---: | --- | ---: |

@@ -92,7 +92,7 @@ Summary from evidence.json:
 - native hello: `ok=true`, engine.status=`ready`, engine.version=`1.0.0` — real Chrome extension → real repo HKCU manifest `nmh/manifests/com.bloodidm.nmh.chrome.json` → real repo host `nmh/manifests/blood-nmh.exe` (sha256 5bedc888…) → elevated engine.
 - Engine: `build/BloodIDM-acl.exe` sha256 c8132f58…, 2,620,928 B, running elevated (High IL).
 - api.json ACL audit (no harness grant): `OWNER RIGHTS:(F)` + `NT AUTHORITY\INTERACTIVE:(R)`.
-- Registry: not modified by harness; unchanged before/after = `E:\! Don't Sleep\Blood IDM\nmh\manifests\com.bloodidm.nmh.chrome.json`.
+- Registry: not modified by harness; unchanged before/after = `nmh\manifests\com.bloodidm.nmh.chrome.json`.
 - engineAliveAtEnd=true, swStillResponsive=true, appErrorEvents=0, cleanupChromeExit=0.
 - After run: 0 leftover pk-matrix chrome/blood-nmh/engine processes; temp scheduled task deleted; repo run dir cleaned.
 

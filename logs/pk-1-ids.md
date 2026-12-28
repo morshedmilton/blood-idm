@@ -20,7 +20,7 @@ Why a manifest `key` for Chrome: an unpacked Chrome extension without a key gets
 absolute folder path, so the ID changes per checkout/machine. The public key in the manifest pins the ID
 everywhere (same scheme Chrome uses for store/packed extensions). Only the public key is committed; no private
 key is needed for unpacked loading. Before the key, real Chrome 159 (CDP `Extensions.loadUnpacked` on
-`E:\! Don't Sleep\Blood IDM\ext\dist\chrome`) returned the path-derived ID `hbjhfpaimlnggmhloffgmcegogodbgnh`;
+`ext\dist\chrome`) returned the path-derived ID `hbjhfpaimlnggmhloffgmcegogodbgnh`;
 after adding the key the same command returns `caggjiglglibaojhnehgfphmopcmapab`.
 
 ## How the real Chrome ID was read (evidence)
@@ -37,7 +37,7 @@ Chrome 137+ ignores `--load-extension` for branded Chrome, so the unpacked exten
 CDP `Extensions.loadUnpacked` command (browser websocket) with `--enable-unsafe-extension-debugging`:
 
 ```
-Extensions.loadUnpacked {path:"E:\\! Don't Sleep\\Blood IDM\\ext\\dist\\chrome"}
+Extensions.loadUnpacked {path:"ext\\dist\\chrome"}
   -> {"id":1,"result":{"id":"caggjiglglibaojhnehgfphmopcmapab"}}
 Target list:
   service_worker  chrome-extension://caggjiglglibaojhnehgfphmopcmapab/background.js
@@ -58,7 +58,7 @@ Raw capture: `logs/pk-chrome-load.json`, `logs/pk-native-handshake.json`.
 
    The binary contains `caggjiglglibaojhnehgfphmopcmapab` and no longer contains `bloodidmbloodidmbloodidmbloodidm`.
    Built with `BLOOD_CC=C:\Program Files\LLVM\bin\clang.exe`, `BLOOD_TEST_COHORT=0`, `BLOOD_NO_VERDICT_CACHE=1`
-   and `LIB=D:\Softwares\Visual Studio\SDK\ScopeCppSDK\vc15\VC\lib;C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\ucrt\x64;C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\um\x64`. The repo's
+   and `LIB=<VS-SDK>\VC\lib;C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\ucrt\x64;C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\um\x64`. The repo's
    `scripts\native.cmd` points at `C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools` which does not
    exist on this machine, so the same compiler flags were supplied directly via env (wrapper not edited).
 
@@ -69,9 +69,9 @@ Raw capture: `logs/pk-chrome-load.json`, `logs/pk-native-handshake.json`.
 
    ```
    HKCU\Software\Google\Chrome\NativeMessagingHosts\com.bloodidm.nmh
-     (Default) REG_SZ E:\! Don't Sleep\Blood IDM\nmh\manifests\com.bloodidm.nmh.chrome.json
+     (Default) REG_SZ nmh\manifests\com.bloodidm.nmh.chrome.json
    HKCU\Software\Mozilla\NativeMessagingHosts\com.bloodidm.nmh
-     (Default) REG_SZ E:\! Don't Sleep\Blood IDM\nmh\manifests\com.bloodidm.nmh.firefox.json
+     (Default) REG_SZ nmh\manifests\com.bloodidm.nmh.firefox.json
    ```
 
    (These keys did not exist before; no installation existed under `%LOCALAPPDATA%\Programs\BloodIDM`.)
