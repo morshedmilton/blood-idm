@@ -92,3 +92,26 @@ matches reference. Evidence: `ext/fixtures/t1-cold-start-results.json`.
 Extension calls optional NMH method engine.start (params {}), ignores E_UNKNOWN_METHOD, polls ping
 up to ~4 s; on failure queues the request and flushes on next ready status. Verified cold-start
 with build/blood-nmh-v04-start.exe (see section above).
+
+## Edge (real Microsoft Edge 159.0.4402.78, Chromium path)
+
+Harness: `BROWSER_EXE=<msedge.exe> node ext/scripts/t1a-browser-test.mjs --only=01,07` (same CDP
+unpacked load + real engine/NMH). Results: `ext/fixtures/t1-browser-edge-results.json`.
+- Row 01 click (proof.ovh 1Mb.dat): PASS, engine complete 1048576, hash match.
+- Row 07 browser event (httpbingo Content-Disposition, no extension): PASS, engine complete 118, hash match.
+- Toggle OFF: PASS (browser downloads, 0 engine jobs). Site exclusion: PASS.
+- Menus `blood-download` / `blood-all-links` present-enabled; listeners
+  onDeterminingFilename=true, onCreated=false, onSendHeaders=true, onBeforeRedirect=true,
+  contextMenus.onClicked=true.
+- Note: the older root `tests/browser_matrix_edge.mjs` reported FAIL because it sets CDP
+  `Browser.setDownloadBehavior` before triggering a download; that override makes headless
+  Chromium bypass extension `onDeterminingFilename` decisions (same artifact isolated in Chrome).
+
+## Firefox (real Firefox, temp add-on via WebDriver BiDi)
+
+Root harness (unmodified): `node scripts/firefox-runtime.mjs --only=01-ovh-1mb,02-ovh-10mb,03-github-jq-exe`.
+Result: G3 PASS, 3/3 rows (1Mb.dat, 10Mb.dat, jq-windows-amd64.exe); each row: browser download
+paused/interrupted USER_CANCELED, engine job complete, SHA-256 matches reference, registry unchanged,
+engine clean. Firefox path uses top-level `downloads.onCreated` -> pause -> handoff -> cancel/resume.
+Menu behaviour in Firefox follows the same always-enabled `contextMenus.create` path (covered by
+unit/background mock tests); no real Firefox context-menu click API check was run.

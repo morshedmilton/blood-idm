@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const EXT = path.join(ROOT, 'ext', 'dist', 'chrome');
 const ENGINE = path.join(ROOT, 'build', 'BloodIDM.exe');
-const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const CHROME = process.env.BROWSER_EXE || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const RUN = path.join(ROOT, 'ext', 'fixtures', 't1-browser');
 const CHROME_TASK = 'BloodIdmT1Browser';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -78,7 +78,7 @@ const rows = [
   { id: '09-cookie-referer-echo', net: 'click', trait: 'cookie + Referer forwarded to engine (echoed by endpoint)', url: 'https://httpbingo.org/headers', cookiePage: 'https://httpbingo.org/cookies/set?token=t1proof', downloadAttr: 'headers.json', verifyHeaders: true },
 ];
 
-const evidence = { startedAt: nowIso(), command: 'node ext/scripts/t1a-browser-test.mjs', rows: [], toggleOff: null, siteExclusion: null, menu: null, files: {} };
+const evidence = { startedAt: nowIso(), browserExe: CHROME, command: 'node ext/scripts/t1a-browser-test.mjs', rows: [], toggleOff: null, siteExclusion: null, menu: null, files: {} };
 let engine = null, B = null, S = null, P = null, desc = null, port = 0;
 const cleanup = () => {
   try { sh('schtasks', ['/Delete', '/TN', CHROME_TASK, '/F']); } catch {}
