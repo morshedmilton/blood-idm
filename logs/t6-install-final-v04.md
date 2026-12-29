@@ -1,6 +1,6 @@
 # T6 — v0.4.0 installer verification (tester-v04) — FINAL artifact d62f14b1
 
-Final artifact: `dist/BloodIDM-Setup-0.4.0.exe` — **6,118,214 bytes**, SHA-256 `d62f14b12adf8e0cb3d77ab197a35b552e41e427fe74f8330295b325ae48eef5` (inner 6,111,030 B). Verified live; < 11,980,000 B cap. Installed to default `<ProgramFiles>\Blood IDM`; old `D:\Softwares` dir no longer present.
+Final artifact: `dist/BloodIDM-Setup-0.4.0.exe` — **6,118,214 bytes**, SHA-256 `d62f14b12adf8e0cb3d77ab197a35b552e41e427fe74f8330295b325ae48eef5` (inner 6,111,030 B). Verified live; < 11,980,000 B cap. Installed to default `<ProgramFiles>\Blood IDM`; old custom install dir no longer present.
 
 ## Installed build (hash-verified)
 `BloodIDM.exe` `b864910d…`; `blood-nmh.exe` `43dcef0d…`; `BloodIDM-Shell.exe` `64168b19…`; `WebView2Loader.dll` `dd047a01…`; `scripts/windows-search-register.ps1` `5076542d0b1100c19edd36e713b4c8c3872aa6d91071099884aac2d422dc6237` == repo (trailing-comma fix). Extension background in `<app>\ext\chrome` == dist `975cc584…`.
