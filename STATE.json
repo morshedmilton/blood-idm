@@ -1,7 +1,7 @@
 {
   "project": "blood-idm",
   "phase": "v0.4.0-public",
-  "currentTask": "v0.4.0 final artifact d62f14b1 (safe silent uninstall) — tester/verifier retest; release/tag update pending",
+  "currentTask": "v0.4.0 final artifact d62f14b1 (safe silent uninstall) — release updated; final independent verifier re-audit running",
   "gates": {
     "P0": "done",
     "PA": "done",
@@ -198,7 +198,7 @@
       "version": "0.4.0",
       "tag": "v0.4.0",
       "url": "https://github.com/morshedmilton/blood-idm/releases/tag/v0.4.0",
-      "commit": "pending re-release for d62f14b1",
+      "commit": "final tag commit (tag v0.4.0; installer fix commit d32b3a0)",
       "draft": false,
       "assets": 7,
       "installerBytes": 6118214,
