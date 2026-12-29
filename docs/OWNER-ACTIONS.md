@@ -27,7 +27,7 @@ Listing copy/steps: `docs/store-listing/`.
 ## Already handled
 
 - v0.4.0 public release published: 7 assets, draft=false, anonymous page/assets 200 (see `logs/release-v04.md`).
-- Installer **6,118,206 B (5.83 MiB)** — below IDM's 11.98 MiB and owner's 11.98 MB cap; no .NET/WebView2 runtime bundled; framework-dependent host + system Evergreen WebView2; ADR 0005.
+- Installer **6,118,214 B (5.83 MiB)** — below IDM's 11.98 MiB and owner's 11.98 MB cap; no .NET/WebView2 runtime bundled; framework-dependent host + system Evergreen WebView2; ADR 0005.
 - Extension P0: auto-takeover on click, toggle/exclusion, always-enabled context menu (headed Chrome click verified), Referer/Cookie forwarding, NMH `engine.start`, overlay + format menu + any-site fetch; 100/100 tests + lint clean.
 - Logo unified to canonical owner in-app artwork; README humanized + measured Blood/IDM/FDM comparison; Windows Search launch fixed (19/19 tests).
 - Full matrix PASS 12/12 (411.7 s); independent tester PASS with documented limits.

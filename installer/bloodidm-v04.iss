@@ -111,7 +111,7 @@ begin
     Exec('taskkill.exe', '/IM BloodIDM.exe /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
     DataDir := ExpandConstant('{localappdata}\BloodIDM');
     if DirExists(DataDir) then
-      if SuppressibleMsgBox('Also delete your Blood IDM user data (settings, download list and partial downloads) in ' + DataDir + '?', mbConfirmation, MB_YESNO or MB_DEFBUTTON1, IDYES) = IDYES then
+      if SuppressibleMsgBox('Also delete your Blood IDM user data (settings, download list and partial downloads) in ' + DataDir + '?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
         DelTree(DataDir, True, True, True);
   end;
 end;

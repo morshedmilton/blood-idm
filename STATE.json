@@ -1,7 +1,7 @@
 {
   "project": "blood-idm",
   "phase": "v0.4.0-public",
-  "currentTask": "v0.4.0 release complete — verifier PASS WITH MINOR GAPS 91.75/100 (wrapper install verified); final report/release live",
+  "currentTask": "v0.4.0 final artifact d62f14b1 (safe silent uninstall) — tester/verifier retest; release/tag update pending",
   "gates": {
     "P0": "done",
     "PA": "done",
@@ -186,7 +186,7 @@
       "T1a": "done",
       "T1b": "done",
       "T1c": "done (overlay+fixture+generic; live YouTube SABR blocked; 4K no muxer; documented)",
-      "T2": "done (installer 6,118,213 B)",
+      "T2": "done (installer 6,118,214 B; safe silent uninstall preserves user data)",
       "T3": "done",
       "T4": "done",
       "T5": "done",
@@ -198,17 +198,19 @@
       "version": "0.4.0",
       "tag": "v0.4.0",
       "url": "https://github.com/morshedmilton/blood-idm/releases/tag/v0.4.0",
-      "commit": "final tag commit (tag v0.4.0 includes final report/verifier; product commit 5f7c9ea)",
+      "commit": "pending re-release for d62f14b1",
       "draft": false,
-      "assets": 7
+      "assets": 7,
+      "installerBytes": 6118214,
+      "installerSha256": "d62f14b12adf8e0cb3d77ab197a35b552e41e427fe74f8330295b325ae48eef5"
     },
     "verifier": "logs/verifier-v0.4.0.md — PASS WITH MINOR GAPS 91.75/100 (final audit commit 3055ab9)",
     "finalReport": "logs/FINAL-REPORT-v0.4.0.md"
   },
   "v04Hashes": {
     "BloodIDM-Setup-0.4.0.exe": {
-      "bytes": 6118206,
-      "sha256": "2e625e90ab4c62887f35dfaceec8813d2faf6f501a7206d9eb0c1498ea02f17c"
+      "bytes": 6118214,
+      "sha256": "d62f14b12adf8e0cb3d77ab197a35b552e41e427fe74f8330295b325ae48eef5"
     },
     "BloodIDM-Shell.exe": {
       "bytes": 1995051,
@@ -234,5 +236,12 @@
       "bytes": 216570,
       "sha256": "c7ee1a5828e66dbdb1d38c8fc295543119ccfa3e15dfe9bd2e7532c1288b2bc7"
     }
+  },
+  "v04UninstallFix": {
+    "artifact": "BloodIDM-Setup-0.4.0.exe",
+    "bytes": 6118214,
+    "sha256": "d62f14b12adf8e0cb3d77ab197a35b552e41e427fe74f8330295b325ae48eef5",
+    "innerBytes": 6111030,
+    "note": "silent uninstall now preserves %LOCALAPPDATA%\\BloodIDM user data (IDNO default); wrapper+inner install and T5 19/19 verified; standalone silent uninstall verified; logs/t2-uninstall-fix-v04.md"
   }
 }

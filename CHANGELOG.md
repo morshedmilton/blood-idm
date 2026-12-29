@@ -3,8 +3,9 @@
 ## [0.4.0] — IDM parity and slim (released 2026-12-29)
 
 - Auto-takeover on click (T1a), always-enabled context menu (T1b), video overlay + YouTube format menu + any-site fetch (T1c, with honest SABR/no-muxer limitations).
-- Slim framework-dependent installer 6,118,206 B (6.1 MB) — hard cap <11.98 MB pass; no .NET/WebView2 runtime bundled; system Evergreen WebView2 + .NET 10 runtime bootstrap only if missing.
+- Slim framework-dependent installer 6,118,214 B (6.1 MB) — hard cap <11.98 MB pass; no .NET/WebView2 runtime bundled; system Evergreen WebView2 + .NET 10 runtime bootstrap only if missing.
 - Canonical owner in-app logo unified everywhere; humanized README + measured Blood/IDM/FDM comparison; Windows Search App Paths/AUMID fix; independent tester PASS with documented limits; v0.4.0 release + verifier report.
+- Silent uninstall removes app/shortcuts/registry but keeps `%LOCALAPPDATA%\BloodIDM` user data by default; interactive prompt defaults to No for data deletion (`installer/bloodidm-v04.iss`, `logs/t2-uninstall-fix-v04.md`).
 - Full matrix PASS 12/12 (411.7 s); ext 100/100, UI 73/73, native 153/153, NMH 36/36.
 
 All notable changes to Blood IDM are recorded in this file. The format is based on

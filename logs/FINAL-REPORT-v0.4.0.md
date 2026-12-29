@@ -2,17 +2,18 @@
 
 - Date: 2026-12-29 (Asia/Dhaka).
 - Release: https://github.com/morshedmilton/blood-idm/releases/tag/v0.4.0 (draft=false, 7 assets).
-- Final wrapper install verified in elevated shell exit 0 + T5 19/19 (logs/t2-final-wrapper.md). Final installer: **6,118,206 B (5.83 MiB)**, SHA-256 `2e625e90ab4c62887f35dfaceec8813d2faf6f501a7206d9eb0c1498ea02f17c` (< 11.98 MB hard cap; < 10 MB target).
+- Final wrapper install verified in elevated shell exit 0 + T5 19/19 (logs/t2-final-wrapper.md); final build d62f14b1 also verified install -> silent uninstall preserves data -> reinstall (logs/t2-uninstall-fix-v04.md). Final installer: **6,118,214 B (5.83 MiB)**, SHA-256 `d62f14b12adf8e0cb3d77ab197a35b552e41e427fe74f8330295b325ae48eef5` (< 11.98 MB hard cap; < 10 MB target).
 - Release proof: `logs/release-v04.md`. Independent verifier: `logs/verifier-v0.4.0.md`.
 
 ## Owner summary (Bangla, 5 lines)
 v0.4.0 public release live — installer 6.12 MB (IDM-এর 11.98 MB-এর অনেক ছোট), এক্সটেনশন click-auto-takeover ও right-click menu ঠিক।
 Owner-এর in-app logo সব জায়গায় এক, README humanized + measured comparison, Windows Search থেকে launch, full matrix 12/12 PASS।
 সীমাবদ্ধতা: এই নেটওয়ার্কে live YouTube SABR-only বলে direct download হয়নি; 4K muxer নেই; Firefox overlay runtime ও clean-VM test বাকি।
-Independent verifier প্রথমে PASS WITH GAPS 83.5/100 দিয়েছিল; gap fix-এর পর final re-audit চলছে — নিচে scorecard ও proof।
+Independent verifier-এর সর্বশেষ re-audit score 91.75/100 (PASS WITH MINOR GAPS); এরপর silent-uninstall data-loss fix দিয়ে নতুন final build d62f14b1 আসে, verifier final re-audit চলছে।
 
-## Scorecard (independent verifier v0.4.0)
-Verifier report: **PASS WITH GAPS — 83.5/100** at audit time (before final gap closures). Verifier breakdown:
+## Scorecard (independent verifier v0.4.0 — 91.75/100 before final uninstall fix)
+
+Verifier report: **PASS WITH MINOR GAPS — 91.75/100** (dated 2026-12-29, audited build 2e625e90). The final build d62f14b1 (6,118,214 B) only adds the safe silent-uninstall fix and is pending the final verifier re-audit; see round-3 note below.
 
 | Task | Weight | Verifier | Key evidence / gap |
 |---|---:|---:|---|
@@ -20,14 +21,21 @@ Verifier report: **PASS WITH GAPS — 83.5/100** at audit time (before final gap
 | T1a auto-takeover | 12 | 12/12 | Chrome 9/9, Edge 2/2, Firefox 3/3, cold-start PASS, `logs/t1a-auto-takeover.md` |
 | T1b context menu | 8 | 7/8 | always enabled + Chrome headed physical click job 985,088 B; Firefox/Edge physical click not exercised |
 | T1c overlay/YouTube/any-site | 10 | 6/10 | overlay+menu live Chrome/Edge, fixture 360p+audio playable, generic download; live YouTube SABR-only, no 4K muxer, Firefox overlay runtime incomplete, Edge fixture CDP fail — documented |
-| T2 installer <11.98 MB | 25 | 19/25 | 6,118,206 B PASS; framework host 1,995,051 B no runtime bundled; gaps: final build install evidence missing at audit (now final 2e625e90 installed/verified by tester), fresh-profile/no-.NET/uninstall untested |
+| T2 installer <11.98 MB | 25 | 24/25 | final wrapper install in elevated shell exit 0 + T5 19/19 verified; installed script hash matches; fresh profile/no-.NET/uninstall untested at that audit |
 | T3 logo unified | 10 | 10/10 | owner in-app logo regenerated everywhere, verify_assets ALL CHECKS PASS, `docs/logo-unification.md` |
 | T4 README humanized + comparison | 15 | 14/15 | measured Blood/IDM/FDM numbers cited; FDM only default-settings run (1/8/16/startup not measured) |
-| T5 Windows Search | 3 | 3/3 | 19/19 PASS incl. click+Enter launch; AUMID/App Paths/Keywords fixed |
-| T6 independent tester E2E | 4 | 2.5/4 | Chrome E2E 6/6, headed menu, overlay fixture, full matrix 12/12; live YouTube SABR, fresh Windows profile/uninstall and Edge independent rerun not completed |
-| T7 release + verifier | 8 | 5/8 | release/tag/7 assets/anon 200 verified; missing referenced logs/STATE drift at audit (fixed in closure), tag retagged mid-audit |
+| T5 Windows Search | 3 | 3/3 | 19/19 PASS incl. launch; AUMID/App Paths/Keywords fixed |
+| T6 independent tester E2E | 4 | 3.25/4 | Chrome E2E 6/6, headed menu, overlay fixture, full matrix 12/12; live YouTube SABR, fresh Windows profile and Edge independent rerun not completed |
+| T7 release + verifier | 8 | 7.5/8 | release/tag/7 assets/anon 200 verified; logs present, path gate OK; minor cosmetic stale-state items |
+| **Total** | **100** | **91.75** | **PASS WITH MINOR GAPS** |
 
-**Gap closures after the 83.5 audit:** path gate PASS (hardcoded tester path removed), final installer 2e625e90 installed via inner exit 0 + installed hashes match (engine b864910d, NMH 43dcef0d, shell 64168b19, loader dd047a01, register script 5076542d); T5 19/19 PASS; `logs/release-v04.md` + this report added; STATE/T2 inner size corrected; release asset + notes updated. Verifier re-audit requested; final score may change; no claim of 100/100.
+## Round 3 — final artifact d62f14b1 (safe silent uninstall)
+
+- Bug found in the 2e625e90 build: `SuppressibleMsgBox(..., MB_YESNO or MB_DEFBUTTON1, IDYES)` returns `IDYES` in silent mode, so `/VERYSILENT /SUPPRESSMSGBOXES` deleted `%LOCALAPPDATA%\BloodIDM` without asking. Confirmed live with the old installed uninstaller.
+- Fix in `installer/bloodidm-v04.iss`: `MB_DEFBUTTON2, IDNO` — interactive prompt defaults to No; silent uninstall keeps user data.
+- Final build: **6,118,214 B**, SHA-256 `d62f14b12adf8e0cb3d77ab197a35b552e41e427fe74f8330295b325ae48eef5`; inner 6,111,030 B.
+- Verified: wrapper install elevated exit 0 + installed script hash match + T5 `-LaunchTest` 19/19; silent uninstall exit 0 with data preserved (`tmp`, `WebView2`, `api.json`, `shell.log`), app dir/shortcut/App Paths/AUMID removed, no processes; reinstall wrapper exit 0 + T5 19/19. Details: `logs/t2-uninstall-fix-v04.md`.
+- Still open: fresh Windows profile / no-.NET-10 bootstrap untested; live YouTube SABR-only; 4K muxer absent; Firefox overlay runtime/Edge fixture incomplete; FDM non-default rows not measured; IH-003/IH-004 low priority.
 
 ## Honest limitations
 - **Live YouTube direct download blocked on test network:** YouTube served SABR-only streams (40 adaptive formats, 0 direct URL/cipher); alternate Innertube clients ANDROID/IOS/TV/WEB_EMBEDDED failed; yt-dlp reference refused. Overlay shows an honest notice; no fake MP3/4K button. Deterministic YouTube fixture + generic mp4 download work and ffprobe confirms H.264+AAC playable (788,493 B, SHA-256 3bb938fb...).

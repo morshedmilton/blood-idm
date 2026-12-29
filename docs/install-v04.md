@@ -23,12 +23,16 @@ GUI mode shows the modern wizard. Default location: `{autopf}\Blood IDM` (Progra
 Settings > Apps > Blood IDM, or `{app}\unins000.exe`. Kills host+engine, removes all registry entries, and offers to delete user data (`%LOCALAPPDATA%\BloodIDM`).
 
 ## Size
-`dist\BloodIDM-Setup-0.4.0.exe` = 6,118,206 B (5.83 MiB). Under the 11.98 MB cap and under the 10 MB target.
+`dist\BloodIDM-Setup-0.4.0.exe` = 6,118,214 B (5.83 MiB). Under the 11.98 MB cap and under the 10 MB target.
 
 See `docs\adr\0005-slim-shell-host.md` for the host/runtime decision and `logs\t2-install-v04.md` for measured sizes/hashes.
 
 
 ## Final pre-release artifact (after ext-takeover + overlay merges)
-- dist\BloodIDM-Setup-0.4.0.exe: **6,118,206 B (5.83 MiB)**; SHA-256 `2e625e90ab4c62887f35dfaceec8813d2faf6f501a7206d9eb0c1498ea02f17c`; inner 6,111,022 B.
+- dist\BloodIDM-Setup-0.4.0.exe: **6,118,214 B (5.83 MiB)**; SHA-256 `d62f14b12adf8e0cb3d77ab197a35b552e41e427fe74f8330295b325ae48eef5`; inner 6,111,030 B.
 - README.md is intentionally not packaged into the installer, so README/release-notes edits do not change this hash. Final release hash is re-recorded in docs/release-notes-v0.4.0.md after the final build.
 - Earlier build values 6,115,939 B / `dda18a71...` and 6,125,404 B / `f1051d04...` were pre-merge candidates; this final value supersedes them.
+
+## Uninstall
+
+Use **Settings → Apps → Blood IDM**, the Start Menu uninstall entry, or `unins000.exe`. The uninstaller removes the app directory, Start Menu/Desktop shortcuts and the registry keys it owns. User data in `%LOCALAPPDATA%\BloodIDM` is **preserved** by default, including in silent mode (`/VERYSILENT /SUPPRESSMSGBOXES /NORESTART`); deleting it is an explicit Yes answer in the interactive prompt. Verified cycle: install -> launch -> silent uninstall (data kept, app/shortcut/registry removed) -> reinstall; `logs/t2-uninstall-fix-v04.md`.
