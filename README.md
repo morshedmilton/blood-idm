@@ -22,7 +22,7 @@
   <a href="https://github.com/morshedmilton/blood-idm/releases"><img src="https://img.shields.io/badge/All%20releases-GitHub-181717?style=for-the-badge&logo=github&logoColor=white" alt="All releases"></a>
 </p>
 
-> **Status:** **v0.4.0 is the current release.** A 6,118,213-byte installer on the system WebView2 runtime, the v0.4.0 browser extensions, the canonical blood-drop logo, Windows Search launch and the measured comparison below. [Release page](https://github.com/morshedmilton/blood-idm/releases/tag/v0.4.0) · earlier [v0.3.0](https://github.com/morshedmilton/blood-idm/releases/tag/v0.3.0).
+> **Status:** **v0.4.0 is the current release.** A 6,118,206-byte installer on the system WebView2 runtime, the v0.4.0 browser extensions, the canonical blood-drop logo, Windows Search launch and the measured comparison below. [Release page](https://github.com/morshedmilton/blood-idm/releases/tag/v0.4.0) · earlier [v0.3.0](https://github.com/morshedmilton/blood-idm/releases/tag/v0.3.0).
 >
 > **Known limits in v0.4.0:** on the test network YouTube served SABR-only streams, so the overlay shows a notice instead of a direct download (the same menu pipeline downloaded a 360p fixture video and audio streams); video-only streams above 1080p are not offered because the engine has no muxer; the Firefox overlay runtime pass was not completed. Details: [docs/KNOWN-LIMITATIONS.md](docs/KNOWN-LIMITATIONS.md), [logs/t1c-overlay.md](logs/t1c-overlay.md).
 
@@ -64,8 +64,8 @@ Side-by-side test on the development laptop, 2026-12-29, against the installed I
 | Source code | **Open source (Apache-2.0)** | Closed, proprietary | Closed, proprietary |
 | Download engine | **100% Blood** | Proprietary | Proprietary |
 | Platform (desktop) | Windows 10/11 x64 | Windows | Windows, macOS, Linux |
-| Installer size | v0.4.0: 6,118,213 B (5.83 MiB) | 12,565,904 B (11.98 MiB), official trial setup checked 2026-12-29 | 54,556,344 B, official setup checked 2026-12-29 |
-| Installer history | v0.2.0: 48,542,908 B (46.3 MiB) → v0.3.0: 350,238,672 B (334 MiB) → v0.4.0: 6,118,213 B (5.83 MiB) | n/a | n/a |
+| Installer size | v0.4.0: 6,118,206 B (5.83 MiB) | 12,565,904 B (11.98 MiB), official trial setup checked 2026-12-29 | 54,556,344 B, official setup checked 2026-12-29 |
+| Installer history | v0.2.0: 48,542,908 B (46.3 MiB) → v0.3.0: 350,238,672 B (334 MiB) → v0.4.0: 6,118,206 B (5.83 MiB) | n/a | n/a |
 | 32 MiB download, 1 connection | 32.01 s (1.00 MiB/s) | 31.98 s (1.00 MiB/s) | not measured |
 | 32 MiB download, 8 connections | 8.21 s (3.90 MiB/s) | 4.69 s (6.87 MiB/s) | not measured |
 | 32 MiB download, 16 connections | 8.23 s (3.89 MiB/s) | 3.89 s (8.28 MiB/s) | not measured |
@@ -162,8 +162,8 @@ Browser extension ──native messaging──▶ blood-nmh.exe ──loopback J
 
 ### 1. One-click installer (recommended)
 
-1. Download **[BloodIDM-Setup-0.4.0.exe](https://github.com/morshedmilton/blood-idm/releases/download/v0.4.0/BloodIDM-Setup-0.4.0.exe)** (6,118,213 bytes).
-   - SHA-256: `044479909aa4fddaec8682abfdfc6ed18ebb3efb0b824dbb83d80c947192d6ce`
+1. Download **[BloodIDM-Setup-0.4.0.exe](https://github.com/morshedmilton/blood-idm/releases/download/v0.4.0/BloodIDM-Setup-0.4.0.exe)** (6,118,206 bytes).
+   - SHA-256: `2e625e90ab4c62887f35dfaceec8813d2faf6f501a7206d9eb0c1498ea02f17c`
 2. Run it as administrator. It installs to `Program Files\Blood IDM`, adds Start Menu and Desktop shortcuts, registers the native messaging host for Chrome, Edge and Firefox, registers Windows Search entries (Start Menu shortcut `Blood IDM`, App Paths alias `BloodIDM.exe`, AUMID `BloodIDM.App`, search keywords), and copies the Blood engine, native messaging host, the 1,995,051-byte desktop host with `WebView2Loader.dll`, UI, extensions and icons. The installer does not bundle .NET or WebView2: when .NET 10 Desktop Runtime is genuinely missing, `scripts\ensure-dotnet10.ps1` installs it gracefully; WebView2 comes from the system Evergreen runtime.
 3. Launch **Blood IDM** from the Start Menu or from Windows Search ("blood idm" / "bloodidm"). Auto-start at sign-in is optional (off by default) and starts minimized to the tray.
 
@@ -272,7 +272,7 @@ Chrome and Edge share the same Chromium build and pin the extension ID `caggjigl
 
 ## Roadmap
 
-- **v0.4.0 — current release:** extension P0 fixes (automatic takeover on click, always-enabled context menu, automatic video overlay, YouTube format menu with honest container/codec labels, audio-only options, any-site fetch), slim installer at 6,118,213 bytes (framework-dependent .NET 10 host, system WebView2, graceful .NET bootstrapper when missing), one canonical blood-drop logo across app, desktop, installer and README, Windows Search registration (App Paths alias + AUMID + keywords), independent tester E2E, measured comparison.
+- **v0.4.0 — current release:** extension P0 fixes (automatic takeover on click, always-enabled context menu, automatic video overlay, YouTube format menu with honest container/codec labels, audio-only options, any-site fetch), slim installer at 6,118,206 bytes (framework-dependent .NET 10 host, system WebView2, graceful .NET bootstrapper when missing), one canonical blood-drop logo across app, desktop, installer and README, Windows Search registration (App Paths alias + AUMID + keywords), independent tester E2E, measured comparison.
 - **Known gaps in v0.4.0:** YouTube SABR-only playback on the test network blocks direct downloads; video-only streams above 1080p are omitted because the engine has no muxer; the Firefox overlay runtime pass was not completed; Edge deterministic fixture interception under CDP failed (live YouTube and generic video passed).
 - **Planned next:** SABR support, audio+video muxing for 1080p+ formats, Firefox overlay runtime pass, TLS 1.2 support, TLS session resumption, proxy CONNECT support, HTTP/2; FTP; clipboard monitoring; code signing; broader browser-store listings.
 - **Not planned for v1.0:** non-Windows platforms, a heavy plugin system, cloud accounts.

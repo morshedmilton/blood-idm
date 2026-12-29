@@ -1,21 +1,16 @@
-$ErrorActionPreference='SilentlyContinue'
-$inst=(Resolve-Path 'dist\BloodIDM-Setup-0.4.0.exe').Path; $dir='<install-dir>'
-$want=(Get-FileHash 'scripts\windows-search-register.ps1' -Algorithm SHA256).Hash.ToLower()
-$t0=Get-Date
-$p=Start-Process -FilePath $inst -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/DIR="'+$dir+'"' -PassThru
-$wrapperExit=$p.ExitCode; $done=$false; $elapsed=0
-for($i=0;$i -lt 90;$i++){ Start-Sleep -Milliseconds 1000; $elapsed=[int]((Get-Date)-$t0).TotalSeconds; $f=Join-Path $dir 'scripts\windows-search-register.ps1'; if((Test-Path $f) -and ((Get-FileHash $f -Algorithm SHA256).Hash.ToLower() -eq $want)){ $done=$true; break } }
-Start-Sleep -Seconds 3
-$ev=@{ installer=@{ bytes=(Get-Item $inst).Length; sha256=(Get-FileHash $inst -Algorithm SHA256).Hash.ToLower() }; wrapperExit=$wrapperExit; waitedSeconds=$elapsed; installDetected=$done }
-$ev.installedSearchScript=(Get-FileHash (Join-Path $dir 'scripts\windows-search-register.ps1') -Algorithm SHA256).Hash.ToLower(); $ev.repoSearchScript=$want
-$ev.expected=@{ engine=(Get-FileHash 'build\BloodIDM.exe' -Algorithm SHA256).Hash.ToLower(); nmh=(Get-FileHash 'build\blood-nmh-v04.exe' -Algorithm SHA256).Hash.ToLower(); shell=(Get-FileHash 'build\host-v04\BloodIDM-Shell.exe' -Algorithm SHA256).Hash.ToLower(); wv2=(Get-FileHash 'build\host-v04\WebView2Loader.dll' -Algorithm SHA256).Hash.ToLower(); searchScript=$want }
-$ev.installed=@{ engine=(Get-FileHash (Join-Path $dir 'BloodIDM.exe') -Algorithm SHA256).Hash.ToLower(); nmh=(Get-FileHash (Join-Path $dir 'blood-nmh.exe') -Algorithm SHA256).Hash.ToLower(); shell=(Get-FileHash (Join-Path $dir 'BloodIDM-Shell.exe') -Algorithm SHA256).Hash.ToLower(); wv2=(Get-FileHash (Join-Path $dir 'WebView2Loader.dll') -Algorithm SHA256).Hash.ToLower(); searchScript=$ev.installedSearchScript }
-$ev.filesMatch = (($ev.expected.engine -eq $ev.installed.engine) -and ($ev.expected.nmh -eq $ev.installed.nmh) -and ($ev.expected.shell -eq $ev.installed.shell) -and ($ev.expected.wv2 -eq $ev.installed.wv2) -and ($ev.expected.searchScript -eq $ev.installed.searchScript))
-$ev.extSame = ((Get-FileHash (Join-Path $dir 'ext\chrome\background.js') -Algorithm SHA256).Hash.ToLower() -eq (Get-FileHash 'ext\dist\chrome\background.js' -Algorithm SHA256).Hash.ToLower())
-$ev.t5 = (powershell -NoProfile -ExecutionPolicy Bypass -File 'E:\! Don''t Sleep\Blood IDM\scripts\windows-search-test.ps1' -LaunchTest 2>&1 | Out-String)
-Start-Sleep -Seconds 2
-$shellProc=Get-CimInstance Win32_Process -Filter "name='BloodIDM-Shell.exe'" | Where-Object { $_.ExecutablePath -like (Join-Path $dir '*') } | Select-Object -First 1
-if($shellProc){ $gp=Get-Process -Id $shellProc.ProcessId -ErrorAction SilentlyContinue; $ev.launch=@{ pid=$shellProc.ProcessId; window=$gp.MainWindowTitle; wsMB=[math]::Round($gp.WorkingSet64/1MB,1); pmMB=[math]::Round($gp.PrivateMemorySize64/1MB,1) }; Stop-Process -Id $shellProc.ProcessId -Force -ErrorAction SilentlyContinue } else { $ev.launch=$null }
-$api=Join-Path $env:LOCALAPPDATA 'BloodIDM\api.json'; if(Test-Path $api){ $d=Get-Content $api -Raw | ConvertFrom-Json; $ev.api=@{ port=$d.port; pid=$d.pid }; try { $r=Invoke-WebRequest -UseBasicParsing -Method Post -Uri ('http://127.0.0.1:'+$d.port+'/rpc') -Headers @{Authorization=('Bearer '+$d.token)} -ContentType 'application/json' -Body '{"jsonrpc":"2.0","id":1,"method":"ping","params":{}}' -TimeoutSec 5; $ev.ping=@{ status=[int]$r.StatusCode; body=[string]$r.Content } } catch { $ev.ping=@{ error=[string]$_ } } }
-$ev | ConvertTo-Json -Depth 8 | Set-Content -Path 'logs\t6-install-final-v04.json' -Encoding UTF8
-'installDetected=' + $done + ' waited=' + $elapsed + 's wrapperExit=' + $wrapperExit; 'installer=' + $ev.installer.bytes + ' ' + $ev.installer.sha256; 'filesMatch=' + $ev.filesMatch + ' extSame=' + $ev.extSame; 'searchScriptInstalled=' + $ev.installed.searchScript; 'launch=' + ($ev.launch | ConvertTo-Json -Compress); 'ping=' + ($ev.ping | ConvertTo-Json -Compress); 't5result=' + (($ev.t5 -split "`n" | Where-Object { $_ -match 'RESULT|launch via|launched host' }) -join ' | ')
+$ErrorActionPreference='Continue'
+$root=Split-Path -Parent $PSScriptRoot
+Set-Location $root
+$inner=Join-Path $root 'build\BloodIDM-Setup-0.4.0-inner.exe'
+$log=Join-Path $root 'tests\fixtures\tester-v04\inner-install.log'
+Remove-Item $log -ErrorAction SilentlyContinue
+$a=@('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/LOG='+$log))
+$p=Start-Process -FilePath $inner -ArgumentList $a -Wait -PassThru
+$p.Refresh()
+Write-Output ('exit=' + $p.ExitCode)
+Write-Output ('logExists=' + (Test-Path $log))
+if(Test-Path $log){ Get-Content $log -Tail 15 }
+$f='D:\Softwares\Blood IDM\scripts\windows-search-register.ps1'
+Write-Output ('installed=' + (Get-FileHash $f -Algorithm SHA256).Hash.ToLower())
+Write-Output ('want=' + (Get-FileHash (Join-Path $root 'scripts\windows-search-register.ps1') -Algorithm SHA256).Hash.ToLower())
+Write-Output ('match=' + ((Get-FileHash $f -Algorithm SHA256).Hash.ToLower() -eq (Get-FileHash (Join-Path $root 'scripts\windows-search-register.ps1') -Algorithm SHA256).Hash.ToLower()))

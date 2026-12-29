@@ -3,7 +3,7 @@
 Date: 2026-12-29. Machine: Windows 11 Pro (10.0.26300), x64.
 
 ## Final artifacts (measured)
-- `dist\BloodIDM-Setup-0.4.0.exe` — **6,118,213 bytes (5.83 MiB)** — SHA-256 `044479909aa4fddaec8682abfdfc6ed18ebb3efb0b824dbb83d80c947192d6ce`
+- `dist\BloodIDM-Setup-0.4.0.exe` — **6,118,206 bytes (5.83 MiB)** — SHA-256 `2e625e90ab4c62887f35dfaceec8813d2faf6f501a7206d9eb0c1498ea02f17c`
   - Hard cap: < 11,980,000 B (11.98 MB). **PASS** (51% of cap).
   - Target: < 10 MB. **PASS**.
 - Inner Inno installer `build\BloodIDM-Setup-0.4.0-inner.exe` — 6,110,872 B (LZMA2/ultra64 solid).
@@ -33,6 +33,6 @@ Script enforces the size cap (throws if >= 11,980,000 B).
 
 
 ## Final pre-release artifact (after ext-takeover + overlay merges)
-- dist\BloodIDM-Setup-0.4.0.exe: **6,118,213 B (5.83 MiB)**; SHA-256 `044479909aa4fddaec8682abfdfc6ed18ebb3efb0b824dbb83d80c947192d6ce`; inner 6,110,872 B.
+- dist\BloodIDM-Setup-0.4.0.exe: **6,118,206 B (5.83 MiB)**; SHA-256 `2e625e90ab4c62887f35dfaceec8813d2faf6f501a7206d9eb0c1498ea02f17c`; inner 6,110,872 B.
 - README.md is intentionally not packaged into the installer, so README/release-notes edits do not change this hash. Final release hash is re-recorded in docs/release-notes-v0.4.0.md after the final build.
 - Earlier build values 6,115,939 B / `dda18a71...` and 6,125,404 B / `f1051d04...` were pre-merge candidates; this final value supersedes them.

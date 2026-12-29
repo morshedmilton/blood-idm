@@ -7,7 +7,7 @@ This release follows owner acceptance findings on v0.3.0 and adds the v0.4 adden
 ## Release assets
 | Asset | Bytes | SHA-256 |
 |---|---:|---|
-| BloodIDM-Setup-0.4.0.exe | 6,118,213 | `044479909aa4fddaec8682abfdfc6ed18ebb3efb0b824dbb83d80c947192d6ce` |
+| BloodIDM-Setup-0.4.0.exe | 6,118,206 | `2e625e90ab4c62887f35dfaceec8813d2faf6f501a7206d9eb0c1498ea02f17c` |
 | BloodIDM-Extension-Chrome-v0.4.0.zip | 216,809 | `6d2a19883d685545eea64af680bc2165a8e7f64bf539841d50077a14f74f777a` |
 | BloodIDM-Extension-Edge-v0.4.0.zip | 216,809 | `6d2a19883d685545eea64af680bc2165a8e7f64bf539841d50077a14f74f777a` |
 | BloodIDM-Extension-Firefox-v0.4.0.zip | 216,570 | `c7ee1a5828e66dbdb1d38c8fc295543119ccfa3e15dfe9bd2e7532c1288b2bc7` |
@@ -22,7 +22,7 @@ Sizes/hash evidence: `logs/t2-install-v04.md`, `logs/release-v04.md`, `logs/veri
 |---|---:|---|
 | v0.2.0 | 48,542,908 | bundled partial shell |
 | v0.3.0 | 350,238,672 | bundled .NET 10 + WebView2 Fixed runtime (owner rejected size) |
-| **v0.4.0** | **6,118,213** (5.83 MiB) | framework-dependent host + system Evergreen WebView2; no runtime bundled |
+| **v0.4.0** | **6,118,206** (5.83 MiB) | framework-dependent host + system Evergreen WebView2; no runtime bundled |
 | IDM 6.43 (measured on owner laptop) | 12,565,904 (11.98 MiB) | official trial setup |
 | FDM 6.38 (measured) | 54,556,344 | official setup |
 
@@ -42,7 +42,7 @@ Hard cap < 11,980,000 B passed; target < 10 MB passed. The host is 1,995,051 B +
 ## Measured comparison (owner laptop, loopback fixture, logs/t4-comparison.md)
 | Metric | Blood IDM v0.4.0 | IDM 6.43 | FDM 6.38 |
 |---|---|---|---|
-| Installer size | 6,118,213 B (5.83 MiB) | 12,565,904 B (11.98 MiB) | 54,556,344 B |
+| Installer size | 6,118,206 B (5.83 MiB) | 12,565,904 B (11.98 MiB) | 54,556,344 B |
 | Throughput 1 connection | 1.00 MiB/s | 1.00 MiB/s | not measured |
 | Throughput 8 connections | 3.90 MiB/s | 6.87 MiB/s | not measured |
 | Throughput 16 connections | 3.89 MiB/s | 8.28 MiB/s | 13.68 MiB/s (defaults, 16 concurrent) |

@@ -1,7 +1,7 @@
 {
   "project": "blood-idm",
-  "phase": "v0.4.0-in-progress",
-  "currentTask": "v0.4.0 IDM-PARITY & SLIM: T1a/T1b/T1c extension P0 + T2 slim installer + T0/T3/T4/T5/T6 running in parallel; T7 pending",
+  "phase": "v0.4.0-public",
+  "currentTask": "v0.4.0 release LIVE; independent verifier auditing; final report pending",
   "gates": {
     "P0": "done",
     "PA": "done",
@@ -182,17 +182,55 @@
   },
   "v04": {
     "tasks": {
-      "T0": "in_progress",
-      "T1a": "in_progress",
-      "T1b": "in_progress",
-      "T1c": "in_progress",
-      "T2": "in_progress",
-      "T3": "in_progress",
-      "T4": "in_progress (humanize/structure; measured numbers pending)",
-      "T5": "in_progress",
-      "T6": "in_progress",
-      "T7": "pending"
+      "T0": "done",
+      "T1a": "done",
+      "T1b": "done",
+      "T1c": "done (overlay+fixture+generic; live YouTube SABR blocked; 4K no muxer; documented)",
+      "T2": "done (installer 6,118,213 B)",
+      "T3": "done",
+      "T4": "done",
+      "T5": "done",
+      "T6": "done (PASS with documented limitations)",
+      "T7": "in_progress (release live, verifier pending)"
     },
-    "addendum": "P0 auto-takeover + context menu un-gray + beast-mode issue hunt in force"
+    "addendum": "P0 auto-takeover + context menu un-gray + beast-mode issue hunt in force",
+    "release": {
+      "version": "0.4.0",
+      "tag": "v0.4.0",
+      "url": "https://github.com/morshedmilton/blood-idm/releases/tag/v0.4.0",
+      "commit": "f6601d3",
+      "draft": false,
+      "assets": 7
+    }
+  },
+  "v04Hashes": {
+    "BloodIDM-Setup-0.4.0.exe": {
+      "bytes": 6118213,
+      "sha256": "044479909aa4fddaec8682abfdfc6ed18ebb3efb0b824dbb83d80c947192d6ce"
+    },
+    "BloodIDM-Shell.exe": {
+      "bytes": 1995051,
+      "sha256": "64168b19e3def1d4e4f9727823d5df9e175937f31be15cdf8703e40e35917d50"
+    },
+    "BloodIDM.exe": {
+      "bytes": 2621440,
+      "sha256": "b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9"
+    },
+    "blood-nmh.exe": {
+      "bytes": 753664,
+      "sha256": "43dcef0d13618b254f156ff1251a2bbb0b2aa4d753ccc36ea4119d80a0a6c30c"
+    },
+    "BloodIDM-Extension-Chrome-v0.4.0.zip": {
+      "bytes": 216809,
+      "sha256": "6d2a19883d685545eea64af680bc2165a8e7f64bf539841d50077a14f74f777a"
+    },
+    "BloodIDM-Extension-Edge-v0.4.0.zip": {
+      "bytes": 216809,
+      "sha256": "6d2a19883d685545eea64af680bc2165a8e7f64bf539841d50077a14f74f777a"
+    },
+    "BloodIDM-Extension-Firefox-v0.4.0.zip": {
+      "bytes": 216570,
+      "sha256": "c7ee1a5828e66dbdb1d38c8fc295543119ccfa3e15dfe9bd2e7532c1288b2bc7"
+    }
   }
 }
