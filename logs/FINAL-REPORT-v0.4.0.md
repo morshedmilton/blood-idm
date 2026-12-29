@@ -9,11 +9,11 @@
 v0.4.0 public release live — installer 6.12 MB (IDM-এর 11.98 MB-এর অনেক ছোট), এক্সটেনশন click-auto-takeover ও right-click menu ঠিক।
 Owner-এর in-app logo সব জায়গায় এক, README humanized + measured comparison, Windows Search থেকে launch, full matrix 12/12 PASS।
 সীমাবদ্ধতা: এই নেটওয়ার্কে live YouTube SABR-only বলে direct download হয়নি; 4K muxer নেই; Firefox overlay runtime ও clean-VM test বাকি।
-Independent verifier-এর সর্বশেষ re-audit score 91.75/100 (PASS WITH MINOR GAPS); এরপর silent-uninstall data-loss fix দিয়ে নতুন final build d62f14b1 আসে, verifier final re-audit চলছে।
+Independent verifier-এর final re-audit score 92.75/100 (PASS WITH MINOR GAPS); silent-uninstall data-loss fix সহ final build d62f14b1 যাচাই করা হয়েছে।
 
-## Scorecard (independent verifier v0.4.0 — 91.75/100 before final uninstall fix)
+## Scorecard (independent verifier v0.4.0 — 92.75/100 final)
 
-Verifier report: **PASS WITH MINOR GAPS — 91.75/100** (dated 2026-12-29, audited build 2e625e90). The final build d62f14b1 (6,118,214 B) only adds the safe silent-uninstall fix and is pending the final verifier re-audit; see round-3 note below.
+Verifier report: **PASS WITH MINOR GAPS — 92.75/100** (dated 2026-12-29, audited final build d62f14b1, 6,118,214 B). Breakdown below; round-3 fix details follow.
 
 | Task | Weight | Verifier | Key evidence / gap |
 |---|---:|---:|---|
@@ -21,15 +21,15 @@ Verifier report: **PASS WITH MINOR GAPS — 91.75/100** (dated 2026-12-29, audit
 | T1a auto-takeover | 12 | 12/12 | Chrome 9/9, Edge 2/2, Firefox 3/3, cold-start PASS, `logs/t1a-auto-takeover.md` |
 | T1b context menu | 8 | 7/8 | always enabled + Chrome headed physical click job 985,088 B; Firefox/Edge physical click not exercised |
 | T1c overlay/YouTube/any-site | 10 | 6/10 | overlay+menu live Chrome/Edge, fixture 360p+audio playable, generic download; live YouTube SABR-only, no 4K muxer, Firefox overlay runtime incomplete, Edge fixture CDP fail — documented |
-| T2 installer <11.98 MB | 25 | 24/25 | final wrapper install in elevated shell exit 0 + T5 19/19 verified; installed script hash matches; fresh profile/no-.NET/uninstall untested at that audit |
+| T2 installer <11.98 MB | 25 | 24.5/25 | final build wrapper+inner install exit 0, T5 19/19, silent uninstall preserves data, reinstall pass; fresh profile/no-.NET bootstrap untested |
 | T3 logo unified | 10 | 10/10 | owner in-app logo regenerated everywhere, verify_assets ALL CHECKS PASS, `docs/logo-unification.md` |
 | T4 README humanized + comparison | 15 | 14/15 | measured Blood/IDM/FDM numbers cited; FDM only default-settings run (1/8/16/startup not measured) |
 | T5 Windows Search | 3 | 3/3 | 19/19 PASS incl. launch; AUMID/App Paths/Keywords fixed |
-| T6 independent tester E2E | 4 | 3.25/4 | Chrome E2E 6/6, headed menu, overlay fixture, full matrix 12/12; live YouTube SABR, fresh Windows profile and Edge independent rerun not completed |
+| T6 independent tester E2E | 4 | 3.75/4 | Chrome E2E 6/6, headed menu, overlay fixture, full matrix 12/12, final install/T5/uninstall/reinstall evidence; Edge not independently rerun, fresh profile not run |
 | T7 release + verifier | 8 | 7.5/8 | release/tag/7 assets/anon 200 verified; logs present, path gate OK; minor cosmetic stale-state items |
-| **Total** | **100** | **91.75** | **PASS WITH MINOR GAPS** |
+| **Total** | **100** | **92.75** | **PASS WITH MINOR GAPS** |
 
-## Round 3 — final artifact d62f14b1 (safe silent uninstall)
+## Round 3 — final artifact d62f14b1 (safe silent uninstall) — verified, final score 92.75
 
 - Bug found in the 2e625e90 build: `SuppressibleMsgBox(..., MB_YESNO or MB_DEFBUTTON1, IDYES)` returns `IDYES` in silent mode, so `/VERYSILENT /SUPPRESSMSGBOXES` deleted `%LOCALAPPDATA%\BloodIDM` without asking. Confirmed live with the old installed uninstaller.
 - Fix in `installer/bloodidm-v04.iss`: `MB_DEFBUTTON2, IDNO` — interactive prompt defaults to No; silent uninstall keeps user data.
@@ -50,7 +50,7 @@ Verifier report: **PASS WITH MINOR GAPS — 91.75/100** (dated 2026-12-29, audit
 - Full matrix: `logs/full-matrix.md` — PASS 12/12, 411.7 s (native 153/153, NMH 36/36, UI 73/73, ext 100/100, lint, build, spike 12/12, fuzz 4/4, ACL, Firefox G3 5/5, pd-gate 1 GiB PASS).
 - Tester: `logs/tester-e2e-v04.md`, `logs/t6-install-final-v04.md/.json`, `logs/t6-e2e-chrome-v040.json`, `logs/t6-menu-repro.json`, `logs/t6-overlay-chrome-evidence.json`; screenshots `logs/tester-shots/`.
 - Extension: `logs/t1a-auto-takeover.md`, `logs/t1b-contextmenu.md`, `logs/t1c-overlay.md`, `docs/ext-reverse-engineering.md`, `docs/ext-overlay.md`.
-- Installer/host: `logs/t2-install-v04.md`, `logs/t2-native-attempts.md`, `docs/adr/0005-slim-shell-host.md`, `docs/install-v04.md`.
+- Installer/host: `logs/t2-uninstall-fix-v04.md` (final build), `logs/t2-install-v04.md` (earlier build), `logs/t2-final-wrapper.md`, `logs/t2-native-attempts.md`, `docs/adr/0005-slim-shell-host.md`, `docs/install-v04.md`.
 - Logo: `docs/logo-unification.md`, `docs/screenshots/logo-proof.png`, `assets/logo/verify_assets.py`.
 - Comparison: `docs/comparison-v04.md`, `docs/humanize-v04.md`, `logs/t4-comparison.md`, `logs/t4-humanize.md`.
 - Search: `docs/t5-windows-search.md`, `logs/t5-windows-search.md`, `logs/t6-install-final-v04.md`.

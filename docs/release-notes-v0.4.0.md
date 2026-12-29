@@ -15,7 +15,7 @@ This release follows owner acceptance findings on v0.3.0 and adds the v0.4 adden
 | blood-nmh.exe (with engine.start) | 753,664 | `43dcef0d13618b254f156ff1251a2bbb0b2aa4d753ccc36ea4119d80a0a6c30c` |
 | BloodIDM-Shell.exe (host) | 1,995,051 | `64168b19e3def1d4e4f9727823d5df9e175937f31be15cdf8703e40e35917d50` |
 
-Sizes/hash evidence: `logs/t2-install-v04.md`, `logs/release-v04.md`, `logs/verifier-v0.4.0.md`.
+Sizes/hash evidence: `logs/t2-uninstall-fix-v04.md`, `logs/t2-install-v04.md` (earlier build), `logs/release-v04.md`, `logs/verifier-v0.4.0.md`.
 
 ## Installer size — below IDM
 | Version | Installer bytes | Note |
@@ -69,7 +69,7 @@ Honest numbers: IDM wins raw multi-connection throughput on this local fixture; 
 - Binaries are unsigned → SmartScreen warning. Store submissions are owner-only (Firefox AMO / Edge Add-ons logins; optional $5 Chrome Web Store).
 
 ## Scorecard (v0.4.0)
-Independent verifier final re-audit: **PASS WITH MINOR GAPS — 91.75/100** (T0 5, T1a 12, T1b 7, T1c 6, T2 24, T3 10, T4 14, T5 3, T6 3.25, T7 7.5). Residual gaps: live YouTube SABR-only, 4K muxer absent, Firefox overlay runtime/Edge fixture not completed, fresh-profile/no-.NET/uninstall untested, FDM 1/8/16/startup rows not measured. See `logs/FINAL-REPORT-v0.4.0.md` and `logs/verifier-v0.4.0.md`. Not a 100/100 claim.
+Independent verifier final re-audit: **PASS WITH MINOR GAPS — 92.75/100** (T0 5, T1a 12, T1b 7, T1c 6, T2 24.5, T3 10, T4 14, T5 3, T6 3.75, T7 7.5). Silent uninstall data-preservation fix verified (install -> silent uninstall keeps user data -> reinstall). Residual gaps: live YouTube SABR-only, 4K muxer absent, Firefox overlay runtime/Edge fixture not completed, fresh-profile/no-.NET bootstrap untested, FDM 1/8/16/startup rows not measured. See `logs/FINAL-REPORT-v0.4.0.md` and `logs/verifier-v0.4.0.md`. Not a 100/100 claim.
 
 ## Links
 - Repo: https://github.com/morshedmilton/blood-idm
