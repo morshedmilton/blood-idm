@@ -1,42 +1,38 @@
-# Owner Actions — Blood IDM v0.3.0
+# Owner Actions — Blood IDM v0.4.0
 
-Owner-only or optional items. Everything else (v0.3.0 public launch work) was completed and verified by the autonomous workflow; see `logs/FINAL-REPORT-v0.3.0.md`.
+Only owner-login, paid, or optional clean-VM items remain. Everything else was built and verified by the autonomous team; see `logs/FINAL-REPORT-v0.4.0.md`, `logs/verifier-v0.4.0.md`.
 
-Public release: https://github.com/morshedmilton/blood-idm/releases/tag/v0.3.0
+Public release: https://github.com/morshedmilton/blood-idm/releases/tag/v0.4.0
 
 ## 1. Store submissions (owner login required, $0 plan)
 
-Use `docs/store-listing/README.md` and the per-store checklists; listing copy: `firefox.md`, `edge.md`, `chrome.md`; steps: `docs/store-listing/owner-actions.md`. Packages are in `dist/`:
-
-- **Firefox AMO** — upload `BloodIDM-Extension-Firefox-v0.3.0.zip` (permanent add-on ID `{bd2f9483-8522-42f4-a849-9ae97a8a22d8}`).
-- **Microsoft Edge Add-ons** — upload `BloodIDM-Extension-Edge-v0.3.0.zip` (Chromium ID `caggjiglglibaojhnehgfphmopcmapab`; Edge native-messaging registry path included in the v0.3.0 installer).
-- Chromium users (Chrome, Brave, Vivaldi): release zip + Load unpacked — see `docs/store-listing/chrome.md`.
-
-Store submission needs your browser login and cannot be automated by an agent.
+Packages are in `dist/`:
+- **Firefox AMO** — upload `BloodIDM-Extension-Firefox-v0.4.0.zip` (ID `{bd2f9483-8522-42f4-a849-9ae97a8a22d8}`).
+- **Microsoft Edge Add-ons** — upload `BloodIDM-Extension-Edge-v0.4.0.zip` (ID `caggjiglglibaojhnehgfphmopcmapab`).
+- **Chrome/Brave/Vivaldi** — users can load `BloodIDM-Extension-Chrome-v0.4.0.zip` unpacked; store listing optional.
+Listing copy/steps: `docs/store-listing/`.
 
 - [ ] AMO submitted / approved
 - [ ] Edge Add-ons submitted / approved
 
 ## 2. Optional owner items
 
-- [ ] **Chrome Web Store** — $5 one-time developer registration fee (owner's choice only).
-- [ ] **Code signing certificate** — Authenticode signing for `BloodIDM.exe`, `blood-nmh.exe`, `BloodIDM-Shell.exe` and the installer (currently unsigned; SmartScreen may warn).
-- [ ] **Fresh Windows VM test** — v0.3.0 installer was tested with a fresh temporary local user profile on this host (no .NET/WebView2 preinstalled; see `logs/install-fresh-v03.md`), not in a clean VM.
-- [ ] **Cleanup temp profiles** — leftover `BloodFreshTmp*` local users/profiles from fresh-profile tests need admin logoff/removal (not a product defect).
+- [ ] **Chrome Web Store** — $5 one-time registration fee (optional).
+- [ ] **Code signing** — Authenticode for `BloodIDM.exe`, `blood-nmh.exe`, `BloodIDM-Shell.exe`, installer; currently unsigned → SmartScreen warning.
+- [ ] **Fresh Windows VM test** — clean Windows 10/11 profile install → launch → download → uninstall, and the no-.NET-10 path (installer's `ensure-dotnet10.ps1` downloads runtime silently if missing; not exercised here).
+- [ ] **Store-owner decision on live YouTube SABR** — on the test network YouTube serves SABR-only streams; extension shows an honest notice (no direct download). Alternate Innertube clients and yt-dlp also refused. 4K DASH merge needs an engine muxer (not in v0.4). See `docs/KNOWN-LIMITATIONS.md`.
+- [ ] **Cleanup temp profiles** — leftover `BloodFreshTmp*`/test folders from earlier phases (not a product defect).
+- [ ] **Optional engine/feature roadmap** — `docs/ROADMAP.md`: queue/scheduler, clipboard monitor, grab-all-links UI, categories, muxer for 4K/1440p, TLS 1.2/resumption/HTTP2/3/proxy; open low-severity items in `docs/ISSUE-HUNT.md`.
 
-## Already handled by the workflow
+## Already handled
 
-- v0.2.0 and v0.3.0 GitHub releases published public (6 + 6 assets, anonymous download verified).
-- Windows Firewall turned ON (all profiles verified ON).
-- ADR 0003 accepted for now (interim .NET + WebView2 shell); T4 fallback keeps it, documented in ADR 0004 and `docs/KNOWN-LIMITATIONS.md` (BloodUI spike blocked by Blood 0.0.25 package capability checks and no upstream LICENSE).
-- Repo description/topics updated; path purge completed; CI/lint/tests green.
+- v0.4.0 public release published: 7 assets, draft=false, anonymous page/assets 200 (see `logs/release-v04.md`).
+- Installer **6,118,206 B (5.83 MiB)** — below IDM's 11.98 MiB and owner's 11.98 MB cap; no .NET/WebView2 runtime bundled; framework-dependent host + system Evergreen WebView2; ADR 0005.
+- Extension P0: auto-takeover on click, toggle/exclusion, always-enabled context menu (headed Chrome click verified), Referer/Cookie forwarding, NMH `engine.start`, overlay + format menu + any-site fetch; 100/100 tests + lint clean.
+- Logo unified to canonical owner in-app artwork; README humanized + measured Blood/IDM/FDM comparison; Windows Search launch fixed (19/19 tests).
+- Full matrix PASS 12/12 (411.7 s); independent tester PASS with documented limits.
 
 ## Evidence
-
-- Full report: `logs/FINAL-REPORT-v0.3.0.md`
-- Independent verifier: `logs/verifier-v0.3.0.md`
-- Release notes: `docs/release-notes-v0.3.0.md`
-- Installer fresh test: `logs/install-fresh-v03.md`
-- Extension: `logs/browser-matrix.md`, `logs/firefox-runtime.md`
-- Audit: `logs/audit-v03.md`
-- UI: `logs/ui-native.md`, `docs/adr/0004-glass-ui-fallback.md`
+- `logs/FINAL-REPORT-v0.4.0.md` · `logs/verifier-v0.4.0.md` · `logs/release-v04.md`
+- `logs/tester-e2e-v04.md` · `logs/t6-install-final-v04.md` · `logs/full-matrix.md`
+- `docs/release-notes-v0.4.0.md` · `docs/install-v04.md` · `docs/KNOWN-LIMITATIONS.md`

@@ -1,7 +1,7 @@
 {
   "project": "blood-idm",
   "phase": "v0.4.0-public",
-  "currentTask": "v0.4.0 release LIVE; independent verifier auditing; final report pending",
+  "currentTask": "v0.4.0 release LIVE (tag moved to 5f7c9ea, installer 2e625e90); independent verifier final audit running",
   "gates": {
     "P0": "done",
     "PA": "done",
@@ -198,15 +198,15 @@
       "version": "0.4.0",
       "tag": "v0.4.0",
       "url": "https://github.com/morshedmilton/blood-idm/releases/tag/v0.4.0",
-      "commit": "f6601d3",
+      "commit": "5f7c9ea",
       "draft": false,
       "assets": 7
     }
   },
   "v04Hashes": {
     "BloodIDM-Setup-0.4.0.exe": {
-      "bytes": 6118213,
-      "sha256": "044479909aa4fddaec8682abfdfc6ed18ebb3efb0b824dbb83d80c947192d6ce"
+      "bytes": 6118206,
+      "sha256": "2e625e90ab4c62887f35dfaceec8813d2faf6f501a7206d9eb0c1498ea02f17c"
     },
     "BloodIDM-Shell.exe": {
       "bytes": 1995051,
