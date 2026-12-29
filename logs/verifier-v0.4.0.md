@@ -1,8 +1,8 @@
 # Independent verifier — Blood IDM v0.4.0 (final re-audit)
 
-- Date: 2026-12-29 09:55 (Asia/Dhaka). Verifier: verifier-v04 (independent; no product code edited).
-- Repo: `<repo>`. Final audited main = **8ad0b1e** (`fix stale FDM note in comparison log`); release tag v0.4.0 annotated `25e88e8` -> derefs to **8ad0b1e** == origin/main. No product/installer change since round-3 audit: installer remains `d62f14b1` / 6,118,214 B.
-- Verdict: **PASS WITH MINOR GAPS — 94.25/100.** Round 3 final artifact `d62f14b1` (6,118,214 B) fixes a real silent-uninstall data-deletion bug; wrapper install, T5 19/19, silent uninstall preserving user data, and reinstall all verified. T4 stale FDM note fixed; FINAL-REPORT/release notes/STATE now cite 92.75 pre-cleanup (this report is 94.25 final). Residual items are honest untested paths (fresh profile / no-.NET bootstrap) and documented feature limitations.
+- Date: 2026-12-29 12:25 (Asia/Dhaka). Verifier: verifier-v04 (independent; no product code edited).
+- Repo: `<repo>`. Final audited main = **1cfe216** (`add Edge physical context menu pass evidence`, pushed); release tag v0.4.0 annotated `2323f4b` -> currently derefs to **38e3c7d** (one evidence commit behind main; lead retags after this report). No product/installer change: installer remains `d62f14b1` / 6,118,214 B.
+- Verdict: **PASS WITH MINOR GAPS — 94.9/100.** Edge physical context-menu click now independently verified on Edge 159 (menu visible dark/readable, OCR found Download with Blood IDM, click -> engine job complete 985,088 B, SHA-256 7451fbbf... matches). Residual items are honest untested paths (fresh profile / no-.NET bootstrap, Firefox physical context-menu click) and documented feature limitations.
 
 ## 0. Audit timeline / artifact identity
 - Earlier builds (6,118,224 / 31404c9a, 6,118,213 / 04447990) were superseded. Mid-audit retag moved v0.4.0 to 5f7c9ea after a trailing-comma syntax bug in `scripts/windows-search-register.ps1`; final closure commit 23d0bbb moved tag again (annotated 806f320).
@@ -25,7 +25,7 @@
 
 ## 3. T1 extension (25/30)
 - T1a (12/12): `logs/t1a-auto-takeover.md` + fixtures: Chrome 9/9, Edge 2/2, Firefox G3 3/3 (matrix step 11 PASS), cold-start engine auto-start PASS; SHA matches.
-- T1b (7/8): always-enabled menu, 6 contexts, queue fallback, unit/API tests; headed Chrome physical click `logs/t6-menu-repro.json` a3_menu_click -> engine job 985,088 B complete. Real Firefox/Edge context-menu click not exercised (unit/API only).
+- T1b (7.5/8): always-enabled menu, 6 contexts, queue fallback, unit/API tests; headed Chrome physical click `logs/t6-menu-repro.json` a3_menu_click -> engine job 985,088 B complete; **Edge physical click now PASS** (`logs/t6-edge-menu.json`, `logs/t1b-edge-menu.md`, script `scripts/tester-menu-edge.mjs`, screenshots `logs/tester-shots-edge/`): Edge 159.0.4402.78 InPrivate + --disable-sync, popup Connected, physical right-click OCR menu item, physical click -> engine job complete 985,088 B, file SHA 7451fbbf... == expected; HKCU Edge NMH key restored (matchesPrevious true), pre-existing engine pid 39080 untouched. Real Firefox physical context-menu click still not exercised (takeover G3 3/3 + menu unit/API only) — 0.5 deduction remains for that.
 - T1c (6/10): Chrome overlay + honest live YouTube SABR notice + fixture 360p download 788,493 B ffprobe h264+aac; generic video download pass; Edge live YouTube + generic pass, fixture CDP interception fail. Live YouTube direct download unavailable on test network (SABR-only); 4K/1440p not offered (no muxer); Firefox overlay runtime incomplete. All documented honestly in release notes/KNOWN-LIMITATIONS.
 
 ## 4. T3 logo (10/10)
@@ -37,48 +37,48 @@
 ## 6. T5 Windows Search (3/3)
 - Independent no-launch run: 19/19 PASS. Final install log: `-LaunchTest` 19/19 PASS with pid/window evidence. App Paths, AUMID BloodIDM.App, Start Menu shortcut target/icon/keywords/index verified.
 
-## 7. T6 tester (3.75/4)
+## 7. T6 tester (3.9/4)
 - `logs/tester-e2e-v04.md` + `logs/t6-install-final-v04.md/.json` updated to final 2e625e90; Chrome E2E 6/6 (cold click jq 985,088 SHA 7451fbbf; gh zip 13,149,392 SHA da7eaeb2; mp4 1,128,375 SHA 0cd83d94; toggle OFF; exclusion; cookie+referer), headed menu click, overlay Chrome fixture, install/launch/RAM, T5, matrix. Evidence JSON/pngs exist.
 - Round-3 tester evidence (commit 515de22/c0734bf): installed hashes match, T5 19/19 pre/post, silent uninstall file count 206->206 + marker SHA preserved, wrapper reinstall completed directly, `logs/t6-final-uninstall-reinstall.json` present. Uninstall gap CLOSED.
-- Deductions (0.25/4): Edge not independently rerun by tester; fresh Windows profile not run; live YouTube limited.
+- Edge physical context-menu flow now independently verified (`logs/t6-edge-menu.json`, pass=true/menuVisible=true/jobCreated=true/jobState=complete, SHA match) — Edge menu gap closed. Deductions (0.1/4): full Edge E2E (all flows) still not rerun; fresh Windows profile not run; live YouTube limited.
 
 ## 8. Build matrix
 `logs/full-matrix.md`: PASS 12/12, 411.7 s — check; native 153/153; nmh 36/36; UI 73/73; ext 100/100; lint clean; build; spike 12/12; fuzz 4/4; ACL PASS; Firefox runtime 5/5; pd-gate PASS 229.9 s.
 
 ## 9. T7 release + verifier (8/8)
-- `gh release view v0.4.0`: draft=false, 7 assets; Setup 6,118,214 digest `d62f14b1...`; other 6 assets unchanged (engine b864910d, NMH 43dcef0d, shell 64168b19, Chrome/Edge 6d2a1988, Firefox c7ee1a58). Tag v0.4.0 annotated 25e88e8 -> 8ad0b1e == origin/main.
+- `gh release view v0.4.0`: draft=false, 7 assets; Setup 6,118,214 digest `d62f14b1...`; other 6 assets unchanged (engine b864910d, NMH 43dcef0d, shell 64168b19, Chrome/Edge 6d2a1988, Firefox c7ee1a58). Tag v0.4.0 annotated 2323f4b -> currently 38e3c7d; main 1cfe216 is one evidence commit ahead (Edge menu evidence), lead retags after this report.
 - Anonymous tag page 200, setup HEAD 200 Content-Length 6,118,214; other 6 assets verified 200/206 exact sizes earlier (unchanged).
-- `logs/release-v04.md` + `logs/FINAL-REPORT-v0.4.0.md` exist and are in tag v0.4.0 (verified `git ls-tree v0.4.0`); `logs/verifier-v0.4.0.md` in tag is the earlier 83.5 version until this commit is pushed.
+- `logs/release-v04.md` + `logs/FINAL-REPORT-v0.4.0.md` exist and are in tag v0.4.0; `logs/verifier-v0.4.0.md` in tag is the prior 94.25 version until this cleanup commit is pushed/retagged.
 - `node tools/check-local-paths.mjs`: **OK — no local machine paths in tracked files.** Secret grep: only pre-existing TLS test fixture key.
-- Docs current: FINAL-REPORT, release notes, STATE cite 92.75 and this report is the 94.25 final (lead push/retag pending on cleanup commit); STATE currentTask updated; T4 line 9 fixed. Untracked scratch still present locally (IH-005).
+- Docs current: FINAL-REPORT, release notes, STATE cite 94.25; this report is 94.9 final due to new Edge menu evidence (lead to update docs + retag). T4 line 9 fixed. Untracked scratch still present locally (IH-005).
 
 ## 10. Honest scorecard (final)
 | Task | Weight | Score | Note |
 |---|---:|---:|---|
 | T0 re-verify | 5 | 5 | digests + anon consistent |
 | T1a auto-takeover | 12 | 12 | Chrome 9/9, Edge 2/2, Firefox 3/3, cold start PASS |
-| T1b context menu | 8 | 7 | Chrome physical click PASS; Firefox/Edge unit/API only |
+| T1b context menu | 8 | 7.5 | Chrome + Edge physical click PASS; Firefox physical click not exercised (unit/API only) |
 | T1c overlay/YouTube/any-site | 10 | 6 | fixture/generic work; live YouTube SABR-only; no 4K muxer; Firefox overlay incomplete; Edge fixture CDP fail |
 | T2 installer | 25 | 24.5 | size 6,118,214 d62f14b1 + wrapper/inner install, T5 19/19, safe silent uninstall, reinstall PASS; fresh-profile/no-.NET/ensure-dotnet untested |
 | T3 logo | 10 | 10 | verify_assets ALL PASS; proof montage |
 | T4 comparison/humanize | 15 | 15 | numbers match raw log; stale FDM top note fixed |
 | T5 Windows Search | 3 | 3 | 19/19 PASS incl. -LaunchTest |
-| T6 tester E2E | 4 | 3.75 | Chrome E2E 6/6, final install/T5/uninstall/reinstall evidence; Edge not independently rerun; no fresh profile |
+| T6 tester E2E | 4 | 3.9 | Chrome E2E 6/6, Edge physical menu click PASS, final install/T5/uninstall/reinstall evidence; no full Edge E2E; no fresh profile |
 | T7 release+verifier | 8 | 8 | release live, tag==main, logs present, gate OK, docs updated |
-| **Total** | **100** | **94.25** | **PASS WITH MINOR GAPS** |
+| **Total** | **100** | **94.9** | **PASS WITH MINOR GAPS** |
 
 ## 11. Residual gaps (non-blocking; all documented)
 1. Fresh Windows profile / no-.NET-10 machine untested; `ensure-dotnet10.ps1` bootstrap untested; wrapper `/LOG=` quirk documented; minor JSON harness path-mix noted above (uninstall/reinstall itself verified live and in md/json counts).
-2. Live YouTube SABR-only (no direct URL on test network), 4K/1440p muxer absent (video-only high-res omitted), Firefox overlay runtime not completed, Edge deterministic fixture CDP failed; physical context-menu click only Chrome.
+2. Live YouTube SABR-only (no direct URL on test network), 4K/1440p muxer absent (video-only high-res omitted), Firefox overlay runtime not completed, Edge deterministic fixture CDP failed; physical context-menu click tested Chrome + Edge only (Firefox unit/API).
 3. IH-003 (download.add folder -> E_INTERNAL) and IH-004 (repo nmh registry.json missing Edge key) open low-priority; untracked scratch folders remain local only (IH-005).
-4. Cosmetic: docs cite 92.75 while this cleanup raises the score to 94.25 (T4/T7 deductions resolved); system python needs numpy for verify_assets.py.
+4. Cosmetic: docs cite 94.25 while this Edge evidence raises the score to 94.9; tag one evidence commit behind main pending lead retag; system python needs numpy for verify_assets.py.
 
 ## 12. Commands run (final pass)
-- `git log --oneline -4`; `git ls-remote origin refs/heads/main refs/tags/v0.4.0 'refs/tags/v0.4.0^{}'` -> main 7406f2a / tag bbee487 -> 7406f2a.
+- `git log --oneline -2`; `git ls-remote origin refs/heads/main refs/tags/v0.4.0 'refs/tags/v0.4.0^{}'` -> main 1cfe216 / tag 2323f4b -> 38e3c7d (one evidence commit behind).
 - `node tools/check-local-paths.mjs` -> OK; `gh release view v0.4.0` -> draft false, 7 assets, Setup 6,118,214 sha `d62f14b1...`; `curl -I -L` setup -> 200 Content-Length 6118214; tag page 200.
-- `logs/t6-install-final-v04.json` -> installer 6118214/d62f14b1, innerBytes 6111030, filesMatch true, installed hashes incl. searchScript 5076542d; live install at C:\Program Files\Blood IDM with script hash 5076542d == repo; old custom dir removed; user data intact.
+- `logs/t6-edge-menu.json` -> pass=true, menuVisible=true, jobCreated=true, jobState=complete, 985,088 B, fileSha256 7451fbbf... == expected; HKCU Edge NMH key restored (matchesPrevious true); pre-existing engine pid 39080 untouched.
 - `git ls-tree -r --name-only v0.4.0 | grep release-v04/FINAL-REPORT/verifier-v0.4` -> present.
-- Read updated tester-e2e/t6 md, FINAL-REPORT, release-v04, release notes, README, STATE, t2 log; logo verify/assets and matrix results carried from earlier verified runs (unchanged).
+- Read `logs/t6-edge-menu.json`, `logs/t1b-edge-menu.md`, `scripts/tester-menu-edge.mjs`; screenshots `logs/tester-shots-edge/menu-after-popup-ready.png` + crop exist; installer unchanged d62f14b1 / 6,118,214 B; logo/matrix results carried from earlier verified runs (unchanged).
 
 ---
 Report written by verifier-v04. Product code untouched.
