@@ -3,7 +3,7 @@
 Status: current-machine fix APPLIED and verified; **v0.4 installer installed and verified** (2026-12-29 06:55 +06:00, 19/19 PASS incl. launch). Fresh-profile/second-user check remains lead/tester-owned.
 
 ## Problem (owner report)
-"windows search theke search dile chalu hoyna blood idm." On this laptop the v0.3.0 install lived at `D:\Softwares\Blood IDM` with:
+"windows search theke search dile chalu hoyna blood idm." On this laptop the v0.3.0 install lived at `<install-dir>` with:
 - a common Start Menu shortcut `C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Blood IDM.lnk` -> `BloodIDM-Shell.exe`
 - a Public Desktop shortcut with the same target
 - **no** App Paths entry for `BloodIDM.exe` (HKLM or HKCU)
@@ -13,7 +13,7 @@ Status: current-machine fix APPLIED and verified; **v0.4 installer installed and
 ## Reproduction and root cause
 1. Windows 11 Pro 10.0.26300. `WSearch` + `SearchIndexer` + `SearchHost` running normally.
 2. Start Menu search for "blood idm" showed the result `Blood IDM, App`, but a single mouse click on the result did **not** start any `BloodIDM-Shell.exe` process (checked after 6 s). Direct launch of the shortcut via `Start-Process` did start the app, so the target exe/shortcut itself was valid.
-3. `Get-StartApps` showed `Blood IDM` with `AppID = D:\Softwares\Blood IDM\BloodIDM-Shell.exe` (path used as app id, no stable AUMID).
+3. `Get-StartApps` showed `Blood IDM` with `AppID = <install-dir>\BloodIDM-Shell.exe` (path used as app id, no stable AUMID).
 4. Windows Search index (ADODB `Provider=Search.CollatorDSO`) contained the Start Menu shortcut `Blood IDM.lnk` but its `System.Link.TargetParsingPath` was empty. The index does **not** match the no-space query against a spaced name: `CONTAINS(System.ItemNameDisplay,'bloodidm')` returned files/folders named `BloodIDM` but not `Blood IDM.lnk`; `CONTAINS(...,'blood AND idm')` matched spaced names.
 5. Therefore the registration was incomplete: no AUMID, no App Paths alias, no searchable no-space token. That matches T5's required fix list (proper Start Menu shortcut, App Paths, AUMID, correct target).
 
@@ -81,8 +81,8 @@ Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Fil
 
 Example (current install, elevated):
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\windows-search-register.ps1 -ExePath "D:\Softwares\Blood IDM\BloodIDM-Shell.exe" -Scope AllUsers
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\windows-search-test.ps1 -ExePath "D:\Softwares\Blood IDM\BloodIDM-Shell.exe" -Scope AllUsers -LaunchTest
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\windows-search-register.ps1 -ExePath "<install-dir>\BloodIDM-Shell.exe" -Scope AllUsers
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\windows-search-test.ps1 -ExePath "<install-dir>\BloodIDM-Shell.exe" -Scope AllUsers -LaunchTest
 ```
 
 Fresh v0.4 install verification (after size-team build; auto-detects host from App Paths):
@@ -92,10 +92,10 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\windows-search-t
 
 ## Current-machine changes applied (reversible)
 Applied 2026-12-29 ~04:55 +06:00 to the existing v0.3.0 install (no unrelated settings touched):
-- Start Menu shortcut `C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Blood IDM.lnk`: target `D:\Softwares\Blood IDM\BloodIDM-Shell.exe`, working dir `D:\Softwares\Blood IDM`, icon `D:\Softwares\Blood IDM\assets\bloodidm.ico,0`, AUMID `BloodIDM.App`, keywords `BloodIDM;Blood IDM;blood idm;download manager`.
+- Start Menu shortcut `C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Blood IDM.lnk`: target `<install-dir>\BloodIDM-Shell.exe`, working dir `<install-dir>`, icon `<install-dir>\assets\bloodidm.ico,0`, AUMID `BloodIDM.App`, keywords `BloodIDM;Blood IDM;blood idm;download manager`.
 - Public Desktop shortcut `C:\Users\Public\Desktop\Blood IDM.lnk`: same target/icon/AUMID/keywords (description updated).
 - `HKLM\Software\Microsoft\Windows\CurrentVersion\App Paths\BloodIDM.exe`: default = host exe, `Path` = install dir.
-- `HKLM\Software\Classes\AppUserModelId\BloodIDM.App`: `DisplayName` = `Blood IDM`, `IconUri` = `D:\Softwares\Blood IDM\assets\bloodidm.ico`.
+- `HKLM\Software\Classes\AppUserModelId\BloodIDM.App`: `DisplayName` = `Blood IDM`, `IconUri` = `<install-dir>\assets\bloodidm.ico`.
 - `Get-StartApps` now reports `Blood IDM` / AppID `BloodIDM.App` (was the raw exe path).
 
 ## Verification (on this machine)
@@ -120,7 +120,7 @@ See `logs/t5-windows-search.md` for timestamps, commands, raw outputs and PIDs.
 ## 8. v0.4 installer integration verified (2026-12-29 06:55 +06:00)
 - Build: `dist\BloodIDM-Setup-0.4.0.exe` 6,115,939 B, sha256 `dda18a7139a57ea5b4af269bd2c9561745ff007a7f80bfe56441eb1d37b75ebb`; installer `installer\bloodidm-v04.iss` (built by lead, host `BloodIDM-Shell.exe` 1,995,051 B).
 - The iss contains the T5 wiring: `[Icons] AppUserModelID: "BloodIDM.App"` on both shortcuts; HKLM `App Paths\BloodIDM.exe` default + `Path`; HKLM `Software\Classes\AppUserModelId\BloodIDM.App` DisplayName/IconUri; post-install `[Run]` `{app}\scripts\windows-search-register.ps1 -ExePath "{app}\BloodIDM-Shell.exe" -Scope AllUsers` with `runhidden waituntilterminated 64bit`.
-- Installed silently to `D:\Softwares\Blood IDM` with the normal user environment; installer log: post-install script **exit code 0**; host installed 1,995,051 B; no error dialogs.
+- Installed silently to `<install-dir>` with the normal user environment; installer log: post-install script **exit code 0**; host installed 1,995,051 B; no error dialogs.
 - `scripts\windows-search-test.ps1 -Scope AllUsers -LaunchTest` on installed v0.4: **19 PASS / 0 FAIL**, launch produced `BloodIDM-Shell.exe` with window `Blood IDM` (PID 27664); `Get-StartApps` -> `Blood IDM` / AppID `BloodIDM.App`.
 - Important test-harness finding (not a product bug): launching Setup from a Node harness with `process.env` unset (empty environment) makes Inno's `[Run]` child lack `ProgramData` / `PUBLIC`, and the register script then fails. Normal Explorer/PowerShell launch of the installer has the standard environment and passed. Do not validate installers with a stripped environment.
 - Two script fixes came out of that investigation and are in the repo (commit e5c9e0c + next commit): PROPVARIANT reader accepts both `VT_LPWSTR` and `VT_BSTR` (Inno `[Icons] AppUserModelID` writes the AUMID as `VT_BSTR`, which our first reader did not read); paths use `[Environment]::GetFolderPath(...)` instead of relying on `$env:ProgramData`/`$env:PUBLIC`, with 64-bit self-relaunch for 32-bit setup callers.

@@ -113,7 +113,7 @@ if (-not $exe) {
   if (-not $exe) {
     $programFiles = [Environment]::GetFolderPath('ProgramFiles')
     $localAppData = [Environment]::GetFolderPath('LocalApplicationData')
-    foreach ($c in @((Join-Path $programFiles 'Blood IDM\BloodIDM-Shell.exe'), (Join-Path $localAppData 'Programs\Blood IDM\BloodIDM-Shell.exe'), 'D:\Softwares\Blood IDM\BloodIDM-Shell.exe')) {
+    foreach ($c in @((Join-Path $programFiles 'Blood IDM\BloodIDM-Shell.exe'), (Join-Path $localAppData 'Programs\Blood IDM\BloodIDM-Shell.exe'))) {
       if (Test-Path -LiteralPath $c -PathType Leaf) { $exe = $c; break }
     }
   }

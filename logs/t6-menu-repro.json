@@ -31,7 +31,7 @@
       "shot": {
         "screenshot": "logs\\tester-shots\\menu-a1-cold-no-engine.png",
         "crop": "logs\\tester-shots\\menu-a1-cold-no-engine-crop.png",
-        "capture": "captured E:\\! Don't Sleep\\Blood IDM\\logs\\tester-shots\\menu-a1-cold-no-engine.png 1536x864",
+        "capture": "captured <repo>\\logs\\tester-shots\\menu-a1-cold-no-engine.png 1536x864",
         "cropLines": [
           "Open link in new tab",
           "Open link in new window",
@@ -119,7 +119,7 @@
       "shot": {
         "screenshot": "logs\\tester-shots\\menu-a2-engine-running-no-popup.png",
         "crop": "logs\\tester-shots\\menu-a2-engine-running-no-popup-crop.png",
-        "capture": "captured E:\\! Don't Sleep\\Blood IDM\\logs\\tester-shots\\menu-a2-engine-running-no-popup.png 1536x864",
+        "capture": "captured <repo>\\logs\\tester-shots\\menu-a2-engine-running-no-popup.png 1536x864",
         "cropLines": [
           "Open link in new tab",
           "Open link in new window",
@@ -203,7 +203,7 @@
       "shot": {
         "screenshot": "logs\\tester-shots\\menu-a3-after-popup-ready.png",
         "crop": "logs\\tester-shots\\menu-a3-after-popup-ready-crop.png",
-        "capture": "captured E:\\! Don't Sleep\\Blood IDM\\logs\\tester-shots\\menu-a3-after-popup-ready.png 1536x864",
+        "capture": "captured <repo>\\logs\\tester-shots\\menu-a3-after-popup-ready.png 1536x864",
         "cropLines": [
           "Open link in new tab",
           "Open link in new window",
@@ -329,7 +329,7 @@
       "shot": {
         "screenshot": "logs\\tester-shots\\menu-a4-after-popup-closed.png",
         "crop": "logs\\tester-shots\\menu-a4-after-popup-closed-crop.png",
-        "capture": "captured E:\\! Don't Sleep\\Blood IDM\\logs\\tester-shots\\menu-a4-after-popup-closed.png 1536x864",
+        "capture": "captured <repo>\\logs\\tester-shots\\menu-a4-after-popup-closed.png 1536x864",
         "cropLines": [
           "Open link in new tab",
           "Open link in new window",

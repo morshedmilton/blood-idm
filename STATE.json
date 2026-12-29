@@ -1,7 +1,7 @@
 {
   "project": "blood-idm",
-  "phase": "v0.3.0-public",
-  "currentTask": "v0.3.0 PUBLIC LAUNCH COMPLETE (T0-T8 done, independent verifier PASS 95/100; T4 fallback cap 15/20)",
+  "phase": "v0.4.0-in-progress",
+  "currentTask": "v0.4.0 IDM-PARITY & SLIM: T1a/T1b/T1c extension P0 + T2 slim installer + T0/T3/T4/T5/T6 running in parallel; T7 pending",
   "gates": {
     "P0": "done",
     "PA": "done",
@@ -179,5 +179,20 @@
       "bytes": 194270,
       "sha256": "d3643924defcd931e8c51a859cdd27dd1c02a1e4aa16dced15201e28eb28e4ad"
     }
+  },
+  "v04": {
+    "tasks": {
+      "T0": "in_progress",
+      "T1a": "in_progress",
+      "T1b": "in_progress",
+      "T1c": "in_progress",
+      "T2": "in_progress",
+      "T3": "in_progress",
+      "T4": "in_progress (humanize/structure; measured numbers pending)",
+      "T5": "in_progress",
+      "T6": "in_progress",
+      "T7": "pending"
+    },
+    "addendum": "P0 auto-takeover + context menu un-gray + beast-mode issue hunt in force"
   }
 }

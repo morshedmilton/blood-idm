@@ -53,8 +53,8 @@ go to docs/ROADMAP.md. Audit evidence log: logs/audit-v04.md.
 
 - Symptom: nmh/manifests/com.bloodidm.nmh.chrome.json has "path": "blood-nmh.exe" (relative).
   Chrome NMH requires an absolute path; loading the repo manifest directly fails to launch the
-  host. On this laptop the HKCU keys pointed at a dead D:\Softwares clone until ext-takeover
-  repointed them to the E: repo manifests (heartbeat 05:25).
+  host. On this laptop the HKCU keys pointed at a dead <install-dir> clone until ext-takeover
+  repointed them to the repo manifests (heartbeat 05:25).
 - Root cause: the installer rewrites absolute paths at install time (installer/bloodidm-v03.iss
   WriteHostManifests), so the shipped product is fine; the repo copy and any manual registration
   are broken. Also nmh/manifests/registry.json omits the Edge key even though the installer
@@ -65,7 +65,7 @@ go to docs/ROADMAP.md. Audit evidence log: logs/audit-v04.md.
 
 ## IH-005 (P2) — repo hygiene: literal %SystemDrive% tree and test scratch untracked
 
-- Symptom: untracked E:\! Don't Sleep\Blood IDM\%SystemDrive%\ProgramData\Microsoft\Windows\Caches
+- Symptom: untracked <repo>\%SystemDrive%\ProgramData\Microsoft\Windows\Caches
   (a script expanded an unexpanded %SystemDrive% into a literal path), .wg-tmp-test/,
   .wg-tmp-test2/, .workflow/, ext/fixtures/, tests/fixtures/tester-v04/run (full Chrome profile
   with LevelDB/GPUCache), scripts/tester-*.mjs, nmh/_spawn_probe.blood.

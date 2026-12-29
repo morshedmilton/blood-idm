@@ -1,7 +1,7 @@
 # T5 — Windows Search: evidence log (app-team)
 
 Machine: Windows 11 Pro 10.0.26300 (build 26300), user `desktop-83d0ckh\morsh` (elevated PowerShell), date 2026-12-29 (+06:00).
-Installed v0.3.0 app: `D:\Softwares\Blood IDM\BloodIDM-Shell.exe` (50,114,779 B), engine `BloodIDM.exe`.
+Installed v0.3.0 app: `<install-dir>\BloodIDM-Shell.exe` (50,114,779 B), engine `BloodIDM.exe`.
 
 ## 1. Initial state (03:58–04:20 +06:00)
 Commands (PowerShell):
@@ -11,15 +11,15 @@ Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\App Paths\Bloo
 Get-StartApps | Where Name -match 'Blood'
 ```
 Findings:
-- Start Menu shortcut: `C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Blood IDM.lnk` -> `D:\Softwares\Blood IDM\BloodIDM-Shell.exe`, icon `D:\Softwares\Blood IDM\assets\bloodidm.ico,0`, working dir `D:\Softwares\Blood IDM`, attributes `Archive, NotContentIndexed`, created 12/29/2026 3:12:57 AM (v0.3.0 install).
+- Start Menu shortcut: `C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Blood IDM.lnk` -> `<install-dir>\BloodIDM-Shell.exe`, icon `<install-dir>\assets\bloodidm.ico,0`, working dir `<install-dir>`, attributes `Archive, NotContentIndexed`, created 12/29/2026 3:12:57 AM (v0.3.0 install).
 - Desktop shortcut: `C:\Users\Public\Desktop\Blood IDM.lnk` -> same target/icon, attributes `Archive` only.
 - App Paths (HKLM and HKCU): absent.
-- `Get-StartApps`: `Name=Blood IDM; AppID=D:\Softwares\Blood IDM\BloodIDM-Shell.exe` (no AUMID -> path used as AppID).
+- `Get-StartApps`: `Name=Blood IDM; AppID=<install-dir>\BloodIDM-Shell.exe` (no AUMID -> path used as AppID).
 - `WSearch` Running (Automatic delayed), `SearchIndexer` PID 11780, `SearchHost` PID 13360.
 - Windows Search index (ADODB `Provider=Search.CollatorDSO;Extended Properties='Application=Windows';`):
   - `SELECT System.ItemNameDisplay, System.ItemPathDisplay, System.Link.TargetParsingPath FROM SystemIndex WHERE System.ItemNameDisplay LIKE '%Blood%' AND System.ItemPathDisplay LIKE '%Start Menu%'` ->
     `Blood IDM.lnk | C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Blood IDM.lnk | TARGET=` (TargetParsingPath empty).
-  - `SELECT ... WHERE System.ItemPathDisplay LIKE '%Blood IDM.lnk%'` also returned Public Desktop shortcut with `TARGET=D:\Softwares\Blood IDM\BloodIDM-Shell.exe`.
+  - `SELECT ... WHERE System.ItemPathDisplay LIKE '%Blood IDM.lnk%'` also returned Public Desktop shortcut with `TARGET=<install-dir>\BloodIDM-Shell.exe`.
 - Query tokenization test:
   - `CONTAINS(System.ItemNameDisplay,'bloodidm')` -> `BloodIDM` (Downloads folder), `BloodIDM-Extension-Chrome-v0.3.0`, `workspace.json.bak-pre-bloodidm`; **not** `Blood IDM.lnk`.
   - `CONTAINS(System.ItemNameDisplay,'blood AND idm')` -> matches spaced `blood_idm_*` names, **not** `BloodIDM` (camel-case is not split).
@@ -34,44 +34,44 @@ Findings:
 ## 3. Current-machine fix (applied ~04:55 +06:00)
 Command:
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\windows-search-register.ps1 -ExePath "D:\Softwares\Blood IDM\BloodIDM-Shell.exe" -Scope AllUsers
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\windows-search-register.ps1 -ExePath "<install-dir>\BloodIDM-Shell.exe" -Scope AllUsers
 ```
 Output:
 ```
 registered scope=AllUsers
-exe=D:\Softwares\Blood IDM\BloodIDM-Shell.exe
+exe=<install-dir>\BloodIDM-Shell.exe
 shortcut=C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Blood IDM.lnk
 aumid=BloodIDM.App
 appPaths=HKLM:\Software\Microsoft\Windows\CurrentVersion\App Paths\BloodIDM.exe
 ```
 State after:
-- Start Menu shortcut: target `D:\Softwares\Blood IDM\BloodIDM-Shell.exe`, working dir `D:\Softwares\Blood IDM`, icon `D:\Softwares\Blood IDM\assets\bloodidm.ico,0`, description `Blood IDM download manager`, AUMID `BloodIDM.App`, keywords `BloodIDM;Blood IDM;blood idm;download manager` (read back via IPropertyStore).
+- Start Menu shortcut: target `<install-dir>\BloodIDM-Shell.exe`, working dir `<install-dir>`, icon `<install-dir>\assets\bloodidm.ico,0`, description `Blood IDM download manager`, AUMID `BloodIDM.App`, keywords `BloodIDM;Blood IDM;blood idm;download manager` (read back via IPropertyStore).
 - Public Desktop shortcut: same target/icon/AUMID/keywords.
-- `HKLM\Software\Microsoft\Windows\CurrentVersion\App Paths\BloodIDM.exe`: default = `D:\Softwares\Blood IDM\BloodIDM-Shell.exe`, `Path` = `D:\Softwares\Blood IDM`.
-- `HKLM\Software\Classes\AppUserModelId\BloodIDM.App`: `DisplayName` = `Blood IDM`, `IconUri` = `D:\Softwares\Blood IDM\assets\bloodidm.ico`.
+- `HKLM\Software\Microsoft\Windows\CurrentVersion\App Paths\BloodIDM.exe`: default = `<install-dir>\BloodIDM-Shell.exe`, `Path` = `<install-dir>`.
+- `HKLM\Software\Classes\AppUserModelId\BloodIDM.App`: `DisplayName` = `Blood IDM`, `IconUri` = `<install-dir>\assets\bloodidm.ico`.
 - `Get-StartApps`: `Name=Blood IDM; AppID=BloodIDM.App`.
 
 ## 4. Verification after fix
 ### 4.1 Script checks
-`powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\windows-search-test.ps1 -ExePath "D:\Softwares\Blood IDM\BloodIDM-Shell.exe" -Scope AllUsers -LaunchTest`
+`powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\windows-search-test.ps1 -ExePath "<install-dir>\BloodIDM-Shell.exe" -Scope AllUsers -LaunchTest`
 ```
 PASS  scope — AllUsers
-PASS  exe exists — D:\Softwares\Blood IDM\BloodIDM-Shell.exe
+PASS  exe exists — <install-dir>\BloodIDM-Shell.exe
 PASS  Start Menu shortcut exists — C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Blood IDM.lnk
-PASS  shortcut target — D:\Softwares\Blood IDM\BloodIDM-Shell.exe
-PASS  shortcut working dir — D:\Softwares\Blood IDM
-PASS  shortcut icon exists — D:\Softwares\Blood IDM\assets\bloodidm.ico
+PASS  shortcut target — <install-dir>\BloodIDM-Shell.exe
+PASS  shortcut working dir — <install-dir>
+PASS  shortcut icon exists — <install-dir>\assets\bloodidm.ico
 PASS  shortcut AUMID — BloodIDM.App
 PASS  shortcut search keywords — BloodIDM;Blood IDM;blood idm;download manager
-PASS  App Paths default — D:\Softwares\Blood IDM\BloodIDM-Shell.exe
-PASS  App Paths Path — D:\Softwares\Blood IDM
+PASS  App Paths default — <install-dir>\BloodIDM-Shell.exe
+PASS  App Paths Path — <install-dir>
 PASS  AppUserModelId DisplayName — Blood IDM
-PASS  AppUserModelId IconUri exists — D:\Softwares\Blood IDM\assets\bloodidm.ico
+PASS  AppUserModelId IconUri exists — <install-dir>\assets\bloodidm.ico
 PASS  Get-StartApps lists Blood IDM — Blood IDM / BloodIDM.App
 PASS  query token "blood idm" — Blood IDM
 PASS  query token "bloodidm" — name/AUMID/keywords contain bloodidm
 PASS  shortcut present in Windows Search index — C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Blood IDM.lnk
-PASS  shortcut target exists — D:\Softwares\Blood IDM\BloodIDM-Shell.exe
+PASS  shortcut target exists — <install-dir>\BloodIDM-Shell.exe
 PASS  launch via shortcut produced process — pid(s): 39076
 PASS  launched host has a window — Blood IDM
 RESULT: 0 failure(s)
@@ -109,8 +109,8 @@ Host processes were closed after each test (CloseMainWindow, then Stop-Process f
 ## 7. 32-bit caller / installer robustness (05:25 +06:00)
 - windows-search-register.ps1 and windows-search-test.ps1 now self-relaunch under 64-bit Windows PowerShell when invoked from a 32-bit PowerShell (Inno Setup 6 is commonly 32-bit). This avoids HKLM\Software\Classes redirection to Wow6432Node and restores Get-StartApps availability.
 - Test commands via 32-bit host:
-  - & "$env:WINDIR\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File scripts\windows-search-test.ps1 -ExePath "D:\Softwares\Blood IDM\BloodIDM-Shell.exe" -Scope AllUsers -> 16 PASS / 0 FAIL, exit 0 (self-relaunched; Get-StartApps worked).
-  - & "$env:WINDIR\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File scripts\windows-search-register.ps1 -ExePath "D:\Softwares\Blood IDM\BloodIDM-Shell.exe" -Scope AllUsers -> registered scope=AllUsers, exit 0.
+  - & "$env:WINDIR\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File scripts\windows-search-test.ps1 -ExePath "<install-dir>\BloodIDM-Shell.exe" -Scope AllUsers -> 16 PASS / 0 FAIL, exit 0 (self-relaunched; Get-StartApps worked).
+  - & "$env:WINDIR\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File scripts\windows-search-register.ps1 -ExePath "<install-dir>\BloodIDM-Shell.exe" -Scope AllUsers -> registered scope=AllUsers, exit 0.
   - Follow-up 64-bit windows-search-test.ps1 -> RESULT: 0 failure(s), exit 0.
 - Suggested Inno [Run] uses Flags: runhidden waituntilterminated 64bit (Inno Setup 6 docs confirm 64bit Run flag exists) in addition to the scripts' own guard.
 
@@ -131,12 +131,12 @@ Installed files on test machine:
   - [Run] child had no ProgramData/PUBLIC env vars because the harness launched Setup with an empty environment; register script failed at Join-Path $env:ProgramData (transcript: "Cannot bind argument to parameter 'Path' because it is null"), before setting keywords -> shortcut had AUMID (from Inno) but no Keywords. This is a test-harness artifact; normal user environment has these variables.
   - Debug [Run] instrumentation (temp copy only) confirmed the exception; script changed in repo to use [Environment]::GetFolderPath('CommonApplicationData') / 'CommonDesktopDirectory' etc.
   - Test harness hardening: launch installers with the normal environment (captured via Get-ChildItem Env:), not an empty process.env.
-- Installer run 2 (official dist, normal environment, /DIR=D:\Softwares\Blood IDM): setup exit 0; log line: "Parameters: -NoProfile -ExecutionPolicy Bypass -File "D:\Softwares\Blood IDM\scripts\windows-search-register.ps1" -ExePath "D:\Softwares\Blood IDM\BloodIDM-Shell.exe" -Scope AllUsers" -> "Process exit code: 0".
+- Installer run 2 (official dist, normal environment, /DIR=<install-dir>): setup exit 0; log line: "Parameters: -NoProfile -ExecutionPolicy Bypass -File "<install-dir>\scripts\windows-search-register.ps1" -ExePath "<install-dir>\BloodIDM-Shell.exe" -Scope AllUsers" -> "Process exit code: 0".
   - Note: an earlier official install attempt (06:52) returned 5 because old installed engine BloodIDM.exe (PID 43144) was running; stopped only that D:\ process, then install succeeded. Build-path engine processes were left untouched.
 - Final registration test on installed v0.4 (06:56):
   powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\windows-search-test.ps1 -Scope AllUsers -LaunchTest
   ALL 19 PASS / 0 FAIL, exit 0:
-  shortcut target D:\Softwares\Blood IDM\BloodIDM-Shell.exe, icon D:\Softwares\Blood IDM\assets\bloodidm.ico, AUMID BloodIDM.App, keywords BloodIDM;Blood IDM;blood idm;download manager, App Paths default/Path, AppUserModelId DisplayName/IconUri, Get-StartApps Blood IDM / BloodIDM.App, index presence, launch via shortcut produced pid 27664 window "Blood IDM".
+  shortcut target <install-dir>\BloodIDM-Shell.exe, icon <install-dir>\assets\bloodidm.ico, AUMID BloodIDM.App, keywords BloodIDM;Blood IDM;blood idm;download manager, App Paths default/Path, AppUserModelId DisplayName/IconUri, Get-StartApps Blood IDM / BloodIDM.App, index presence, launch via shortcut produced pid 27664 window "Blood IDM".
 - Script hash difference: installed dist packaged script = 5BEB52CEEEAAD2CCE33554CC3BB284C9E654B21506A6AC6DE2FC4D4E02A7393E (commit e5c9e0c); latest repo script = EC4C816A7A8A18753BF4E287E14DCE5F55D24BA2805B065CFD223A404E3E2AA9 (VT_BSTR reader + SpecialFolder paths). Dist works in normal env; rebuild recommended to embed latest script.
 - Debug temp artifacts removed (temp dirs t5*, T5ElevTest, build\t5-v04-debug-inner.exe, test uninstall entries). Installed app remains registered and tested; no BloodIDM-Shell left running after test.
 

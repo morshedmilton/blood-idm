@@ -225,7 +225,7 @@
             "delta": {
               "canResume": false,
               "error": "USER_CANCELED",
-              "filename": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\tester-v04\\run\\BrowserDL\\gh_2.63.2_windows_amd64.zip",
+              "filename": "<repo>\\tests\\fixtures\\tester-v04\\run\\BrowserDL\\gh_2.63.2_windows_amd64.zip",
               "state": "interrupted"
             },
             "t": 1798497288459

@@ -126,7 +126,7 @@
       },
       "browserFiles": [
         {
-          "path": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\tester-v04\\run-chrome\\BrowserDL\\jq-windows-amd64.exe",
+          "path": "<repo>\\tests\\fixtures\\tester-v04\\run-chrome\\BrowserDL\\jq-windows-amd64.exe",
           "rel": "BrowserDL\\jq-windows-amd64.exe",
           "bytes": 985088,
           "mtimeMs": 1798503739017.7854,
@@ -144,7 +144,7 @@
           "error": null,
           "bytesReceived": 985088,
           "totalBytes": 985088,
-          "filename": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\tester-v04\\run-chrome\\BrowserDL\\jq-windows-amd64.exe"
+          "filename": "<repo>\\tests\\fixtures\\tester-v04\\run-chrome\\BrowserDL\\jq-windows-amd64.exe"
         }
       ],
       "toggleOnStored": {
@@ -161,7 +161,7 @@
       },
       "browserFiles": [
         {
-          "path": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\tester-v04\\run-chrome\\BrowserDL\\gh_2.63.2_windows_amd64.zip",
+          "path": "<repo>\\tests\\fixtures\\tester-v04\\run-chrome\\BrowserDL\\gh_2.63.2_windows_amd64.zip",
           "rel": "BrowserDL\\gh_2.63.2_windows_amd64.zip",
           "bytes": 13149392,
           "mtimeMs": 1798503752736.235,
@@ -208,9 +208,9 @@
   },
   "nmhOverride": {
     "registryKey": "HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\com.bloodidm.nmh",
-    "original": "D:\\Softwares\\Blood IDM\\nmh\\manifests\\com.bloodidm.nmh.chrome.json",
-    "overrideManifest": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\tester-v04\\nmh\\com.bloodidm.nmh.chrome.json",
-    "nmhPath": "E:\\! Don't Sleep\\Blood IDM\\build\\blood-nmh-v04-start.exe",
+    "original": "<install-dir>\\nmh\\manifests\\com.bloodidm.nmh.chrome.json",
+    "overrideManifest": "<repo>\\tests\\fixtures\\tester-v04\\nmh\\com.bloodidm.nmh.chrome.json",
+    "nmhPath": "<repo>\\build\\blood-nmh-v04-start.exe",
     "nmhSha256": "43dcef0d13618b254f156ff1251a2bbb0b2aa4d753ccc36ea4119d80a0a6c30c",
     "regExit": 0
   },

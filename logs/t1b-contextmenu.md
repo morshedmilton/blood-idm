@@ -12,8 +12,8 @@ Right-click a link -> "Download with Blood IDM" visible but grayed out -> clicki
    idle-closed the native port after 1.5 s -> status `'unavailable'` -> menus disabled again.
    Only `onInstalled/onStartup` called `syncMenus`; a cold-started service worker stayed disabled.
 2. **Stale NMH registration path on this laptop.** HKCU Chrome/Edge keys pointed at
-   `D:\Softwares\Blood IDM\nmh\manifests\com.bloodidm.nmh.chrome.json` whose host path
-   `D:\Softwares\Blood IDM\blood-nmh.exe` did not exist (repo is on E:). connectNative therefore
+   `<install-dir>\nmh\manifests\com.bloodidm.nmh.chrome.json` whose host path
+   `<install-dir>\blood-nmh.exe` did not exist (repo is on E:). connectNative therefore
    failed, status never became `ready`, and menus stayed disabled. allowed_origins in the repo
    manifest is `chrome-extension://caggjiglglibaojhnehgfphmopcmapab/` which matches the pinned
    manifest key (Chrome ID verified by CDP: returned `caggjiglglibaojhnehgfphmopcmapab`).

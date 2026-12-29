@@ -1,11 +1,11 @@
 {
-  "startedAt": "2026-12-28T17:01:30.776Z",
+  "startedAt": "2026-12-29T00:20:00.953Z",
   "command": "node tests/browser_matrix_edge.mjs",
   "errors": [],
   "extension": {
     "dir": "ext\\dist\\chrome",
-    "manifestSha256": "bb4408591e3c9785b9663ad605a6cf00a8ff4cd04fbf3c966d299271c2e8f41d",
-    "version": "0.3.0",
+    "manifestSha256": "89fdeba66243358abce9f3a5a87d6a8c0897f5a8389369db9cdd786f121c30ab",
+    "version": "0.4.0",
     "derivedId": "caggjiglglibaojhnehgfphmopcmapab"
   },
   "binaries": {
@@ -21,13 +21,13 @@
   },
   "registry": {
     "key": "HKCU\\Software\\Microsoft\\Edge\\NativeMessagingHosts\\com.bloodidm.nmh",
-    "before": "",
+    "before": "D:\\Softwares\\Blood IDM\\nmh\\manifests\\com.bloodidm.nmh.chrome.json",
     "manifest": "nmh\\manifests\\com.bloodidm.nmh.chrome.json",
     "swappedForTest": true
   },
   "engine": {
-    "pid": 21832,
-    "port": 55387
+    "pid": 44012,
+    "port": 63952
   },
   "edge": {
     "browser": "Edg/159.0.4402.78",
@@ -39,9 +39,9 @@
     "runtime": {
       "id": "caggjiglglibaojhnehgfphmopcmapab",
       "name": "Blood IDM",
-      "version": "0.3.0"
+      "version": "0.4.0"
     },
-    "popupTab": "05681DE728A24B84DCE8C53A9A5FFAC9"
+    "popupTab": "29D3C7F2B8FEA10BB9E346BA6F344521"
   },
   "nativeHello": {
     "v": 1,
@@ -75,29 +75,19 @@
     },
     "events": {
       "created": true,
-      "paused": true,
-      "interrupted": true
+      "paused": false,
+      "interrupted": false
     },
-    "engine": {
-      "id": "1",
-      "state": "complete",
-      "bytesDone": 3782,
-      "error": null,
-      "ms": 434
-    },
-    "file": {
-      "path": "tests\\fixtures\\edge-sideload\\Downloads\\BloodIDM\\Other\\package.json",
-      "bytes": 3782,
-      "sha256": "e0a7941d62e473baba3d7e470bbf232d56736a189369674d6353e001a562f33c"
-    },
-    "pass": true
+    "engine": null,
+    "file": null,
+    "pass": false
   },
   "gates": {
     "edgeSideloadId": true,
     "nativeHelloReady": true,
-    "takeover": true,
-    "overall": true
+    "takeover": false,
+    "overall": false
   },
-  "finishedAt": "2026-12-28T17:01:35.930Z",
-  "ok": true
+  "finishedAt": "2026-12-29T00:21:05.794Z",
+  "ok": false
 }

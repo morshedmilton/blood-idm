@@ -65,7 +65,6 @@ function Resolve-ExePath {
     (Join-Path $programFiles 'Blood IDM\BloodIDM-Shell.exe'),
     (Join-Path $programFiles 'Blood IDM\BloodIDM.exe'),
     (Join-Path $localAppData 'Programs\Blood IDM\BloodIDM-Shell.exe'),
-    'D:\Softwares\Blood IDM\BloodIDM-Shell.exe'
   )
   foreach ($c in $candidates) {
     if (Test-Path -LiteralPath $c -PathType Leaf) { return [IO.Path]::GetFullPath($c) }

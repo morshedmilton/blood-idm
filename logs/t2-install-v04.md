@@ -3,10 +3,10 @@
 Date: 2026-12-29. Machine: Windows 11 Pro (10.0.26300), x64.
 
 ## Final artifacts (measured)
-- `dist\BloodIDM-Setup-0.4.0.exe` — **6,115,939 bytes (5.83 MiB)** — SHA-256 `dda18a7139a57ea5b4af269bd2c9561745ff007a7f80bfe56441eb1d37b75ebb`
+- `dist\BloodIDM-Setup-0.4.0.exe` — **6,118,213 bytes (5.83 MiB)** — SHA-256 `044479909aa4fddaec8682abfdfc6ed18ebb3efb0b824dbb83d80c947192d6ce`
   - Hard cap: < 11,980,000 B (11.98 MB). **PASS** (51% of cap).
   - Target: < 10 MB. **PASS**.
-- Inner Inno installer `build\BloodIDM-Setup-0.4.0-inner.exe` — 6,108,755 B (LZMA2/ultra64 solid).
+- Inner Inno installer `build\BloodIDM-Setup-0.4.0-inner.exe` — 6,110,872 B (LZMA2/ultra64 solid).
 - Host `build\host-v04\BloodIDM-Shell.exe` — 1,995,051 B — SHA-256 `64168B19E3DEF1D4E4F9727823D5DF9E175937F31BE15CDF8703E40E35917D50`.
 - `build\host-v04\WebView2Loader.dll` — 195,440 B — SHA-256 `DD047A017443D2464760E48A135908E95A87D4B2A08E12E2B60CE54D94596044`.
 - Engine `build\BloodIDM.exe` — 2,621,440 B (v0.2/v0.3 build reused).
@@ -30,3 +30,9 @@ Script enforces the size cap (throws if >= 11,980,000 B).
 ## Notes
 - Host verified running before packaging: logs\v04-host-test.log shows engine ready + acrylic + UI navigation (05:47).
 - Fresh-profile install/launch/uninstall test: lead-owned follow-up (see logs\t5-integration-v04.md handoff note).
+
+
+## Final pre-release artifact (after ext-takeover + overlay merges)
+- dist\BloodIDM-Setup-0.4.0.exe: **6,118,213 B (5.83 MiB)**; SHA-256 `044479909aa4fddaec8682abfdfc6ed18ebb3efb0b824dbb83d80c947192d6ce`; inner 6,110,872 B.
+- README.md is intentionally not packaged into the installer, so README/release-notes edits do not change this hash. Final release hash is re-recorded in docs/release-notes-v0.4.0.md after the final build.
+- Earlier build values 6,115,939 B / `dda18a71...` and 6,125,404 B / `f1051d04...` were pre-merge candidates; this final value supersedes them.

@@ -67,7 +67,7 @@ Notes:
 - `docs/specs/FRD.md` / `docs/specs/ui-spec.md` still mention the three original SVG
   logos; those lines are historical spec text and do not refer to shipped files anymore.
 - `ui/assets/LOGO.md` and `assets/logo/README.md` rewritten for the canonical system.
-- The unrelated `C:\Users\morsh\Downloads\blood_idm_logo_pack` (earlier globe render) was
+- The unrelated `%USERPROFILE%\Downloads\blood_idm_logo_pack` (earlier globe render) was
   not used; the exact in-app file is the master, per lead decision.
 - `docs/screenshots/logo-before-v03-banner.png` is the old v0.3 README banner kept only
   as before/after proof.

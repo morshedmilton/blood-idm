@@ -7,7 +7,7 @@ no commits by other teams' files.
 
 ## 1. Environment
 
-- Repo: E:\! Don't Sleep\Blood IDM, HEAD 4365064 (+ uncommitted v0.4 team work).
+- Repo: <repo>, HEAD 4365064 (+ uncommitted v0.4 team work).
 - Engine under test: build\BloodIDM.exe, 2,621,440 B, sha256 b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9 (matches STATE.v03Hashes).
 - NMH: nmh\manifests\blood-nmh.exe, 612,864 B, sha 1312919b... (matches STATE).
 - Chrome: 159.0.8154.113 (C:\Program Files\Google\Chrome\Application\chrome.exe).
@@ -45,8 +45,8 @@ so T1a is unaffected; third-party callers get a misleading internal error.
 ## 4. Registry / NMH contract audit
 
 - HKCU Chrome/Edge/Mozilla NativeMessagingHosts\com.bloodidm.nmh all present, pointing at
-  E:\! Don't Sleep\Blood IDM\nmh\manifests\*.json (repointed by ext-takeover from the dead
-  D:\Softwares clone; heartbeat 05:25). HKLM keys absent (installer writes HKCU only).
+  <repo>\nmh\manifests\*.json (repointed by ext-takeover from the dead
+  <install-dir> clone; heartbeat 05:25). HKLM keys absent (installer writes HKCU only).
 - nmh/manifests/com.bloodidm.nmh.chrome.json: "path": "blood-nmh.exe" relative — Chrome NMH
   needs an absolute path; installer rewrites at install time (bloodidm-v03.iss WriteHostManifests),
   repo copy broken for manual registration (IH-004).

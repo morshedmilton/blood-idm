@@ -54,7 +54,7 @@ Installer sizes (HEAD checks, 2026-12-29): IDM trial setup `idman643build21.exe`
   "results": [
     {
       "app": "blood",
-      "engine": "E:\\! Don't Sleep\\Blood IDM\\build\\BloodIDM.exe",
+      "engine": "<repo>\\build\\BloodIDM.exe",
       "engineBytes": 2621440,
       "conns": 1,
       "rpcS": 32.01,
@@ -90,7 +90,7 @@ Installer sizes (HEAD checks, 2026-12-29): IDM trial setup `idman643build21.exe`
     },
     {
       "app": "blood",
-      "engine": "E:\\! Don't Sleep\\Blood IDM\\build\\BloodIDM.exe",
+      "engine": "<repo>\\build\\BloodIDM.exe",
       "engineBytes": 2621440,
       "conns": 8,
       "rpcS": 8.205,
@@ -182,7 +182,7 @@ Installer sizes (HEAD checks, 2026-12-29): IDM trial setup `idman643build21.exe`
     },
     {
       "app": "blood",
-      "engine": "E:\\! Don't Sleep\\Blood IDM\\build\\BloodIDM.exe",
+      "engine": "<repo>\\build\\BloodIDM.exe",
       "engineBytes": 2621440,
       "conns": 16,
       "rpcS": 8.233,
@@ -302,7 +302,7 @@ Installer sizes (HEAD checks, 2026-12-29): IDM trial setup `idman643build21.exe`
       "fileBytes": 33554432,
       "shaOk": true,
       "files": [
-        "C:\\Users\\morsh\\AppData\\Local\\Temp\\blood-t4-idm-57tHHa\\idm-1.bin"
+        "%TEMP%\\blood-t4-idm-57tHHa\\idm-1.bin"
       ],
       "peakWsMiB": 48.51,
       "server": {
@@ -337,7 +337,7 @@ Installer sizes (HEAD checks, 2026-12-29): IDM trial setup `idman643build21.exe`
       "fileBytes": 33554432,
       "shaOk": true,
       "files": [
-        "C:\\Users\\morsh\\AppData\\Local\\Temp\\blood-t4-idm-343NsL\\idm-8.bin"
+        "%TEMP%\\blood-t4-idm-343NsL\\idm-8.bin"
       ],
       "peakWsMiB": 53.29,
       "server": {
@@ -460,7 +460,7 @@ Installer sizes (HEAD checks, 2026-12-29): IDM trial setup `idman643build21.exe`
       "fileBytes": 33554432,
       "shaOk": true,
       "files": [
-        "C:\\Users\\morsh\\AppData\\Local\\Temp\\blood-t4-idm-gLsQrc\\idm-16.bin"
+        "%TEMP%\\blood-t4-idm-gLsQrc\\idm-16.bin"
       ],
       "peakWsMiB": 52.85,
       "server": {
@@ -688,7 +688,7 @@ import os from "node:os";
 import path from "node:path";
 import { once } from "node:events";
 
-const ROOT = "E:\\! Don't Sleep\\Blood IDM";
+const ROOT = "<repo>";
 const APP = process.env.T4_APP || "blood";
 const TOTAL = Number(process.env.T4_BYTES || 33554432);
 const RATE = Number(process.env.T4_RATE || 1048576);
@@ -896,11 +896,11 @@ main().catch((e) => { console.error("FAIL", e && e.stack || e); try { server.clo
 - Date: 2026-12-28T23:55Z to 2026-12-29T00:10Z (local 2026-12-29 05:55-06:09, Asia/Dhaka).
 - Installer: official `https://files2.freedownloadmanager.org/6/latest/fdm_x64_setup.exe`, downloaded 2026-12-29: 54,556,344 bytes, SHA-256 `f9910b896b96b7f6561f1ad958aae89065955d536726be021c4d6ee84a776520`, FileVersion 6.38.0.7290, Softdeluxe, Authenticode Valid.
 - The installer ignored `/S /D=...` and opened the wizard (Select Setup Install Mode). Installed through the wizard using UI Automation: Install for me only -> English -> Next -> Next -> Next -> Install -> Finish. Installed path `C:\Program Files\Softdeluxe\Free Download Manager\fdm.exe` (11,996,672 bytes).
-- Download driven through the FDM window: Add download -> URL `http://127.0.0.1:18099/fdm.bin` -> OK -> New download dialog (Save to `C:\Users\morsh\Downloads`, file name `fdm.bin`) -> Download.
+- Download driven through the FDM window: Add download -> URL `http://127.0.0.1:18099/fdm.bin` -> OK -> New download dialog (Save to `%USERPROFILE%\Downloads`, file name `fdm.bin`) -> Download.
 - The New download dialog opened a metadata probe request (one GET, range null, 294,912 bytes sent, connection closed after about 90 s). It is excluded from the transfer window. The real download began at fixture time 337,671 ms and ended at 340,010 ms.
 - Result (default settings, not configured): 22 requests, max concurrent 16, server window 2.340 s, payload 32 MiB -> 13.68 MiB/s, 33,734,656 bytes served, SHA-256 of `fdm.bin` = `b1ef2080b7d65133586bd09a53db3aa0839754e9e256e7958f953604ebcc5783` (match), `PeakWorkingSet64` of `fdm.exe` 293.90 MiB.
 - Idle RAM: after a fresh launch and 15 s, WorkingSet64 = 268.76 MiB (PeakWorkingSet64 275.91 MiB); after 27 s = 268.77 MiB. (In the earlier long-lived session working set was 226.96 MiB before download and 184.10 MiB after completion.)
-- Clean-up: FDM uninstalled with `unins000.exe /VERYSILENT /NORESTART /SUPPRESSMSGBOXES`, exit 0; install dir and registry entry gone; `C:\Users\morsh\AppData\Local\Softdeluxe` (240 files) and `C:\Users\morsh\Downloads\fdm.bin` removed after hash check. Installer copy remains at `%TEMP%\blood-t4\fdm_setup.exe`.
+- Clean-up: FDM uninstalled with `unins000.exe /VERYSILENT /NORESTART /SUPPRESSMSGBOXES`, exit 0; install dir and registry entry gone; `%USERPROFILE%\AppData\Local\Softdeluxe` (240 files) and `%USERPROFILE%\Downloads\fdm.bin` removed after hash check. Installer copy remains at `%TEMP%\blood-t4\fdm_setup.exe`.
 - Limitation: FDM connection count was left at defaults (16 concurrent observed), so its 1/8/16-connection rows are marked not measured. Startup to first request was not timed for FDM.
 
 ### FDM fixture log (`fdm-fixture.jsonl`, raw; note the duplicate close/end lines per request id)
