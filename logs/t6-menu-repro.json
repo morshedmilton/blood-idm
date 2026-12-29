@@ -1,0 +1,431 @@
+{
+  "startedAt": "2026-12-28T23:37:34.349Z",
+  "command": "node scripts/tester-menu-repro.mjs",
+  "ext": {
+    "version": "0.3.0",
+    "manifestSha256": "bb4408591e3c9785b9663ad605a6cf00a8ff4cd04fbf3c966d299271c2e8f41d",
+    "backgroundSha256": "24c7cd6a7d3513df90c3774cf2f799cfecd3869720230045bffdc92627ee02aa",
+    "derivedId": "caggjiglglibaojhnehgfphmopcmapab"
+  },
+  "scenarios": {
+    "a1_cold_no_engine": {
+      "clickPoint": {
+        "x": 817,
+        "y": 328,
+        "meta": {
+          "x": 653.6000366210938,
+          "y": 262.27499771118164,
+          "dpr": 1.25,
+          "screenX": 70,
+          "screenY": 50,
+          "outerW": 1182,
+          "outerH": 802,
+          "innerW": 1167,
+          "innerH": 707
+        }
+      },
+      "foreground": {
+        "title": "Tester file links - Google Chrome",
+        "pid": 36644
+      },
+      "shot": {
+        "screenshot": "logs\\tester-shots\\menu-a1-cold-no-engine.png",
+        "crop": "logs\\tester-shots\\menu-a1-cold-no-engine-crop.png",
+        "capture": "captured E:\\! Don't Sleep\\Blood IDM\\logs\\tester-shots\\menu-a1-cold-no-engine.png 1536x864",
+        "cropLines": [
+          "Open link in new tab",
+          "Open link in new window",
+          "(D Open link in split view",
+          "Open link in incognito window",
+          "Save link as...",
+          "Copy link address",
+          "@ Download with Blood IDM",
+          "Inspect"
+        ],
+        "fullLines": [
+          "Oo",
+          "Application",
+          "Edit",
+          "@dee v",
+          "@ aboutblank",
+          "x",
+          "@ Tester file links",
+          "x",
+          "+",
+          "oO",
+          "x",
+          ":",
+          "¢",
+          "® 127.0.0.1:49379/page.html",
+          "*",
+          "ao",
+          "© Sign in to Chrome?",
+          "Action required",
+          "&",
+          "> Plugir]",
+          "Tester file links",
+          "Plugit",
+          "A Exper",
+          "Autor",
+          "3 Code",
+          "Q Free",
+          "Open link in new tab",
+          "& Deskt}",
+          "Open link in new window",
+          "83 More",
+          "cp",
+          "Open link in split view",
+          "Open link in incognito window",
+          "Worksp",
+          "© THES|",
+          "Save link a",
+          "Preflic",
+          "Copy link address",
+          "© Defay",
+          "a"
+        ],
+        "menu": {
+          "text": "@ Download with Blood IDM",
+          "box": {
+            "left": 246,
+            "top": 372,
+            "right": 453,
+            "bottom": 387
+          },
+          "luminance": {
+            "min": 26,
+            "n": 3105,
+            "dark": 2416,
+            "max": 230
+          }
+        }
+      }
+    },
+    "a2_engine_running_no_popup": {
+      "clickPoint": {
+        "x": 817,
+        "y": 328,
+        "meta": {
+          "x": 653.6000366210938,
+          "y": 262.27499771118164,
+          "dpr": 1.25,
+          "screenX": 70,
+          "screenY": 50,
+          "outerW": 1182,
+          "outerH": 802,
+          "innerW": 1167,
+          "innerH": 707
+        }
+      },
+      "foreground": {
+        "title": "Tester file links - Google Chrome",
+        "pid": 36644
+      },
+      "shot": {
+        "screenshot": "logs\\tester-shots\\menu-a2-engine-running-no-popup.png",
+        "crop": "logs\\tester-shots\\menu-a2-engine-running-no-popup-crop.png",
+        "capture": "captured E:\\! Don't Sleep\\Blood IDM\\logs\\tester-shots\\menu-a2-engine-running-no-popup.png 1536x864",
+        "cropLines": [
+          "Open link in new tab",
+          "Open link in new window",
+          "(D Open link in split view",
+          "Open link in incognito window",
+          "Save link as...",
+          "Copy link address",
+          "@ Download with Blood IDM",
+          "Inspect"
+        ],
+        "fullLines": [
+          "Oo",
+          "Application",
+          "Edit",
+          "@dee v",
+          "@ aboutblank",
+          "x",
+          "@ Tester file links",
+          "x",
+          "+",
+          "oO",
+          "x",
+          ":",
+          "¢",
+          "® 127.0.0.1:49379/page.html",
+          "*",
+          "a (Q)",
+          "Action required",
+          "&",
+          "> Plugir]",
+          "Tester file links",
+          "Plugit",
+          "A Exper",
+          "Autor",
+          "3 Code",
+          "Q Free",
+          "Open link in new tab",
+          "& Deskt}",
+          "Open link in new window",
+          "83 More",
+          "cp",
+          "Open link in split view",
+          "Open link in incognito window",
+          "Worksp",
+          "© THES|",
+          "Save link a",
+          "Preflic",
+          "Copy link address",
+          "© Defay",
+          "a",
+          "ith Bi"
+        ],
+        "menu": {
+          "text": "@ Download with Blood IDM",
+          "box": {
+            "left": 246,
+            "top": 372,
+            "right": 453,
+            "bottom": 387
+          },
+          "luminance": {
+            "min": 26,
+            "n": 3105,
+            "dark": 2416,
+            "max": 230
+          }
+        }
+      }
+    },
+    "a3_after_popup_ready": {
+      "clickPoint": {
+        "x": 817,
+        "y": 328,
+        "meta": {
+          "x": 653.6000366210938,
+          "y": 262.27499771118164,
+          "dpr": 1.25,
+          "screenX": 70,
+          "screenY": 50,
+          "outerW": 1182,
+          "outerH": 802,
+          "innerW": 1167,
+          "innerH": 707
+        }
+      },
+      "foreground": {
+        "title": "Tester file links - Google Chrome",
+        "pid": 36644
+      },
+      "shot": {
+        "screenshot": "logs\\tester-shots\\menu-a3-after-popup-ready.png",
+        "crop": "logs\\tester-shots\\menu-a3-after-popup-ready-crop.png",
+        "capture": "captured E:\\! Don't Sleep\\Blood IDM\\logs\\tester-shots\\menu-a3-after-popup-ready.png 1536x864",
+        "cropLines": [
+          "Open link in new tab",
+          "Open link in new window",
+          "(D Open link in split view",
+          "Open link in incognito window",
+          "Save link as...",
+          "Copy link address",
+          "@_ Download with Blood IDM",
+          "Inspect"
+        ],
+        "fullLines": [
+          "Oo",
+          "Application",
+          "Edit",
+          "@dee v",
+          "@ aboutblank",
+          "x",
+          "@ Tester file links",
+          "x",
+          "@ Blood IDM",
+          "x",
+          "+",
+          "oO",
+          "x",
+          "aA",
+          ":",
+          "¢",
+          "® 127.0.0.1:49379/page.html",
+          "*",
+          "¢",
+          "a)",
+          "Action required",
+          "&",
+          "> Plugir]",
+          "Tester file links",
+          "Plugit",
+          "A Exper",
+          "Autor",
+          "3 Code",
+          "Q Free",
+          "Open link in new tab",
+          "& Deskt}",
+          "Open link in new window",
+          "83 More",
+          "cp",
+          "Open link in split view",
+          "Open link in incognito window",
+          "Worksp",
+          "© THES|",
+          "Save link a",
+          "Preflic"
+        ],
+        "menu": {
+          "text": "@_ Download with Blood IDM",
+          "box": {
+            "left": 246,
+            "top": 372,
+            "right": 453,
+            "bottom": 387
+          },
+          "luminance": {
+            "min": 26,
+            "n": 3105,
+            "dark": 2255,
+            "max": 230
+          }
+        }
+      }
+    },
+    "a3_menu_click": {
+      "menuClick": {
+        "cx": 350,
+        "cy": 380
+      },
+      "jobs": [
+        {
+          "id": "1",
+          "state": "downloading",
+          "url": "https://release-assets.githubusercontent.com/github-production-release-asset/212613049/ac98b5b4-4cbb-427d-a0d6-5c4f3f3b971b?sp=r&sv=2018-11-09&sr=b&spr=https&se=2026-12-29T00%3A26%3A45Z&rscd=attachment%3B+filename%3Dgh_2.63.2_windows_amd64.zip&rsct=application%2Foctet-stream&skoid=96c2d410-5711-43a1-aedd-ab1947aa7ab0&sktid=398a6654-997b-47e9-b12b-9515b896b4de&skt=2026-12-28T23%3A26%3A40Z&ske=2026-12-29T00%3A26%3A45Z&sks=b&skv=2018-11-09&sig=EJyYwsjD3OZn0uG6XQDYbfv1VrhYnBSbdczU3hcCMW8%3D&jwt=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJnaXRodWIuY29tIiwiYXVkIjoicmVsZWFzZS1hc3NldHMuZ2l0aHVidXNlcmNvbnRlbnQuY29tIiwia2V5Ijoia2V5MSIsImV4cCI6MTc5ODUwMjg5MywibmJmIjoxNzk4NTAxMDkzLCJwYXRoIjoicmVsZWFzZWFzc2V0cHJvZHVjdGlvbi5ibG9iLmNvcmUud2luZG93cy5uZXQifQ.2NWdfmPPlVh_Q8RlLc8-N5k0Ot3EfkiNz_sHeaPl3uE&response-content-disposition=attachment%3B%20filename%3Dgh_2.63.2_windows_amd64.zip&response-content-type=application%2Foctet-stream",
+          "filename": null,
+          "bytesTotal": 13149392,
+          "bytesDone": 6381376,
+          "speedBps": 5032960,
+          "error": null
+        }
+      ]
+    },
+    "a4_after_popup_closed": {
+      "clickPoint": {
+        "x": 817,
+        "y": 328,
+        "meta": {
+          "x": 653.6000366210938,
+          "y": 262.27499771118164,
+          "dpr": 1.25,
+          "screenX": 70,
+          "screenY": 50,
+          "outerW": 1182,
+          "outerH": 802,
+          "innerW": 1167,
+          "innerH": 707
+        }
+      },
+      "foreground": {
+        "title": "Tester file links - Google Chrome",
+        "pid": 36644
+      },
+      "shot": {
+        "screenshot": "logs\\tester-shots\\menu-a4-after-popup-closed.png",
+        "crop": "logs\\tester-shots\\menu-a4-after-popup-closed-crop.png",
+        "capture": "captured E:\\! Don't Sleep\\Blood IDM\\logs\\tester-shots\\menu-a4-after-popup-closed.png 1536x864",
+        "cropLines": [
+          "Open link in new tab",
+          "Open link in new window",
+          "(D Open link in split view",
+          "Open link in incognito window",
+          "Save link as...",
+          "Copy link address",
+          "@ Download with Blood IDM",
+          "Inspect"
+        ],
+        "fullLines": [
+          "Oo",
+          "Application",
+          "Edit",
+          "@dee v",
+          "@ aboutblank",
+          "x",
+          "@ Tester file links",
+          "x",
+          "+",
+          "oO",
+          "x",
+          ":",
+          "¢",
+          "® 127.0.0.1:49379/page.html",
+          "*",
+          "ao",
+          "&",
+          "y,",
+          "2)",
+          "Action required",
+          "&",
+          "> Plugir]",
+          "Tester file links",
+          "Plugit",
+          "A Exper",
+          "Autor",
+          "3 Code",
+          "Q Free",
+          "Open link in new tab",
+          "& Deskt}",
+          "Open link in new window",
+          "83 More",
+          "cp",
+          "Open link in split view",
+          "Open link in incognito window",
+          "Worksp",
+          "© THES|",
+          "Save link a",
+          "Preflic",
+          "Copy link address"
+        ],
+        "menu": {
+          "text": "@ Download with Blood IDM",
+          "box": {
+            "left": 246,
+            "top": 372,
+            "right": 453,
+            "bottom": 387
+          },
+          "luminance": {
+            "min": 26,
+            "n": 3105,
+            "dark": 2416,
+            "max": 230
+          }
+        }
+      }
+    }
+  },
+  "binaries": {
+    "engine": {
+      "sha256": "b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9",
+      "bytes": 2621440
+    }
+  },
+  "chrome": {
+    "browser": "Chrome/159.0.8154.113",
+    "port": "49380",
+    "extId": "caggjiglglibaojhnehgfphmopcmapab",
+    "loadUnpacked": {
+      "id": "caggjiglglibaojhnehgfphmopcmapab"
+    }
+  },
+  "focus": "focused pid=36644 title=Tester file links - Google Chrome",
+  "popupNoEngine": {
+    "status": "Blood IDM is not running"
+  },
+  "engine": {
+    "pid": 19628,
+    "startedAt": "2026-12-28T23:37:54.375Z",
+    "sha256": "b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9",
+    "bytes": 2621440
+  },
+  "popup": {
+    "status": "Connected — engine 1.0.0",
+    "controls": []
+  },
+  "finishedAt": "2026-12-28T23:38:26.446Z"
+}

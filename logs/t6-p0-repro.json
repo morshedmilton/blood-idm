@@ -1,0 +1,443 @@
+{
+  "startedAt": "2026-12-28T22:34:03.742Z",
+  "command": "node scripts/tester-p0-repro.mjs",
+  "ext": {
+    "path": "ext\\dist\\chrome",
+    "version": "0.3.0",
+    "manifestSha256": "bb4408591e3c9785b9663ad605a6cf00a8ff4cd04fbf3c966d299271c2e8f41d",
+    "backgroundSha256": "24c7cd6a7d3513df90c3774cf2f799cfecd3869720230045bffdc92627ee02aa",
+    "contentSha256": "a0ce07188b7b9db536c62277431ea86b0a1b86456528bdf197f229922f01d6f4",
+    "derivedId": "caggjiglglibaojhnehgfphmopcmapab"
+  },
+  "urls": {
+    "zip": "https://github.com/cli/cli/releases/download/v2.63.2/gh_2.63.2_windows_amd64.zip",
+    "exe": "https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-windows-amd64.exe",
+    "pdf": "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf",
+    "dat": "https://proof.ovh.net/files/10Mb.dat",
+    "mp4": "https://mdn.github.io/shared-assets/videos/flower.mp4"
+  },
+  "references": {
+    "zip": {
+      "status": 200,
+      "bytes": 13149392,
+      "sha256": "da7eaeb29cd9251cc477402681efc72ac2283ced94e63a69c1e3bc9aca99eb9b",
+      "chain": [
+        {
+          "status": 302,
+          "host": "github.com"
+        },
+        {
+          "status": 200,
+          "host": "release-assets.githubusercontent.com"
+        }
+      ],
+      "ms": 8287
+    },
+    "exe": {
+      "status": 200,
+      "bytes": 985088,
+      "sha256": "7451fbbf37feffb9bf262bd97c54f0da558c63f0748e64152dd87b0a07b6d6ab",
+      "chain": [
+        {
+          "status": 302,
+          "host": "github.com"
+        },
+        {
+          "status": 200,
+          "host": "release-assets.githubusercontent.com"
+        }
+      ],
+      "ms": 1878
+    },
+    "pdf": {
+      "status": 200,
+      "bytes": 13264,
+      "sha256": "3df79d34abbca99308e79cb94461c1893582604d68329a41fd4bec1885e6adb4",
+      "chain": [
+        {
+          "status": 200,
+          "host": "www.w3.org"
+        }
+      ],
+      "ms": 93
+    },
+    "dat": {
+      "status": 200,
+      "bytes": 10485760,
+      "sha256": "e5b844cc57f57094ea4585e235f36c78c1cd222262bb89d53c94dcb4d6b3e55d",
+      "chain": [
+        {
+          "status": 200,
+          "host": "proof.ovh.net"
+        }
+      ],
+      "ms": 5097
+    },
+    "mp4": {
+      "status": 200,
+      "bytes": 1128375,
+      "sha256": "0cd83d944a6ca7822b4a8306cecc60a36e859b041f6702c6a1ad9ead78924451",
+      "chain": [
+        {
+          "status": 200,
+          "host": "mdn.github.io"
+        }
+      ],
+      "ms": 459
+    }
+  },
+  "scenarios": {
+    "s1_click_engine_not_running": {
+      "clicked": {
+        "x": 631,
+        "y": 206.875
+      },
+      "url": "https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-windows-amd64.exe",
+      "reference": {
+        "status": 200,
+        "bytes": 985088,
+        "sha256": "7451fbbf37feffb9bf262bd97c54f0da558c63f0748e64152dd87b0a07b6d6ab",
+        "chain": [
+          {
+            "status": 302,
+            "host": "github.com"
+          },
+          {
+            "status": 200,
+            "host": "release-assets.githubusercontent.com"
+          }
+        ],
+        "ms": 1878
+      },
+      "download": {
+        "label": "s1",
+        "at": "2026-12-28T22:34:41.175Z",
+        "engineReachable": false,
+        "engineJobs": null,
+        "browserDownloads": [
+          {
+            "id": 1,
+            "url": "https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-windows-amd64.exe",
+            "state": "complete",
+            "paused": false,
+            "error": null,
+            "bytesReceived": 985088,
+            "totalBytes": 985088
+          }
+        ],
+        "browserDlFiles": [
+          {
+            "rel": "BrowserDL\\jq-windows-amd64.exe",
+            "bytes": 985088,
+            "sha256": "7451fbbf37feffb9bf262bd97c54f0da558c63f0748e64152dd87b0a07b6d6ab",
+            "mtime": "2026-12-28T22:34:27.518Z"
+          }
+        ],
+        "engineFiles": []
+      },
+      "popupAfter": {
+        "status": "Blood IDM is not running",
+        "statusAttr": "unavailable",
+        "controls": [],
+        "screenshot": "logs\\tester-shots\\p0-popup-s1.png"
+      }
+    },
+    "s2_click_engine_running": {
+      "clicked": {
+        "x": 631,
+        "y": 116.875
+      },
+      "url": "https://github.com/cli/cli/releases/download/v2.63.2/gh_2.63.2_windows_amd64.zip",
+      "reference": {
+        "status": 200,
+        "bytes": 13149392,
+        "sha256": "da7eaeb29cd9251cc477402681efc72ac2283ced94e63a69c1e3bc9aca99eb9b",
+        "chain": [
+          {
+            "status": 302,
+            "host": "github.com"
+          },
+          {
+            "status": 200,
+            "host": "release-assets.githubusercontent.com"
+          }
+        ],
+        "ms": 8287
+      },
+      "download": {
+        "label": "s2",
+        "at": "2026-12-28T22:34:49.051Z",
+        "engineReachable": true,
+        "engineJobs": [
+          {
+            "id": "1",
+            "state": "downloading",
+            "url": "https://release-assets.githubusercontent.com/github-production-release-asset/212613049/ac98b5b4-4cbb-427d-a0d6-5c4f3f3b971b?sp=r&sv=2018-11-09&sr=b&spr=https&se=2026-12-28T23%3A30%3A54Z&rscd=attachment%3B+filename%3Dgh_2.63.2_windows_amd64.zip&rsct=application%2Foctet-stream&skoid=96c2d410-5711-43a1-aedd-ab1947aa7ab0&sktid=398a6654-997b-47e9-b12b-9515b896b4de&skt=2026-12-28T22%3A30%3A47Z&ske=2026-12-28T23%3A30%3A54Z&sks=b&skv=2018-11-09&sig=vxxAWhHIv28WZJsTCDoLbjXd%2FTqVNDB8SOvgoKhjwWY%3D&jwt=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJnaXRodWIuY29tIiwiYXVkIjoicmVsZWFzZS1hc3NldHMuZ2l0aHVidXNlcmNvbnRlbnQuY29tIiwia2V5Ijoia2V5MSIsImV4cCI6MTc5ODQ5OTA4OCwibmJmIjoxNzk4NDk3Mjg4LCJwYXRoIjoicmVsZWFzZWFzc2V0cHJvZHVjdGlvbi5ibG9iLmNvcmUud2luZG93cy5uZXQifQ.eJAurOAUUMSaqjg-p3ON5_cJGu8Zii0tQp4iN4rstlA&response-content-disposition=attachment%3B%20filename%3Dgh_2.63.2_windows_amd64.zip&response-content-type=application%2Foctet-stream",
+            "filename": null,
+            "bytesTotal": 13149392,
+            "bytesDone": 1223680,
+            "speedBps": 1223680,
+            "error": null
+          }
+        ],
+        "browserDownloads": [
+          {
+            "id": 13,
+            "url": "https://github.com/cli/cli/releases/download/v2.63.2/gh_2.63.2_windows_amd64.zip",
+            "state": "interrupted",
+            "paused": true,
+            "error": "USER_CANCELED",
+            "bytesReceived": 0,
+            "totalBytes": 13149392
+          },
+          {
+            "id": 1,
+            "url": "https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-windows-amd64.exe",
+            "state": "complete",
+            "paused": false,
+            "error": null,
+            "bytesReceived": 985088,
+            "totalBytes": 985088
+          }
+        ],
+        "browserDlFiles": [],
+        "engineFiles": [],
+        "swEvents": [
+          {
+            "k": "created",
+            "id": 13,
+            "url": "https://github.com/cli/cli/releases/download/v2.63.2/gh_2.63.2_windows_amd64.zip",
+            "state": "in_progress",
+            "t": 1798497288431
+          },
+          {
+            "k": "changed",
+            "id": 13,
+            "delta": {
+              "canResume": true,
+              "paused": true
+            },
+            "t": 1798497288434
+          },
+          {
+            "k": "changed",
+            "id": 13,
+            "delta": {
+              "canResume": false,
+              "error": "USER_CANCELED",
+              "filename": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\tester-v04\\run\\BrowserDL\\gh_2.63.2_windows_amd64.zip",
+              "state": "interrupted"
+            },
+            "t": 1798497288459
+          }
+        ]
+      }
+    },
+    "s3_click_pdf": {
+      "clicked": {
+        "x": 631,
+        "y": 296.875
+      },
+      "url": "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf",
+      "reference": {
+        "status": 200,
+        "bytes": 13264,
+        "sha256": "3df79d34abbca99308e79cb94461c1893582604d68329a41fd4bec1885e6adb4",
+        "chain": [
+          {
+            "status": 200,
+            "host": "www.w3.org"
+          }
+        ],
+        "ms": 93
+      },
+      "download": {
+        "label": "s3",
+        "at": "2026-12-28T22:34:51.181Z",
+        "engineReachable": true,
+        "engineJobs": [
+          {
+            "id": "1",
+            "state": "downloading",
+            "url": "https://release-assets.githubusercontent.com/github-production-release-asset/212613049/ac98b5b4-4cbb-427d-a0d6-5c4f3f3b971b?sp=r&sv=2018-11-09&sr=b&spr=https&se=2026-12-28T23%3A30%3A54Z&rscd=attachment%3B+filename%3Dgh_2.63.2_windows_amd64.zip&rsct=application%2Foctet-stream&skoid=96c2d410-5711-43a1-aedd-ab1947aa7ab0&sktid=398a6654-997b-47e9-b12b-9515b896b4de&skt=2026-12-28T22%3A30%3A47Z&ske=2026-12-28T23%3A30%3A54Z&sks=b&skv=2018-11-09&sig=vxxAWhHIv28WZJsTCDoLbjXd%2FTqVNDB8SOvgoKhjwWY%3D&jwt=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJnaXRodWIuY29tIiwiYXVkIjoicmVsZWFzZS1hc3NldHMuZ2l0aHVidXNlcmNvbnRlbnQuY29tIiwia2V5Ijoia2V5MSIsImV4cCI6MTc5ODQ5OTA4OCwibmJmIjoxNzk4NDk3Mjg4LCJwYXRoIjoicmVsZWFzZWFzc2V0cHJvZHVjdGlvbi5ibG9iLmNvcmUud2luZG93cy5uZXQifQ.eJAurOAUUMSaqjg-p3ON5_cJGu8Zii0tQp4iN4rstlA&response-content-disposition=attachment%3B%20filename%3Dgh_2.63.2_windows_amd64.zip&response-content-type=application%2Foctet-stream",
+            "filename": null,
+            "bytesTotal": 13149392,
+            "bytesDone": 8080192,
+            "speedBps": 3447872,
+            "error": null
+          }
+        ],
+        "browserDownloads": [
+          {
+            "id": 13,
+            "url": "https://github.com/cli/cli/releases/download/v2.63.2/gh_2.63.2_windows_amd64.zip",
+            "state": "interrupted",
+            "paused": true,
+            "error": "USER_CANCELED",
+            "bytesReceived": 0,
+            "totalBytes": 13149392
+          },
+          {
+            "id": 1,
+            "url": "https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-windows-amd64.exe",
+            "state": "complete",
+            "paused": false,
+            "error": null,
+            "bytesReceived": 985088,
+            "totalBytes": 985088
+          }
+        ],
+        "browserDlFiles": [],
+        "engineFiles": []
+      }
+    },
+    "s4_click_after_engine_killed": {
+      "clicked": {
+        "x": 631,
+        "y": 386.875
+      },
+      "url": "https://proof.ovh.net/files/10Mb.dat",
+      "reference": {
+        "status": 200,
+        "bytes": 10485760,
+        "sha256": "e5b844cc57f57094ea4585e235f36c78c1cd222262bb89d53c94dcb4d6b3e55d",
+        "chain": [
+          {
+            "status": 200,
+            "host": "proof.ovh.net"
+          }
+        ],
+        "ms": 5097
+      },
+      "download": {
+        "label": "s4",
+        "at": "2026-12-28T22:35:06.115Z",
+        "engineReachable": false,
+        "engineJobs": null,
+        "browserDownloads": [
+          {
+            "id": 14,
+            "url": "https://proof.ovh.net/files/10Mb.dat",
+            "state": "complete",
+            "paused": false,
+            "error": null,
+            "bytesReceived": 10485760,
+            "totalBytes": 10485760
+          },
+          {
+            "id": 13,
+            "url": "https://github.com/cli/cli/releases/download/v2.63.2/gh_2.63.2_windows_amd64.zip",
+            "state": "interrupted",
+            "paused": true,
+            "error": "USER_CANCELED",
+            "bytesReceived": 0,
+            "totalBytes": 13149392
+          },
+          {
+            "id": 1,
+            "url": "https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-windows-amd64.exe",
+            "state": "complete",
+            "paused": false,
+            "error": null,
+            "bytesReceived": 985088,
+            "totalBytes": 985088
+          }
+        ],
+        "browserDlFiles": [
+          {
+            "rel": "BrowserDL\\10Mb.dat",
+            "bytes": 10485760,
+            "sha256": "e5b844cc57f57094ea4585e235f36c78c1cd222262bb89d53c94dcb4d6b3e55d",
+            "mtime": "2026-12-28T22:34:57.578Z"
+          }
+        ],
+        "engineFiles": []
+      },
+      "engineProcessCountAfter": 1,
+      "popupAfter": {
+        "status": "Checking engine…",
+        "controls": [],
+        "screenshot": "logs\\tester-shots\\p0-popup-s4.png"
+      }
+    }
+  },
+  "serverRequests": [
+    {
+      "t": "2026-12-28T22:34:25.232Z",
+      "path": "/page.html",
+      "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+    },
+    {
+      "t": "2026-12-28T22:34:25.266Z",
+      "path": "/favicon.ico",
+      "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+    },
+    {
+      "t": "2026-12-28T22:34:46.939Z",
+      "path": "/page.html",
+      "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+    },
+    {
+      "t": "2026-12-28T22:34:46.968Z",
+      "path": "/favicon.ico",
+      "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+    },
+    {
+      "t": "2026-12-28T22:34:49.079Z",
+      "path": "/page.html",
+      "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+    },
+    {
+      "t": "2026-12-28T22:34:49.104Z",
+      "path": "/favicon.ico",
+      "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+    },
+    {
+      "t": "2026-12-28T22:34:52.779Z",
+      "path": "/page.html",
+      "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+    },
+    {
+      "t": "2026-12-28T22:34:52.808Z",
+      "path": "/favicon.ico",
+      "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36"
+    }
+  ],
+  "server": "http://127.0.0.1:50061",
+  "binaries": {
+    "engine": {
+      "sha256": "b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9",
+      "bytes": 2621440
+    },
+    "chrome": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "node": "v26.15.0"
+  },
+  "chrome": {
+    "browser": "Chrome/159.0.8154.113",
+    "port": "56831",
+    "extId": "caggjiglglibaojhnehgfphmopcmapab",
+    "loadUnpacked": {
+      "id": "caggjiglglibaojhnehgfphmopcmapab"
+    }
+  },
+  "popupColdNoEngine": {
+    "status": "Blood IDM is not running",
+    "statusAttr": "unavailable",
+    "controls": [],
+    "screenshot": "logs\\tester-shots\\p0-popup-cold-no-engine.png"
+  },
+  "engine": {
+    "pid": 14548,
+    "port": 50380,
+    "startedAt": "2026-12-28T22:34:42.745Z",
+    "sha256": "b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9",
+    "bytes": 2621440
+  },
+  "popupWithEngine": {
+    "status": "Connected to engine",
+    "statusAttr": "ready",
+    "controls": [],
+    "screenshot": "logs\\tester-shots\\p0-popup-with-engine.png"
+  },
+  "finishedAt": "2026-12-28T22:35:07.600Z"
+}

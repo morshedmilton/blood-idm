@@ -1,0 +1,325 @@
+{
+  "startedAt": "2026-12-29T00:21:32.643Z",
+  "command": "node scripts/tester-e2e-chrome-v04.mjs --ext=tests\\fixtures\\tester-v04\\ext-v040 --nmh=build\\blood-nmh-v04-start.exe --out=logs\\t6-e2e-chrome-v040.json",
+  "urls": {
+    "exe": "https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-windows-amd64.exe",
+    "zip": "https://github.com/cli/cli/releases/download/v2.63.2/gh_2.63.2_windows_amd64.zip",
+    "pdf": "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf",
+    "mp4": "https://mdn.github.io/shared-assets/videos/flower.mp4",
+    "cookie": "https://httpbingo.org/anything/e2e-cookie.zip"
+  },
+  "refs": {
+    "exe": {
+      "status": 200,
+      "bytes": 985088,
+      "sha256": "7451fbbf37feffb9bf262bd97c54f0da558c63f0748e64152dd87b0a07b6d6ab",
+      "chain": [
+        {
+          "status": 302,
+          "host": "github.com"
+        },
+        {
+          "status": 200,
+          "host": "release-assets.githubusercontent.com"
+        }
+      ]
+    },
+    "zip": {
+      "status": 200,
+      "bytes": 13149392,
+      "sha256": "da7eaeb29cd9251cc477402681efc72ac2283ced94e63a69c1e3bc9aca99eb9b",
+      "chain": [
+        {
+          "status": 302,
+          "host": "github.com"
+        },
+        {
+          "status": 200,
+          "host": "release-assets.githubusercontent.com"
+        }
+      ]
+    },
+    "pdf": {
+      "status": 200,
+      "bytes": 13264,
+      "sha256": "3df79d34abbca99308e79cb94461c1893582604d68329a41fd4bec1885e6adb4",
+      "chain": [
+        {
+          "status": 200,
+          "host": "www.w3.org"
+        }
+      ]
+    },
+    "mp4": {
+      "status": 200,
+      "bytes": 1128375,
+      "sha256": "0cd83d944a6ca7822b4a8306cecc60a36e859b041f6702c6a1ad9ead78924451",
+      "chain": [
+        {
+          "status": 200,
+          "host": "mdn.github.io"
+        }
+      ]
+    },
+    "cookie": {
+      "status": 200,
+      "bytes": 789,
+      "sha256": "6e144c096ec5d193a288d1c961ce76e9295d9677d1bde4cc3ebfda48e3a646d0",
+      "chain": [
+        {
+          "status": 200,
+          "host": "httpbingo.org"
+        }
+      ]
+    }
+  },
+  "ext": {
+    "path": "tests\\fixtures\\tester-v04\\ext-v040",
+    "version": "0.4.0",
+    "manifestSha256": "89fdeba66243358abce9f3a5a87d6a8c0897f5a8389369db9cdd786f121c30ab",
+    "backgroundSha256": "975cc5848dc05e3638e6873c91898bc6289dd257febef2bba4190b025cae0a87",
+    "contentSha256": "99517ce092eaf522a4b25e787c5a9fad1ec57c7ddb895e0ba52b51f7b7bcea5a",
+    "derivedId": "caggjiglglibaojhnehgfphmopcmapab"
+  },
+  "scenarios": {
+    "s1_cold_click_autostart": {
+      "screenshot": "logs\\tester-shots\\e2e-chrome-page.png",
+      "engineDescriptorAfterClick": true,
+      "engineStartPid": 36908,
+      "job": {
+        "id": "1",
+        "state": "complete",
+        "bytesDone": 985088,
+        "bytesTotal": 985088,
+        "error": null,
+        "url": "https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-windows-amd64.exe"
+      },
+      "newFilesRealDownloads": [
+        {
+          "rel": "Other\\jq-windows-amd64.exe",
+          "bytes": 985088,
+          "sha256": "7451fbbf37feffb9bf262bd97c54f0da558c63f0748e64152dd87b0a07b6d6ab"
+        }
+      ],
+      "fileMatchedRef": true,
+      "engineSpawnedPid": 36908,
+      "browserDownloads": []
+    },
+    "s2_click_zip_takeover": {
+      "job": {
+        "id": "2",
+        "state": "complete",
+        "bytesDone": 13149392,
+        "bytesTotal": 13149392,
+        "error": null
+      },
+      "engineFiles": [],
+      "fileMatchedRef": false,
+      "browserDownloads": [],
+      "swEvents": []
+    },
+    "s3_toggle_off": {
+      "toggleBefore": true,
+      "storedSetting": {
+        "enabled": false,
+        "excludedSites": []
+      },
+      "browserFiles": [
+        {
+          "path": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\tester-v04\\run-chrome\\BrowserDL\\jq-windows-amd64.exe",
+          "rel": "BrowserDL\\jq-windows-amd64.exe",
+          "bytes": 985088,
+          "mtimeMs": 1798503739017.7854,
+          "sha256": "7451fbbf37feffb9bf262bd97c54f0da558c63f0748e64152dd87b0a07b6d6ab"
+        }
+      ],
+      "browserMatchedRef": true,
+      "newEngineJobs": [],
+      "browserDownloads": [
+        {
+          "id": 12,
+          "url": "https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-windows-amd64.exe",
+          "state": "complete",
+          "paused": false,
+          "error": null,
+          "bytesReceived": 985088,
+          "totalBytes": 985088,
+          "filename": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\tester-v04\\run-chrome\\BrowserDL\\jq-windows-amd64.exe"
+        }
+      ],
+      "toggleOnStored": {
+        "enabled": true,
+        "excludedSites": []
+      }
+    },
+    "s4_site_exclusion": {
+      "storedSetting": {
+        "enabled": true,
+        "excludedSites": [
+          "github.com"
+        ]
+      },
+      "browserFiles": [
+        {
+          "path": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\tester-v04\\run-chrome\\BrowserDL\\gh_2.63.2_windows_amd64.zip",
+          "rel": "BrowserDL\\gh_2.63.2_windows_amd64.zip",
+          "bytes": 13149392,
+          "mtimeMs": 1798503752736.235,
+          "sha256": "da7eaeb29cd9251cc477402681efc72ac2283ced94e63a69c1e3bc9aca99eb9b"
+        }
+      ],
+      "browserMatchedRef": true,
+      "newEngineJobs": []
+    },
+    "s5_mp4_click_on": {
+      "job": {
+        "id": "3",
+        "state": "complete",
+        "bytesDone": 1128375,
+        "bytesTotal": 1128375,
+        "error": null
+      },
+      "engineFiles": [],
+      "fileMatchedRef": false
+    },
+    "s6_cookie_referer": {
+      "job": {
+        "id": "4",
+        "state": "complete",
+        "bytesDone": 931,
+        "error": null
+      },
+      "files": [],
+      "cookieOk": false,
+      "refererOk": false,
+      "echoHeaders": null
+    }
+  },
+  "pass": {},
+  "notes": [],
+  "server": "http://localtest.me:54367",
+  "serverBind": "127.0.0.1:54367 (localtest.me resolves to 127.0.0.1; public-looking host so the content-script localhost exclusion does not skip the click net)",
+  "binaries": {
+    "engine": {
+      "sha256": "b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9",
+      "bytes": 2621440
+    },
+    "chrome": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
+  },
+  "nmhOverride": {
+    "registryKey": "HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\com.bloodidm.nmh",
+    "original": "D:\\Softwares\\Blood IDM\\nmh\\manifests\\com.bloodidm.nmh.chrome.json",
+    "overrideManifest": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\tester-v04\\nmh\\com.bloodidm.nmh.chrome.json",
+    "nmhPath": "E:\\! Don't Sleep\\Blood IDM\\build\\blood-nmh-v04-start.exe",
+    "nmhSha256": "43dcef0d13618b254f156ff1251a2bbb0b2aa4d753ccc36ea4119d80a0a6c30c",
+    "regExit": 0
+  },
+  "chrome": {
+    "browser": "Chrome/159.0.8154.113",
+    "port": "54285",
+    "extId": "caggjiglglibaojhnehgfphmopcmapab",
+    "loadUnpacked": {
+      "id": "caggjiglglibaojhnehgfphmopcmapab"
+    }
+  },
+  "popupInitial": {
+    "status": "Connected to engine",
+    "controls": [
+      {
+        "tag": "INPUT",
+        "type": "checkbox",
+        "id": "enabled",
+        "text": "",
+        "checked": true
+      },
+      {
+        "tag": "TEXTAREA",
+        "type": "textarea",
+        "id": "excluded",
+        "text": "",
+        "checked": null
+      },
+      {
+        "tag": "BUTTON",
+        "type": "button",
+        "id": "save-settings",
+        "text": "Save",
+        "checked": null
+      },
+      {
+        "tag": "BUTTON",
+        "type": "button",
+        "id": "exclude-site",
+        "text": "Exclude this site",
+        "checked": null
+      }
+    ]
+  },
+  "engineBeforeClick": {
+    "autoStartedByExtensionKeepalive": true,
+    "pid": 19980,
+    "port": 51919
+  },
+  "engine": {
+    "pid": 13792,
+    "startedAt": "2026-12-29T00:22:05.606Z",
+    "sha256": "b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9",
+    "bytes": 2621440
+  },
+  "popupWithEngine": {
+    "status": "Connected to engine",
+    "controls": [
+      {
+        "tag": "INPUT",
+        "type": "checkbox",
+        "id": "enabled",
+        "text": "",
+        "checked": true
+      },
+      {
+        "tag": "TEXTAREA",
+        "type": "textarea",
+        "id": "excluded",
+        "text": "",
+        "checked": null
+      },
+      {
+        "tag": "BUTTON",
+        "type": "button",
+        "id": "save-settings",
+        "text": "Save",
+        "checked": null
+      },
+      {
+        "tag": "BUTTON",
+        "type": "button",
+        "id": "exclude-site",
+        "text": "Exclude this site",
+        "checked": null
+      }
+    ]
+  },
+  "diagS2": {
+    "tabInfo": [
+      {
+        "id": 2117788759,
+        "url": "about:blank",
+        "status": "complete"
+      },
+      {
+        "id": 2117788764,
+        "url": "chrome-extension://caggjiglglibaojhnehgfphmopcmapab/popup.html",
+        "status": "complete"
+      },
+      {
+        "id": 2117788765,
+        "url": "http://localtest.me:54367/page.html",
+        "status": "complete"
+      }
+    ],
+    "linksReply": "{\"links\":[{\"url\":\"https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-windows-amd64.exe\",\"name\":\"Download jq.exe (GitHub redirect)\"},{\"url\":\"https://github.com/cli/cli/releases/download/v2.63.2/gh_2.63.2_windows_amd64.zip\",\"name\":\"Download gh zip (GitHub redirect)\"},{\"url\":\"https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf\",\"name\":\"Download dummy.pdf\"},{\"url\":\"https://mdn.github.io/shared-assets/videos/flower.mp4\",\"name\":\"Download flower.mp4\"},{\"url\":\"https://httpbingo.org/anything/e2e-cookie.zip\",\"name\":\"Download cookie/header echo .zip\"}]}",
+    "swSettings": null
+  },
+  "finishedAt": "2026-12-29T00:22:44.059Z",
+  "nmhOverrideRestored": true
+}

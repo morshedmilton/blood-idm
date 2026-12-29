@@ -1,0 +1,172 @@
+{
+  "png": "logs\\tester-shots\\menu-a4-after-popup-closed.png",
+  "cx": 817,
+  "cy": 328,
+  "items": [
+    {
+      "text": "Open link in new tab",
+      "box": {
+        "left": 280,
+        "top": 124,
+        "right": 416,
+        "bottom": 138
+      },
+      "lum": {
+        "min": 31,
+        "n": 1904,
+        "dark": 1359,
+        "max": 227
+      }
+    },
+    {
+      "text": "Open link in new window",
+      "box": {
+        "left": 280,
+        "top": 159,
+        "right": 447,
+        "bottom": 173
+      },
+      "lum": {
+        "min": 31,
+        "n": 2338,
+        "dark": 1659,
+        "max": 227
+      }
+    },
+    {
+      "text": "cp",
+      "box": {
+        "left": 248,
+        "top": 191,
+        "right": 262,
+        "bottom": 206
+      },
+      "lum": {
+        "min": 31,
+        "n": 210,
+        "dark": 120,
+        "max": 199
+      }
+    },
+    {
+      "text": "Open link in split view",
+      "box": {
+        "left": 280,
+        "top": 194,
+        "right": 425,
+        "bottom": 208
+      },
+      "lum": {
+        "min": 31,
+        "n": 2030,
+        "dark": 1434,
+        "max": 227
+      }
+    },
+    {
+      "text": "Open link in incognito window",
+      "box": {
+        "left": 280,
+        "top": 229,
+        "right": 482,
+        "bottom": 243
+      },
+      "lum": {
+        "min": 31,
+        "n": 2828,
+        "dark": 1998,
+        "max": 227
+      }
+    },
+    {
+      "text": "Save link as...",
+      "box": {
+        "left": 281,
+        "top": 285,
+        "right": 366,
+        "bottom": 296
+      },
+      "lum": {
+        "min": 31,
+        "n": 935,
+        "dark": 622,
+        "max": 227
+      }
+    },
+    {
+      "text": "Copy link address",
+      "box": {
+        "left": 280,
+        "top": 320,
+        "right": 396,
+        "bottom": 334
+      },
+      "lum": {
+        "min": 31,
+        "n": 1624,
+        "dark": 1153,
+        "max": 227
+      }
+    },
+    {
+      "text": "ith,",
+      "box": {
+        "left": 364,
+        "top": 376,
+        "right": 379,
+        "bottom": 387
+      },
+      "lum": {
+        "min": 31,
+        "n": 165,
+        "dark": 100,
+        "max": 159
+      }
+    },
+    {
+      "text": "lo",
+      "box": {
+        "left": 394,
+        "top": 376,
+        "right": 404,
+        "bottom": 387
+      },
+      "lum": {
+        "min": 31,
+        "n": 110,
+        "dark": 75,
+        "max": 159
+      }
+    },
+    {
+      "text": "4 IDM",
+      "box": {
+        "left": 419,
+        "top": 376,
+        "right": 453,
+        "bottom": 387
+      },
+      "lum": {
+        "min": 31,
+        "n": 374,
+        "dark": 259,
+        "max": 159
+      }
+    },
+    {
+      "text": "Inspect",
+      "box": {
+        "left": 281,
+        "top": 433,
+        "right": 327,
+        "bottom": 447
+      },
+      "lum": {
+        "min": 31,
+        "n": 644,
+        "dark": 441,
+        "max": 227
+      }
+    }
+  ]
+}
