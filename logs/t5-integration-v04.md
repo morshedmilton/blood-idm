@@ -17,3 +17,8 @@ Date: 2026-12-29. Owner task: T5 (app-team fix, committed 0dfc16c + e5c9e0c; doc
 
 ## Handoff to app-team
 Final HOST_EXE = `BloodIDM-Shell.exe` (unchanged name). Installer = `installer\bloodidm-v04.iss`, built artifact `dist\BloodIDM-Setup-0.4.0.exe` (6,115,939 B, sha256 dda18a7139a57ea5b4af269bd2c9561745ff007a7f80bfe56441eb1d37b75ebb).
+
+## Verification update (app-team, 2026-12-29 ~07:00)
+- Installed dist\BloodIDM-Setup-0.4.0.exe in normal user env: post-install windows-search-register.ps1 exit code 0.
+- scripts\windows-search-test.ps1 -Scope AllUsers -LaunchTest -> 19 PASS / 0 FAIL on the installed host (1,995,051 B, window 'Blood IDM'). T5 GREEN on v0.4.
+- Notes for future runs: (1) launching Setup via Node spawnSync with empty process.env makes Inno [Run] children lack ProgramData/PUBLIC -> script fails; normal environment passes. (2) Inno [Icons] AppUserModelID writes VT_BSTR; app-team reader fix in commit 60aec26. (3) Current dist packages the e5c9e0c script (works in normal env); rebuild to embed latest repo script when lead rebuilds.
