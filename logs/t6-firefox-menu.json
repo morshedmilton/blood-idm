@@ -1,18 +1,18 @@
 {
-  "startedAt": "2026-12-29T06:49:23.975Z",
+  "startedAt": "2026-12-29T07:18:45.382Z",
   "command": "node scripts/tester-menu-firefox.mjs",
   "browser": "Mozilla Firefox",
   "ext": {
-    "manifestSha256": "706ec3ffb55cca488a8863ffb6658ad8df98f36abf462e99df6c45cfb92126f7",
+    "manifestSha256": "9f3051a77cad927af2485c7ce535a669bac87f1735f3bc9076773749f4188ef9",
     "version": "0.4.0",
     "xpi": {
-      "bytes": 217199,
-      "sha256": "5d0e554cbc68309ca7f5461a664173356404cdf56f327898e39f51cb7035ac80"
+      "bytes": 217333,
+      "sha256": "0d18eb8a80043281ad675021acd5bbb50b2e7e8e227f8ed08180d22f614279da"
     },
     "installReturn": "{bd2f9483-8522-42f4-a849-9ae97a8a22d8}",
     "installMatches": true,
-    "uuid": "de7cb5d9-3091-4868-b29a-97b669da95ef",
-    "popupUrl": "moz-extension://de7cb5d9-3091-4868-b29a-97b669da95ef/popup.html"
+    "uuid": "fb60abc4-2c34-4f1f-831a-4af1aaf49eb5",
+    "popupUrl": "moz-extension://fb60abc4-2c34-4f1f-831a-4af1aaf49eb5/popup.html"
   },
   "scenarios": {
     "after_popup_ready": {
@@ -34,12 +34,12 @@
       "focusOut": "no firefox window",
       "foreground": {
         "title": "Extension: (Blood IDM) - Blood IDM - Mozilla Firefox",
-        "pid": 39052
+        "pid": 39772
       },
       "shot": {
         "screenshot": "logs\\tester-shots-firefox\\menu-firefox-after-popup-ready.png",
         "crop": "logs\\tester-shots-firefox\\menu-firefox-after-popup-ready-crop.png",
-        "capture": "captured E:\\! Don't Sleep\\Blood IDM\\logs\\tester-shots-firefox\\menu-firefox-after-popup-ready.png 1536x864",
+        "capture": "captured <repo>\\logs\\tester-shots-firefox\\menu-firefox-after-popup-ready.png 1536x864",
         "cropLines": [
           "Open Link in New Tab",
           "Open Link in Split View (M)",
@@ -81,9 +81,9 @@
           "Send Link to Mobile",
           "Search Google for “Download jq.exe...”",
           "Ask an Al Chatbot (Z)",
+          ">",
           "Inspect (Q)",
-          "7",
-          "a"
+          "7"
         ],
         "menu": null
       }
@@ -128,18 +128,18 @@
       "bytes": 2621440
     }
   },
-  "sitePort": 57470,
+  "sitePort": 56845,
   "engine": {
-    "pid": 7568,
-    "startedAt": "2026-12-29T06:49:25.692Z",
-    "port": 57471,
+    "pid": 23240,
+    "startedAt": "2026-12-29T07:18:46.977Z",
+    "port": 56846,
     "sha256": "b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9",
     "bytes": 2621440
   },
-  "bidiPort": 57472,
+  "bidiPort": 64826,
   "firefox": {
-    "path": "E:\\! Don't Sleep\\Blood IDM\\.tools\\firefox\\core\\firefox.exe",
-    "port": 57472,
+    "path": "<repo>\\.tools\\firefox\\core\\firefox.exe",
+    "port": 64826,
     "profile": "tests\\fixtures\\tester-v04\\menu\\run-firefox\\profile",
     "headless": false,
     "browserName": "firefox",
@@ -148,8 +148,8 @@
     "buildID": "20261218144139"
   },
   "page": {
-    "context": "a1c71a53-c4a6-449c-b91b-cbb981f2b0f4",
-    "url": "http://127.0.0.1:57470/page.html",
+    "context": "e36b9172-1526-4e98-87eb-d641180f618d",
+    "url": "http://127.0.0.1:56845/page.html",
     "title": "Tester file links"
   },
   "observer": {
@@ -158,12 +158,13 @@
   },
   "popup": {
     "status": "Connected — engine 1.0.0",
-    "context": "2c52f1e9-b842-4ec5-a213-f4203ffc8f41"
+    "context": "15c148bd-dda7-43d4-8e22-7713e714f324"
   },
+  "menuDiag": "{\"hasBrowser\":\"object\",\"hasMenus\":true,\"createType\":\"function\",\"created\":true}",
   "result": {
     "menuVisible": false,
     "menuLuminance": null,
-    "popupConnected": false,
+    "popupConnected": true,
     "extensionReady": true,
     "jobCreated": false,
     "jobState": null,
@@ -175,6 +176,6 @@
     "fileBytes": null,
     "pass": false
   },
-  "finishedAt": "2026-12-29T06:49:38.896Z",
+  "finishedAt": "2026-12-29T07:18:58.841Z",
   "leftoverProcesses": "{\"Name\":\"BloodIDM.exe\",\"ProcessId\":39080,\"CommandLine\":\"\\\"C:\\\\Program Files\\\\Blood IDM\\\\BloodIDM.exe\\\" --ui \\\"C:\\\\Program Files\\\\Blood IDM\\\\ui\\\"\"}"
 }
