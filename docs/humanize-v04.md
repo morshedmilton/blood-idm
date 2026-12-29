@@ -32,6 +32,7 @@ The humanizer guide says to leave technical and reference prose plain. Clause-le
 4. **v0.4.0 changes named without claims of results**: extension P0 fixes, slim installer under 11.98 MB, logo unification, Windows Search launch, measured comparison, independent E2E tester. The extension intro says v0.4.0 behavior changes are pending.
 5. **Measured comparison table** added with numbers only from `logs/t4-comparison.md` and `docs/comparison-v04.md`. IDM wins the 8- and 16-connection speed rows and the table says so; FDM at defaults won the single default-settings run. FDM was installed for one run at defaults and uninstalled; rows not run say "not measured". "Telemetry" and "Ads / bundled offers" for IDM/FDM say "Not measured" rather than the old unverified "None".
 6. **Logo**: T3 commit `9b50b8e` regenerated `assets/logo/banner-1280x640.png` and `banner-light-1280x640.png` from the canonical in-app logo. The README hero path `assets/logo/banner-1280x640.png` is unchanged, so no README edit was needed for the logo.
+7. **After T1/T2 landed (#3)**: status block now names the built v0.4.0 installer (6,125,404 bytes, 5.84 MiB, pending release) and the passed T1a/T1b Chrome evidence; comparison adds installer history and v0.4 takeover results; install section shows the v0.4 build command; FAQ explains the framework-dependent .NET host and system WebView2. T2 log text still shows an earlier 6,115,939-byte build, flagged to lead and in `docs/comparison-v04.md`.
 
 ## What was preserved
 

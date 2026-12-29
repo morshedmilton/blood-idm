@@ -942,3 +942,10 @@ main().catch((e) => { console.error("FAIL", e && e.stack || e); try { server.clo
 {"type":"get","id":20,"t0":339717.4788,"t1":340010.0596,"method":"GET","url":"/fdm.bin","range":"bytes=15987712-16250879","status":206,"sent":263168,"done":true,"start":15987712,"end":16250879}
 {"type":"get","id":20,"t0":339717.4788,"t1":340010.4011,"method":"GET","url":"/fdm.bin","range":"bytes=15987712-16250879","status":206,"sent":263168,"done":true,"start":15987712,"end":16250879}
 ```
+## Post-run update: T1a/T1b/T2 evidence landed (2026-12-29 06:10-06:25 local)
+
+- T1a: `logs/t1a-auto-takeover.md` — Chrome 159 headless CDP, real engine + NMH: 9/9 takeover rows PASS with SHA-256 match, toggle OFF PASS, site exclusion PASS, cold-start engine auto-start PASS (build/blood-nmh-v04-start.exe 753,664 B, SHA-256 43dcef0d...), ext tests 93/93, lint clean.
+- T1b: `logs/t1b-contextmenu.md` — menu disable logic removed; menus created enabled for link/image/video/audio/selection/page; stale HKCU NMH paths fixed; unit/API evidence (no native menu screenshot in headless Chrome).
+- T2: `logs/t2-install-v04.md`, `logs/t2-native-attempts.md`, `logs/t5-integration-v04.md` — Path C framework-dependent .NET host 1,995,051 B (sha 64168b19...) + WebView2Loader.dll 195,440 B + system WebView2; hard cap < 11,980,000 B passed.
+- Dist artifact measured directly 2026-12-29 06:17 local: `dist\BloodIDM-Setup-0.4.0.exe` = 6,125,404 bytes, SHA-256 `f1051d04078585d46d529ae033d75fdc90b7fd99718c7121e866b52f7421d2a9`; inner 6,118,220 bytes. `logs/t2-install-v04.md` text still records 6,115,939 bytes / `dda18a71...` / inner 6,108,755 (earlier build) — drift reported to lead; reconcile before T7. README/comparison cite the current measured artifact and label the pending log mismatch.
+- Still not landed when this log was written: T1c overlay/YouTube real-browser E2E log, T2 shell startup/RAM re-bench and fresh-profile install, T6 tester E2E, T7 release.

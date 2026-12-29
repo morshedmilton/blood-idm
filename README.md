@@ -24,7 +24,7 @@
 
 > **Status:** **v0.3.0** is the current public release: self-contained Windows installer, glass UI, Chrome/Edge/Firefox extension zips. [Release notes](docs/release-notes-v0.3.0.md) · [release page](https://github.com/morshedmilton/blood-idm/releases/tag/v0.3.0).
 >
-> **v0.4.0 is in progress and not released yet.** It covers the extension P0 fixes (automatic takeover on click, context menu, video overlay and YouTube formats), a slim installer under 11.98 MB, logo unification, Windows Search launch and the measured comparison below. This page will switch its download links and numbers when v0.4.0 is verified and published.
+> **v0.4.0 is in progress and not released yet.** It covers the extension P0 fixes (automatic takeover on click, context menu, video overlay and YouTube formats), a slim installer under 11.98 MB, logo unification, Windows Search launch and the measured comparison below. Built so far: `BloodIDM-Setup-0.4.0.exe` at 6,125,404 bytes (5.84 MiB), with a framework-dependent .NET host and the system WebView2 runtime; extension tests 93/93 and Chrome takeover 9/9 rows pass ([logs/t1a-auto-takeover.md](logs/t1a-auto-takeover.md)). Human-flow E2E and release verification are still pending. Download links stay on v0.3.0 until v0.4.0 is verified and published.
 
 ---
 
@@ -63,7 +63,8 @@ Side-by-side test on the development laptop, 2026-12-29, against the installed I
 | Source code | **Open source (Apache-2.0)** | Closed, proprietary | Closed, proprietary |
 | Download engine | **100% Blood** | Proprietary | Proprietary |
 | Platform (desktop) | Windows 10/11 x64 | Windows | Windows, macOS, Linux |
-| Installer size | v0.3.0: 350,238,672 B (334 MiB); v0.4.0 slim build pending | 12,565,904 B (11.98 MiB), official trial setup checked 2026-12-29 | 54,556,344 B, official setup checked 2026-12-29 |
+| Installer size | v0.3.0: 350,238,672 B (334 MiB); v0.4.0 build: 6,125,404 B (5.84 MiB), pending release ([logs/t2-install-v04.md](logs/t2-install-v04.md)) | 12,565,904 B (11.98 MiB), official trial setup checked 2026-12-29 | 54,556,344 B, official setup checked 2026-12-29 |
+| Installer size history | v0.2.0: 48,542,908 B (46.3 MiB) → v0.3.0: 350,238,672 B (334 MiB) → v0.4.0 build: 6,125,404 B (5.84 MiB), pending release | n/a | n/a |
 | 32 MiB download, 1 connection | 32.01 s (1.00 MiB/s) | 31.98 s (1.00 MiB/s) | not measured |
 | 32 MiB download, 8 connections | 8.21 s (3.90 MiB/s) | 4.69 s (6.87 MiB/s) | not measured |
 | 32 MiB download, 16 connections | 8.23 s (3.89 MiB/s) | 3.89 s (8.28 MiB/s) | not measured |
@@ -71,8 +72,8 @@ Side-by-side test on the development laptop, 2026-12-29, against the installed I
 | Idle memory, main process | 8.7 MiB | 41.5 MiB | 268.8 MiB |
 | Peak memory while downloading | 9.2 MiB (1 connection), 10.7 MiB (16) | 48.5 MiB (1 connection), 52.9 MiB (16) | 293.9 MiB (default run) |
 | Cold launch to first request | 59 ms (engine only) | 685 ms | not measured |
-| Browser takeover | v0.3.0: Chrome 19/20 real sites, Firefox 5/5, Edge sideload PASS; v0.4.0 P0 results pending | Yes (not re-measured here) | Vendor extension offered (not tested) |
-| YouTube video download | v0.4.0 overlay work in progress | Not tested here | Not tested here |
+| Browser takeover | v0.3.0: Chrome 19/20 real sites, Firefox 5/5, Edge sideload PASS. v0.4.0 build: Chrome takeover 9/9 rows PASS, toggle OFF and site exclusion PASS, engine cold-start takeover PASS ([logs/t1a-auto-takeover.md](logs/t1a-auto-takeover.md)); context-menu enabled tests pass ([logs/t1b-contextmenu.md](logs/t1b-contextmenu.md)); T6 human-flow E2E pending | Yes (not re-measured here) | Vendor extension offered (not tested) |
+| YouTube video download | v0.4.0 overlay and YouTube format code merged (commit `fe7ee7f`); real-browser E2E and final log pending | Not tested here | Not tested here |
 | Resume | Yes; per-job `.bloodpart`, ETag/Last-Modified/size checks, crash recovery | Yes (vendor documentation, not tested here) | Yes (vendor documentation, not tested here) |
 | Scheduler | Yes; start/stop time, weekday mask, one-time date, repeat | Yes (vendor documentation, not tested here) | Yes (vendor documentation, not tested here) |
 | Ads / bundled offers | None | Not measured | Not measured |
@@ -199,7 +200,7 @@ node ext\scripts\build.mjs      :: -> ext\dist\chrome and ext\dist\firefox
 ```
 
 Desktop shell (optional, .NET 10 SDK): `cmd /c scripts\shell-build.cmd` → `build\BloodIDM-Shell.exe`.<br>
-Installer (optional, Inno Setup 6): `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-build-v03.ps1` builds `installer\bloodidm-v03.iss` (wrapped by `installer\setup-wrapper.c`) into `dist\BloodIDM-Setup-0.3.0.exe`. The older `installer\bloodidm.iss` builds the v0.2.0 setup.
+Installer (optional, Inno Setup 6): `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-build-v04.ps1` builds `installer\bloodidm-v04.iss` into `dist\BloodIDM-Setup-0.4.0.exe` (v0.4.0, pending release). The v0.3.0 setup came from `scripts\install-build-v03.ps1` and `installer\bloodidm-v03.iss` (wrapped by `installer\setup-wrapper.c`); the older `installer\bloodidm.iss` builds the v0.2.0 setup.
 
 **Run from source**
 
@@ -253,7 +254,7 @@ v0.3.0 extension zips: Chrome/Edge 194,510 B `b5fcbe997c9249975d1b035250e2544c62
 
 **Does HTTPS have limits?** Yes. TLS 1.2 and older are unsupported. Session resumption/0-RTT and proxy CONNECT are not implemented, HTTP/2 is unsupported, and proxy environment variables are ignored. The exact matrix is in [`docs/KNOWN-LIMITATIONS.md`](docs/KNOWN-LIMITATIONS.md).
 
-**Does the installer need .NET or WebView2?** Not in v0.3.0. That installer is self-contained: it bundles the .NET 10 single-file shell and WebView2 Fixed Version 159.0.4402.78, so it needs no internet connection or pre-installed runtime. The engine, native host and API are pure Blood; the UI is an HTML/CSS/WebView2 glass app in a frameless shell with Windows DWM Acrylic blur. A Blood-native BloodUI rewrite was blocked by Blood 0.0.25 package checks and is recorded in [ADR 0004](docs/adr/0004-glass-ui-fallback.md). The v0.4.0 installer is planned to drop both bundled runtimes and use the system WebView2 runtime instead.
+**Does the installer need .NET or WebView2?** Not in v0.3.0. That installer is self-contained: it bundles the .NET 10 single-file shell and WebView2 Fixed Version 159.0.4402.78, so it needs no internet connection or pre-installed runtime. The engine, native host and API are pure Blood; the UI is an HTML/CSS/WebView2 glass app in a frameless shell with Windows DWM Acrylic blur. A Blood-native BloodUI rewrite was blocked by Blood 0.0.25 package checks and is recorded in [ADR 0004](docs/adr/0004-glass-ui-fallback.md). The v0.4.0 build (pending release) drops the bundled WebView2 Fixed Version for the system Evergreen WebView2 and replaces the 50,114,779-byte bundled shell with a 1,995,051-byte framework-dependent .NET host; a bootstrapper runs only when .NET 10 is missing.
 
 **Why does Windows warn about the app?** The binaries are not code-signed yet (no certificate purchased). Check the published SHA-256 before running.
 
@@ -266,7 +267,7 @@ v0.3.0 extension zips: Chrome/Edge 194,510 B `b5fcbe997c9249975d1b035250e2544c62
 ## Roadmap
 
 - **v0.3.0 — public launch (shipped):** brand asset set, glass UI in a frameless shell with Windows DWM Acrylic blur-behind (fallback per ADR 0004), self-contained installer, rebuilt README with screenshots, extension zips for Chrome, Edge and Firefox, docs and audit cleanup. Store submissions (AMO, Edge) remain owner actions.
-- **v0.4.0 — in progress:** extension P0 fixes (automatic takeover on click, always-enabled context menu, automatic video overlay, YouTube formats including 4K where available, audio-only options, any-site fetch), slim installer under 11.98 MB using a native shell and the system WebView2 runtime, one logo across app, desktop, installer and README, Windows Search launch, independent tester E2E suite and the measured comparison in this README.
+- **v0.4.0 — in progress:** extension P0 fixes (automatic takeover on click, always-enabled context menu, automatic video overlay, YouTube formats including 4K where available, audio-only options, any-site fetch), slim installer under 11.98 MB (framework-dependent .NET host, system WebView2 runtime), one logo across app, desktop, installer and README, Windows Search launch, independent tester E2E suite and the measured comparison in this README.
 - **Planned after v0.4.0:** TLS 1.2 support, TLS session resumption, proxy CONNECT support, HTTP/2; FTP, HLS/DASH muxing; clipboard monitoring; code signing; broader browser-store listings.
 - **Not planned for v1.0:** non-Windows platforms, a heavy plugin system, cloud accounts.
 
