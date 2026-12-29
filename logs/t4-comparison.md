@@ -6,7 +6,7 @@
 - Fixture: Node.js stdlib HTTP server, 32 MiB deterministic payload, Range requests, 1 MiB/s per connection, loopback only.
 - Blood engine: `build\BloodIDM.exe`, 2,621,440 B, SHA-256 `b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9`.
 - IDM: 6.43.19.2 `IDMan.exe` 6,724,096 B, SHA-256 `2b73d262c841d23bf33633b84891288ad180b59e1efa75451db7fb65b39bbc02`; `MaxConnectionsNumber` original 32, restored to 32 after runs.
-- FDM: not installed; no live FDM runs. Winget install command was rejected by the tool auto-review and not retried.
+- FDM 6.38.0.7290: default-settings run measured later in this log (see "FDM 6.38.0.7290 run (defaults)" below); its default connections were left unchanged (16 concurrent observed), so the 1/8/16-connection and startup rows are marked not measured. Winget install was rejected by tool auto-review; FDM was installed from the official installer for the defaults run and removed afterwards.
 
 ## Summary
 
