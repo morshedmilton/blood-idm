@@ -114,3 +114,30 @@ Host processes were closed after each test (CloseMainWindow, then Stop-Process f
   - Follow-up 64-bit windows-search-test.ps1 -> RESULT: 0 failure(s), exit 0.
 - Suggested Inno [Run] uses Flags: runhidden waituntilterminated 64bit (Inno Setup 6 docs confirm 64bit Run flag exists) in addition to the scripts' own guard.
 
+
+
+## 8. v0.4 installer integration + verification (06:12-06:58 +06:00)
+Handoff received from size-team: final HOST_EXE = BloodIDM-Shell.exe; installer installer\bloodidm-v04.iss (built by lead); dist\BloodIDM-Setup-0.4.0.exe = 6,115,939 B, sha256 dda18a7139a57ea5b4af269bd2c9561745ff007a7f80bfe56441eb1d37b75ebb; details logs\t5-integration-v04.md (commit 5fc2625).
+
+iss wiring confirmed by reading installer\bloodidm-v04.iss:
+- [Icons] AppUserModelID: "BloodIDM.App" on {autoprograms}\Blood IDM and {autodesktop}\Blood IDM.
+- [Registry] HKLM App Paths\BloodIDM.exe default + Path; HKLM Software\Classes\AppUserModelId\BloodIDM.App DisplayName + IconUri.
+- [Run] post-install: {sys}\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File "{app}\scripts\windows-search-register.ps1" -ExePath "{app}\BloodIDM-Shell.exe" -Scope AllUsers; Flags runhidden waituntilterminated 64bit.
+
+Installed files on test machine:
+- Host BloodIDM-Shell.exe became 1,995,051 B (v0.4 host), engine 2,621,440 B, blood-nmh.exe 753,664 B, WebView2Loader.dll 195,440 B, scripts\windows-search-register.ps1 present.
+- Installer run 1 (06:15, via Node spawnSync with process.env unset): setup exit 0, but [Run] script exit code 1. Debug findings:
+  - Inno [Icons] AppUserModelID does set the shortcut AUMID, but writes it as VT_BSTR; our initial reader only accepted VT_LPWSTR and falsely reported missing AUMID (raw shortcut bytes contained unicode "BloodIDM.App"; Get-StartApps showed BloodIDM.App). Reader fixed in repo script to accept VT_BSTR (vt==8).
+  - [Run] child had no ProgramData/PUBLIC env vars because the harness launched Setup with an empty environment; register script failed at Join-Path $env:ProgramData (transcript: "Cannot bind argument to parameter 'Path' because it is null"), before setting keywords -> shortcut had AUMID (from Inno) but no Keywords. This is a test-harness artifact; normal user environment has these variables.
+  - Debug [Run] instrumentation (temp copy only) confirmed the exception; script changed in repo to use [Environment]::GetFolderPath('CommonApplicationData') / 'CommonDesktopDirectory' etc.
+  - Test harness hardening: launch installers with the normal environment (captured via Get-ChildItem Env:), not an empty process.env.
+- Installer run 2 (official dist, normal environment, /DIR=D:\Softwares\Blood IDM): setup exit 0; log line: "Parameters: -NoProfile -ExecutionPolicy Bypass -File "D:\Softwares\Blood IDM\scripts\windows-search-register.ps1" -ExePath "D:\Softwares\Blood IDM\BloodIDM-Shell.exe" -Scope AllUsers" -> "Process exit code: 0".
+  - Note: an earlier official install attempt (06:52) returned 5 because old installed engine BloodIDM.exe (PID 43144) was running; stopped only that D:\ process, then install succeeded. Build-path engine processes were left untouched.
+- Final registration test on installed v0.4 (06:56):
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\windows-search-test.ps1 -Scope AllUsers -LaunchTest
+  ALL 19 PASS / 0 FAIL, exit 0:
+  shortcut target D:\Softwares\Blood IDM\BloodIDM-Shell.exe, icon D:\Softwares\Blood IDM\assets\bloodidm.ico, AUMID BloodIDM.App, keywords BloodIDM;Blood IDM;blood idm;download manager, App Paths default/Path, AppUserModelId DisplayName/IconUri, Get-StartApps Blood IDM / BloodIDM.App, index presence, launch via shortcut produced pid 27664 window "Blood IDM".
+- Script hash difference: installed dist packaged script = 5BEB52CEEEAAD2CCE33554CC3BB284C9E654B21506A6AC6DE2FC4D4E02A7393E (commit e5c9e0c); latest repo script = EC4C816A7A8A18753BF4E287E14DCE5F55D24BA2805B065CFD223A404E3E2AA9 (VT_BSTR reader + SpecialFolder paths). Dist works in normal env; rebuild recommended to embed latest script.
+- Debug temp artifacts removed (temp dirs t5*, T5ElevTest, build\t5-v04-debug-inner.exe, test uninstall entries). Installed app remains registered and tested; no BloodIDM-Shell left running after test.
+
+Remaining: fresh-profile / second-user check of "blood idm" and "bloodidm" (lead/tester); optional dist rebuild with latest script.

@@ -22,8 +22,9 @@ $ErrorActionPreference = 'Continue'
 # On 64-bit Windows a 32-bit caller (e.g. Inno Setup) would see redirected HKLM\Software\\Classes.
 # Re-launch under 64-bit Windows PowerShell so the 64-bit registry view and Start Menu are used.
 if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) {
-  $ps64 = Join-Path $env:WINDIR 'Sysnative\WindowsPowerShell\v1.0\powershell.exe'
-  if (-not (Test-Path -LiteralPath $ps64)) { $ps64 = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe' }
+  $winDir = if ($env:WINDIR) { $env:WINDIR } else { [Environment]::GetFolderPath('Windows') }
+  $ps64 = Join-Path $winDir 'Sysnative\WindowsPowerShell\v1.0\powershell.exe'
+  if (-not (Test-Path -LiteralPath $ps64)) { $ps64 = Join-Path $winDir 'System32\WindowsPowerShell\v1.0\powershell.exe' }
   $fwd = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath,
     '-ShortcutName', $ShortcutName, '-AppUserModelId', $AppUserModelId, '-Scope', $Scope, '-AppPathsName', $AppPathsName)
   if ($ExePath) { $fwd += @('-ExePath', $ExePath) }
@@ -85,7 +86,11 @@ public static class BloodSearchShortcutRead
         store.GetValue(ref key, out pv);
         try
         {
-            if (pv.vt == 31 && pv.ptr != IntPtr.Zero) return Marshal.PtrToStringUni(pv.ptr);
+            if (pv.ptr != IntPtr.Zero)
+            {
+                if (pv.vt == 31) return Marshal.PtrToStringUni(pv.ptr); // VT_LPWSTR
+                if (pv.vt == 8) return Marshal.PtrToStringBSTR(pv.ptr);  // VT_BSTR (used by Inno Setup [Icons] AppUserModelID)
+            }
             return null;
         }
         finally { PropVariantClear(ref pv); }
@@ -97,7 +102,7 @@ public static class BloodSearchShortcutRead
 $isAdmin = Test-Admin
 if ($Scope -eq 'Auto') { $Scope = if ($isAdmin) { 'AllUsers' } else { 'CurrentUser' } }
 $hive = if ($Scope -eq 'AllUsers') { 'HKLM:\' } else { 'HKCU:\' }
-$startDir = if ($Scope -eq 'AllUsers') { Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs' } else { [Environment]::GetFolderPath('Programs') }
+$startDir = if ($Scope -eq 'AllUsers') { Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'Microsoft\Windows\Start Menu\Programs' } else { [Environment]::GetFolderPath('Programs') }
 $appPathsKey = $hive + 'Software\Microsoft\Windows\CurrentVersion\App Paths\' + $AppPathsName
 $appIdKey = $hive + 'Software\Classes\AppUserModelId\' + $AppUserModelId
 $lnk = Join-Path $startDir ($ShortcutName + '.lnk')
@@ -106,7 +111,9 @@ $exe = $ExePath
 if (-not $exe) {
   $exe = (Get-ItemProperty $appPathsKey -ErrorAction SilentlyContinue).'(default)'
   if (-not $exe) {
-    foreach ($c in @((Join-Path $env:ProgramFiles 'Blood IDM\BloodIDM-Shell.exe'), (Join-Path $env:LOCALAPPDATA 'Programs\Blood IDM\BloodIDM-Shell.exe'), 'D:\Softwares\Blood IDM\BloodIDM-Shell.exe')) {
+    $programFiles = [Environment]::GetFolderPath('ProgramFiles')
+    $localAppData = [Environment]::GetFolderPath('LocalApplicationData')
+    foreach ($c in @((Join-Path $programFiles 'Blood IDM\BloodIDM-Shell.exe'), (Join-Path $localAppData 'Programs\Blood IDM\BloodIDM-Shell.exe'), 'D:\Softwares\Blood IDM\BloodIDM-Shell.exe')) {
       if (Test-Path -LiteralPath $c -PathType Leaf) { $exe = $c; break }
     }
   }

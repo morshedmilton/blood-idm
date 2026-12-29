@@ -28,8 +28,9 @@ $ErrorActionPreference = 'Stop'
 # On 64-bit Windows a 32-bit caller (e.g. Inno Setup) would see redirected HKLM\Software\\Classes.
 # Re-launch under 64-bit Windows PowerShell so the 64-bit registry view and Start Menu are used.
 if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) {
-  $ps64 = Join-Path $env:WINDIR 'Sysnative\WindowsPowerShell\v1.0\powershell.exe'
-  if (-not (Test-Path -LiteralPath $ps64)) { $ps64 = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe' }
+  $winDir = if ($env:WINDIR) { $env:WINDIR } else { [Environment]::GetFolderPath('Windows') }
+  $ps64 = Join-Path $winDir 'Sysnative\WindowsPowerShell\v1.0\powershell.exe'
+  if (-not (Test-Path -LiteralPath $ps64)) { $ps64 = Join-Path $winDir 'System32\WindowsPowerShell\v1.0\powershell.exe' }
   $fwd = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath,
     '-ShortcutName', $ShortcutName, '-AppUserModelId', $AppUserModelId, '-Scope', $Scope, '-AppPathsName', $AppPathsName)
   if ($ExePath) { $fwd += @('-ExePath', $ExePath) }
@@ -58,10 +59,12 @@ function Resolve-ExePath {
       if ($v -and (Test-Path -LiteralPath $v -PathType Leaf)) { return [IO.Path]::GetFullPath($v) }
     }
   }
+  $programFiles = [Environment]::GetFolderPath('ProgramFiles')
+  $localAppData = [Environment]::GetFolderPath('LocalApplicationData')
   $candidates = @(
-    (Join-Path $env:ProgramFiles 'Blood IDM\BloodIDM-Shell.exe'),
-    (Join-Path $env:ProgramFiles 'Blood IDM\BloodIDM.exe'),
-    (Join-Path $env:LOCALAPPDATA 'Programs\Blood IDM\BloodIDM-Shell.exe'),
+    (Join-Path $programFiles 'Blood IDM\BloodIDM-Shell.exe'),
+    (Join-Path $programFiles 'Blood IDM\BloodIDM.exe'),
+    (Join-Path $localAppData 'Programs\Blood IDM\BloodIDM-Shell.exe'),
     'D:\Softwares\Blood IDM\BloodIDM-Shell.exe'
   )
   foreach ($c in $candidates) {
@@ -77,13 +80,15 @@ if ($Scope -eq 'AllUsers' -and -not $isAdmin) {
 }
 
 $hive = if ($Scope -eq 'AllUsers') { 'HKLM:\' } else { 'HKCU:\' }
+# Use .NET SpecialFolder paths, not $env:ProgramData/$env:PUBLIC: Inno Setup [Run] can omit those
+# environment variables even though the folders exist.
 $startDir = if ($Scope -eq 'AllUsers') {
-  Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs'
+  Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'Microsoft\Windows\Start Menu\Programs'
 } else {
   [Environment]::GetFolderPath('Programs')
 }
 $desktopDir = if ($Scope -eq 'AllUsers') {
-  Join-Path $env:PUBLIC 'Desktop'
+  [Environment]::GetFolderPath('CommonDesktopDirectory')
 } else {
   [Environment]::GetFolderPath('Desktop')
 }
@@ -165,7 +170,11 @@ public static class BloodSearchShortcut
         store.GetValue(ref key, out pv);
         try
         {
-            if (pv.vt == 31 && pv.ptr != IntPtr.Zero) return Marshal.PtrToStringUni(pv.ptr);
+            if (pv.ptr != IntPtr.Zero)
+            {
+                if (pv.vt == 31) return Marshal.PtrToStringUni(pv.ptr); // VT_LPWSTR
+                if (pv.vt == 8) return Marshal.PtrToStringBSTR(pv.ptr);  // VT_BSTR (used by Inno Setup [Icons] AppUserModelID)
+            }
             return null;
         }
         finally { PropVariantClear(ref pv); }

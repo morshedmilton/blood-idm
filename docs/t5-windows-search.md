@@ -1,6 +1,6 @@
 # T5 — Windows Search launch (v0.4.0)
 
-Status: current-machine fix APPLIED and verified (v0.3.0 install); v0.4 installer wiring handed to size-team (pending final native-host exe name / installer build). Owner-facing summary is in the final report.
+Status: current-machine fix APPLIED and verified; **v0.4 installer installed and verified** (2026-12-29 06:55 +06:00, 19/19 PASS incl. launch). Fresh-profile/second-user check remains lead/tester-owned.
 
 ## Problem (owner report)
 "windows search theke search dile chalu hoyna blood idm." On this laptop the v0.3.0 install lived at `D:\Softwares\Blood IDM` with:
@@ -115,3 +115,14 @@ See `logs/t5-windows-search.md` for timestamps, commands, raw outputs and PIDs.
 - [ ] fresh-profile / second-user verification of "blood idm" + "bloodidm" in Windows Search (current evidence is on the existing user profile only).
 - [ ] current-machine change is to the v0.3.0 install; it will be replaced by the v0.4 install (which must carry the same registration).
 - Note: `bloodidm` no-space matching relied on AUMID + App Paths (+ keywords) and was verified on Windows 11 Pro build 26300; other Windows builds may weight app search differently, hence test on fresh profile/VM.
+
+
+## 8. v0.4 installer integration verified (2026-12-29 06:55 +06:00)
+- Build: `dist\BloodIDM-Setup-0.4.0.exe` 6,115,939 B, sha256 `dda18a7139a57ea5b4af269bd2c9561745ff007a7f80bfe56441eb1d37b75ebb`; installer `installer\bloodidm-v04.iss` (built by lead, host `BloodIDM-Shell.exe` 1,995,051 B).
+- The iss contains the T5 wiring: `[Icons] AppUserModelID: "BloodIDM.App"` on both shortcuts; HKLM `App Paths\BloodIDM.exe` default + `Path`; HKLM `Software\Classes\AppUserModelId\BloodIDM.App` DisplayName/IconUri; post-install `[Run]` `{app}\scripts\windows-search-register.ps1 -ExePath "{app}\BloodIDM-Shell.exe" -Scope AllUsers` with `runhidden waituntilterminated 64bit`.
+- Installed silently to `D:\Softwares\Blood IDM` with the normal user environment; installer log: post-install script **exit code 0**; host installed 1,995,051 B; no error dialogs.
+- `scripts\windows-search-test.ps1 -Scope AllUsers -LaunchTest` on installed v0.4: **19 PASS / 0 FAIL**, launch produced `BloodIDM-Shell.exe` with window `Blood IDM` (PID 27664); `Get-StartApps` -> `Blood IDM` / AppID `BloodIDM.App`.
+- Important test-harness finding (not a product bug): launching Setup from a Node harness with `process.env` unset (empty environment) makes Inno's `[Run]` child lack `ProgramData` / `PUBLIC`, and the register script then fails. Normal Explorer/PowerShell launch of the installer has the standard environment and passed. Do not validate installers with a stripped environment.
+- Two script fixes came out of that investigation and are in the repo (commit e5c9e0c + next commit): PROPVARIANT reader accepts both `VT_LPWSTR` and `VT_BSTR` (Inno `[Icons] AppUserModelID` writes the AUMID as `VT_BSTR`, which our first reader did not read); paths use `[Environment]::GetFolderPath(...)` instead of relying on `$env:ProgramData`/`$env:PUBLIC`, with 64-bit self-relaunch for 32-bit setup callers.
+- The currently built dist uses the earlier repo script (hash `5BEB52CEEEAAD2CCE33554CC3BB284C9E654B21506A6AC6DE2FC4D4E02A7393E`), which passed in a normal environment. Rebuild dist to embed the latest script (hash `EC4C816A...`) for the env/reader robustness.
+- Remaining: fresh-profile / second-user check of both search queries (lead/tester); optional rebuild of dist with the latest `windows-search-register.ps1`.
