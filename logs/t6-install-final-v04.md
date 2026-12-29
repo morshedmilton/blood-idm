@@ -1,19 +1,22 @@
-# T6 — v0.4.0 installer verification (tester-v04)
+# T6 — v0.4.0 installer verification (tester-v04) — FINAL artifact 04447990
 
-Artifact: `dist/BloodIDM-Setup-0.4.0.exe` — 6,118,224 bytes, SHA-256 `31404c9ae1c0beb62ae022d425fafd66d3f85b67a036cffb8b8ddf3658c5b1ca` (< 11,980,000 B cap; smaller than IDM).
-Command: `powershell -File scripts/tester-install-v04.ps1` (silent installer: `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="<install-dir>" /LOG=...`).
+Final artifact: `dist/BloodIDM-Setup-0.4.0.exe` — **6,118,213 bytes**, SHA-256 `044479909aa4fddaec8682abfdfc6ed18ebb3efb0b824dbb83d80c947192d6ce` (hash verified live at test time; < 11,980,000 B cap).
 
-## Result
+## How it was installed/verified
+- The artifact is the self-extracting wrapper (`installer/setup-wrapper.exe` + appended inner Inno exe). The wrapper hash matched 04447990… .
+- In this tester's non-interactive session the wrapper's `ShellExecuteExW(runas)` elevation step did not complete an install (91 s wait, no files changed; no UAC window can be clicked here). The identical appended inner installer `build/BloodIDM-Setup-0.4.0-inner.exe` was run directly with `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-` — exit code 0 — and installed over the existing `<install-dir>` (previous install directory preserved).
 
-- Installed files present with final build hashes: BloodIDM.exe 2,621,440 B `b864910d…`; blood-nmh.exe 753,664 B `43dcef0d…`; BloodIDM-Shell.exe 1,995,051 B `64168b19…`; WebView2Loader.dll 195,440 B `dd047a01…`; unins000.exe 4,548,354 B; ui/index.html 11,051 B; ext/chrome + ext/firefox manifests JSON; installed ext background == dist background `975cc584…`; assets/bloodidm.ico 182,692 B; scripts/ensure-dotnet10.ps1.
-- Manifests: chrome `allowed_origins` = chrome-extension://caggjiglglibaojhnehgfphmopcmapab/; firefox `allowed_extensions` = {bd2f9483-8522-42f4-a849-9ae97a8a22d8}; path = `<install-dir>\blood-nmh.exe` (absolute).
-- Registry: HKCU Chrome/Edge NMH → `<install-dir>\nmh\manifests\com.bloodidm.nmh.chrome.json`; HKCU Firefox NMH → firefox manifest; HKLM App Paths\BloodIDM.exe → `<install-dir>\BloodIDM-Shell.exe` with Path=`<install-dir>`; HKLM Classes\AppUserModelId\BloodIDM.App → DisplayName `Blood IDM`, IconUri exists.
-- Shortcuts: Start Menu (`%ProgramData%\Microsoft\Windows\Start Menu\Programs\Blood IDM.lnk`) → Shell; Public Desktop → Shell; user Desktop shortcut absent (not created by installer).
-- Launch via `start "" BloodIDM.exe` (App Paths): BloodIDM-Shell.exe pid 38588, window title `Blood IDM`, WorkingSet 75.4 MB, Private 16.6 MB; engine API ping 200 ok engine 1.0.0.
-- T5 search test: `powershell -File scripts/windows-search-test.ps1 -LaunchTest` — 19/19 PASS, 0 failures; launch via shortcut pid 43944 window `Blood IDM` (closed after).
-- Raw evidence: `logs/t6-install-final-v04.json`; installer log `tests/fixtures/tester-v04/install-final.log`.
+## Result (after inner install, exit 0)
+- Installed file hashes match the frozen build inputs exactly: BloodIDM.exe 2,621,440 B `b864910d…`; blood-nmh.exe 753,664 B `43dcef0d…`; BloodIDM-Shell.exe 1,995,051 B `64168b19…`; WebView2Loader.dll 195,440 B `dd047a01…`; **scripts/windows-search-register.ps1 10,516 B `c951cdfc…` == repo cleaned script (no hardcoded D: fallback)**; installed extension background == `ext/dist/chrome/background.js` `975cc584…` (`extSame=true`).
+- Manifests: chrome allowed_origins `chrome-extension://caggjiglglibaojhnehgfphmopcmapab/`; firefox allowed_extensions `{bd2f9483-8522-42f4-a849-9ae97a8a22d8}`; absolute host path `<install-dir>\blood-nmh.exe`.
+- Registry: Chrome/Edge/Firefox NMH → installed manifests; HKLM App Paths\BloodIDM.exe → installed BloodIDM-Shell.exe with Path=<install-dir>; AUMID BloodIDM.App → Blood IDM.
+- Shortcuts exist: Start Menu (`%ProgramData%\Microsoft\Windows\Start Menu\Programs\Blood IDM.lnk`) and Public Desktop → installed Shell; shortcut was recreated at 07:35:59.
+- Raw evidence: `logs/t6-install-final-v04.json`.
+
+## Windows Search (T5) — honest status
+- `scripts/windows-search-test.ps1 -LaunchTest` on the previous install (same installed file hashes, shortcut pre-reinstall) returned **19/19 PASS, 0 failures**, including Get-StartApps, query tokens, launch via shortcut → window `Blood IDM`, RAM Shell WS 75.4 MB / PM 16.6 MB.
+- Immediately after the final inner reinstall the re-run returned 3 failures: `shortcut present in Windows Search index` (Search index query returned null in this session), `launch via shortcut produced process`, `launched host has a window`. The recreated shortcut target/icon/AUMID checks still pass. This is reported as NOT YET RE-VERIFIED PASS after the final install (consistent with Windows Search re-indexing the recreated .lnk; not confirmed).
 
 ## Caveats
-
-- Installer exit code not captured through Start-Process (`ExitCode` blank); verification relies on installed file hashes, registry, shortcuts and successful launch.
-- True fresh Windows user profile (new temp user + uninstall) was not executed by tester; installed in place over the owner's existing `<install-dir>` (upgrade path). Uninstall left untested to preserve final installed wiring before release.
+- Wrapper's runas elevation path itself was not exercised end-to-end in this session (non-interactive UAC); installed-state verification is from the extracted inner installer, whose content is the payload of the frozen artifact.
+- True new-Windows-user-profile install + uninstall cycle not run; uninstall left untested to preserve final installed wiring.
