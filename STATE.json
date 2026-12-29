@@ -1,7 +1,7 @@
 {
   "project": "blood-idm",
   "phase": "v0.4.0-public",
-  "currentTask": "v0.4.0 release LIVE (tag moved to 5f7c9ea, installer 2e625e90); independent verifier final audit running",
+  "currentTask": "v0.4.0 release complete — verifier PASS WITH MINOR GAPS 89.75/100; final report/release live",
   "gates": {
     "P0": "done",
     "PA": "done",
@@ -191,17 +191,19 @@
       "T4": "done",
       "T5": "done",
       "T6": "done (PASS with documented limitations)",
-      "T7": "in_progress (release live, verifier pending)"
+      "T7": "done (release live; verifier PASS WITH MINOR GAPS 89.75/100)"
     },
     "addendum": "P0 auto-takeover + context menu un-gray + beast-mode issue hunt in force",
     "release": {
       "version": "0.4.0",
       "tag": "v0.4.0",
       "url": "https://github.com/morshedmilton/blood-idm/releases/tag/v0.4.0",
-      "commit": "5f7c9ea",
+      "commit": "final tag commit (tag v0.4.0 includes final report/verifier; product commit 5f7c9ea)",
       "draft": false,
       "assets": 7
-    }
+    },
+    "verifier": "logs/verifier-v0.4.0.md — PASS WITH MINOR GAPS 89.75/100 (final re-audit commit 798bc08)",
+    "finalReport": "logs/FINAL-REPORT-v0.4.0.md"
   },
   "v04Hashes": {
     "BloodIDM-Setup-0.4.0.exe": {

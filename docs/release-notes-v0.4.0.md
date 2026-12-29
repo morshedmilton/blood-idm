@@ -66,7 +66,7 @@ Honest numbers: IDM wins raw multi-connection throughput on this local fixture; 
 - Binaries are unsigned → SmartScreen warning. Store submissions are owner-only (Firefox AMO / Edge Add-ons logins; optional $5 Chrome Web Store).
 
 ## Scorecard (v0.4.0)
-Scorecard and independent verifier results are recorded in `logs/FINAL-REPORT-v0.4.0.md` and `logs/verifier-v0.4.0.md`. T1c live YouTube download is limited by YouTube's SABR-only response on the test network; T4 FDM 1/8/16/startup rows not measured (only defaults). Nothing here claims 100/100 beyond what the verifier independently confirms.
+Independent verifier final re-audit: **PASS WITH MINOR GAPS — 89.75/100** (T0 5, T1a 12, T1b 7, T1c 6, T2 22, T3 10, T4 14, T5 3, T6 3.25, T7 7.5). Residual gaps: live YouTube SABR-only, 4K muxer absent, Firefox overlay runtime/Edge fixture not completed, wrapper elevation non-interactive + fresh-profile/no-.NET/uninstall untested, FDM 1/8/16/startup rows not measured. See `logs/FINAL-REPORT-v0.4.0.md` and `logs/verifier-v0.4.0.md`. Not a 100/100 claim.
 
 ## Links
 - Repo: https://github.com/morshedmilton/blood-idm
