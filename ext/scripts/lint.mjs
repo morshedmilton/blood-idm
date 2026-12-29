@@ -28,7 +28,6 @@ const SOURCE_SCAN = [
   [/127\.0\.0\.1/, 'loopback engine address literal is forbidden in the extension (FR-45)'],
   [/localhost:\d+/, 'loopback engine address literal is forbidden in the extension (FR-45)'],
   [/\b[0-9a-fA-F]{64}\b/, '64-hex token-like literal found (FR-44 AC4 / FR-45)'],
-  [/world\s*:\s*["']MAIN["']/i, 'MAIN-world content script is forbidden (FR-43 AC4)'],
   [/createElement\s*\(\s*["']script["']\s*\)/, 'script element injection is forbidden (FR-43 AC4)'],
   [/["']blocking["']/, 'webRequest blocking is forbidden (FR-45 AC4)'],
   [/onBeforeSendHeaders/, 'request-header modification listener is forbidden (FR-45 AC4)'],

@@ -52,3 +52,14 @@ export function classifyCandidate({ url, contentType, elementTag } = {}) {
 export function isMediaKind(kind) {
   return MEDIA_KINDS.includes(kind);
 }
+
+/// YouTube's SABR endpoint is a POST/protobuf stream API, not a direct file URL; a plain GET fails.
+export function isSabrMediaUrl(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    if (!/(^|\.)googlevideo\.com$/i.test(u.hostname)) return false;
+    return u.pathname.indexOf('/videoplayback') === 0 && u.searchParams.has('sabr');
+  } catch {
+    return false;
+  }
+}

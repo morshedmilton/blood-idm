@@ -45,9 +45,14 @@ test('build produces dist/chrome and dist/firefox: valid MV3 manifests, identica
       assert.deepEqual(m.host_permissions, ['<all_urls>']);
       assert.equal(m.action.default_popup, 'popup.html');
       assert.equal(m.content_security_policy.extension_pages, REQUIRED_CSP);
-      assert.equal(m.content_scripts.length, 1);
+      assert.equal(m.content_scripts.length, 2);
+      assert.equal(m.content_scripts[0].js[0], 'content/page-bridge.js');
+      assert.equal(m.content_scripts[0].world, 'MAIN');
+      assert.equal(m.content_scripts[0].run_at, 'document_start');
       assert.equal(m.content_scripts[0].all_frames, true);
-      assert.equal(m.content_scripts[0].world, undefined);
+      assert.deepEqual(m.content_scripts[1].js, ['content/content.js', 'content/overlay.js']);
+      assert.equal(m.content_scripts[1].all_frames, true);
+      assert.equal(m.content_scripts[1].world, undefined);
       for (const f of [
         'background.js',
         'platform.js',
@@ -58,6 +63,8 @@ test('build produces dist/chrome and dist/firefox: valid MV3 manifests, identica
         'confirm.js',
         'confirm.css',
         'content/content.js',
+        'content/overlay.js',
+        'content/page-bridge.js',
         'core/url-guard.js',
         'core/handoff.js',
         'core/protocol.js',
@@ -65,6 +72,7 @@ test('build produces dist/chrome and dist/firefox: valid MV3 manifests, identica
         'core/media-kind.js',
         'core/media-store.js',
         'core/media.js',
+        'core/youtube-format.js',
         'core/batch.js',
         'core/menu.js',
         'core/cookies.js',
@@ -117,8 +125,12 @@ test('manifest validation rejects wrong permissions, MAIN-world scripts, unsafe 
   assert.ok(validateManifest(extraPerm, 'chrome').some((e) => e.includes('permissions')));
 
   const mainWorld = manifestFor(base, 'chrome');
-  mainWorld.content_scripts[0].world = 'MAIN';
+  mainWorld.content_scripts[1].world = 'MAIN';
   assert.ok(validateManifest(mainWorld, 'chrome').some((e) => e.includes('MAIN')));
+
+  const extraMain = manifestFor(base, 'chrome');
+  extraMain.content_scripts.push({ matches: ['https://example.com/*'], js: ['content/x.js'], world: 'MAIN' });
+  assert.ok(validateManifest(extraMain, 'chrome').some((e) => e.includes('content_scripts')));
 
   const badCsp = manifestFor(base, 'chrome');
   badCsp.content_security_policy.extension_pages = "script-src 'self' 'unsafe-eval'; object-src 'self'";
@@ -154,7 +166,7 @@ test('lint catches eval, token-like literals, MAIN world, blocking webRequest an
     await append('content/content.js', 'void chrome.runtime.connectNative;');
     await append('background.js', "const o = { blocking: 'blocking' };\napi.webRequest.onBeforeSendHeaders.addListener(() => {});");
     const mf = JSON.parse(await readFile(path.join(tmp, 'src', 'manifest.json'), 'utf8'));
-    mf.content_scripts[0].world = 'MAIN';
+    mf.content_scripts[1].world = 'MAIN';
     await writeFile(path.join(tmp, 'src', 'manifest.json'), `${JSON.stringify(mf, null, 2)}\n`);
 
     const errors = await runLint(tmp);

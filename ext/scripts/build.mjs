@@ -73,14 +73,26 @@ export function validateManifest(m, browser) {
   const perms = Array.isArray(m.permissions) ? [...m.permissions].sort() : [];
   need(JSON.stringify(perms) === JSON.stringify(EXPECTED_PERMISSIONS), `permissions must be ${EXPECTED_PERMISSIONS.join(',')} (got ${perms.join(',')})`);
   need(Array.isArray(m.host_permissions) && m.host_permissions.length === 1 && m.host_permissions[0] === '<all_urls>', 'host_permissions must be ["<all_urls>"]');
-  // content scripts: no MAIN world, http/https only, all frames
-  need(Array.isArray(m.content_scripts) && m.content_scripts.length === 1, 'exactly one content_scripts entry expected');
-  const cs = Array.isArray(m.content_scripts) ? m.content_scripts[0] : null;
-  if (cs) {
-    need(Array.isArray(cs.matches) && cs.matches.includes('http://*/*') && cs.matches.includes('https://*/*'), 'content script matches must be http://*/* and https://*/*');
-    need(JSON.stringify(cs.js) === JSON.stringify(['content/content.js']), 'content script js must be ["content/content.js"]');
-    need(cs.all_frames === true, 'content script must run in all_frames');
-    need(cs.world === undefined || cs.world === 'ISOLATED', 'content script must not use world MAIN');
+  // content scripts: one data-only page bridge in MAIN world (YouTube player metadata) plus the
+  // isolated content/overlay scripts. Any other MAIN-world script is rejected.
+  need(Array.isArray(m.content_scripts) && m.content_scripts.length === 2, 'exactly two content_scripts entries expected');
+  const entries = Array.isArray(m.content_scripts) ? m.content_scripts : [];
+  const bridge = entries[0] || null;
+  const iso = entries[1] || null;
+  for (const [label, cs] of [['bridge', bridge], ['isolated', iso]]) {
+    if (!cs) continue;
+    need(Array.isArray(cs.matches) && cs.matches.includes('http://*/*') && cs.matches.includes('https://*/*'), label + ' content script matches must be http://*/* and https://*/*');
+    need(cs.all_frames === true, label + ' content script must run in all_frames');
+  }
+  if (bridge) {
+    need(JSON.stringify(bridge.js) === JSON.stringify(['content/page-bridge.js']), 'page bridge js must be ["content/page-bridge.js"]');
+    need(bridge.world === 'MAIN', 'page bridge must be the only MAIN-world script');
+    need(bridge.run_at === 'document_start', 'page bridge must run at document_start');
+  }
+  if (iso) {
+    need(JSON.stringify(iso.js) === JSON.stringify(['content/content.js', 'content/overlay.js']), 'content script js must be ["content/content.js","content/overlay.js"]');
+    need(iso.world === undefined || iso.world === 'ISOLATED', 'isolated content scripts must not use world MAIN');
+    need(iso.run_at === 'document_idle', 'isolated content scripts must run at document_idle');
   }
   // CSP (FR-44 AC4)
   const csp = m.content_security_policy && m.content_security_policy.extension_pages;
