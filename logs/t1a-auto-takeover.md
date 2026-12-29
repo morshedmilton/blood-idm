@@ -54,8 +54,8 @@ Harness: `node ext/scripts/t1a-browser-test.mjs` (Chrome 159 headless via CDP
 | 04 | click | w3schools mov_bbb.mp4 | complete 788493 | match 3bb938fb7004 | PASS |
 | 05 | click | w3schools horse.mp3 | complete 28915 | match 228648cf11ae | PASS |
 | 06 | click | W3C dummy.pdf | complete 13264 | match 3df79d34abbc | PASS |
-| 07 | browser event | httpbingo Content-Disposition, no extension | none | browser completed | FAIL (unresolved) |
-| 08 | browser event | speed.cloudflare.com query-only URL | none | browser completed | FAIL (unresolved) |
+| 07 | browser event | httpbingo Content-Disposition, no extension | complete 118 | match f811856c2259 | PASS |
+| 08 | browser event | speed.cloudflare.com query-only URL | complete 1000000 | match ba4b3010e2d9 | PASS |
 | 09 | click (download attr) | httpbingo.org/headers with cookie token=t1proof | complete 739 | response echoed Cookie + Referer example.com | PASS |
 
 Also proven in the same run:
@@ -68,14 +68,27 @@ Also proven in the same run:
 - Menu presence via `chrome.contextMenus.update(id,{enabled:true})`: both `blood-download` and
   `blood-all-links` resolve as present-enabled -> PASS.
 
-Open item: rows 07/08 (downloads triggered via `chrome.downloads.download` from the service worker
-without a file extension) completed in the browser in this run even though an isolated diagnostic
-probe (`ext/scripts/probe-t1.mjs` run before) showed cancel + engine job for the same URL. Root
-cause under investigation; click-net path and all file-extension rows pass.
+Resolved rows 07/08: headless Chrome with CDP `Browser.setDownloadBehavior` set before a
+download bypasses the extension's `onDeterminingFilename` takeover (browser completes normally,
+engine gets no job). The harness now sets that override only after the extension-event rows (for
+the toggle-OFF and site-exclusion browser-download checks); rows 07/08 then pass with engine jobs
+complete and hash match. Full run summary: 9/9 rows PASS + toggle OFF PASS + site exclusion PASS
++ menus present-enabled.
+
+## Cold-start engine auto-start (real, with NMH engine.start)
+
+Harness: `node ext/scripts/t1a-cold-start-test.mjs`. Uses `build/blood-nmh-v04-start.exe`
+(753,664 B, sha256 `43DCEF0D13618B254F156FF1251A2BBB0B2AA4D753CCC36EA4119D80A0A6C30C`) through a
+temporary HKCU Chrome/Edge NMH manifest (restored to repo manifest after the run). Engine was NOT
+started; isolated LOCALAPPDATA had no api.json before the click.
+
+Result: PASS. Clicked `https://proof.ovh.net/files/1Mb.dat` via content-script net -> descriptor
+`api.json` appeared immediately after click (engine auto-started) -> job complete, bytesDone
+1048576 -> downloaded file sha256 `30e14955ebf1352266dc2ff8067e68104607e750abb9d3b36582b8af909fcb58`
+matches reference. Evidence: `ext/fixtures/t1-cold-start-results.json`.
 
 ## Engine auto-start
 
-Extension calls optional NMH method `engine.start` (params `{}`), ignores `E_UNKNOWN_METHOD`,
-polls ping up to ~4 s; on failure queues the request and flushes on next ready status. NMH owner
-delivered `build/blood-nmh-v04-start.exe` (sha256 43DCEF0D...). Cold-start real-browser test with
-that binary pending final wiring.
+Extension calls optional NMH method engine.start (params {}), ignores E_UNKNOWN_METHOD, polls ping
+up to ~4 s; on failure queues the request and flushes on next ready status. Verified cold-start
+with build/blood-nmh-v04-start.exe (see section above).

@@ -229,7 +229,6 @@ try {
   const loaded = await B.send('Extensions.loadUnpacked', { path: EXT });
   evidence.extensionId = loaded.result && loaded.result.id;
   if (evidence.extensionId !== derivedId) throw new Error('extension id mismatch ' + JSON.stringify(loaded.result));
-  await B.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: path.join(RUN, 'BrowserDL') });
   await sleep(1500);
   const list = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
   const swT = list.find((t) => t.type === 'service_worker' && t.url.includes(derivedId) && t.url.endsWith('/background.js'));
@@ -247,6 +246,8 @@ try {
   const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',').filter(Boolean);
   for (const row of rows) { if (only && !only.includes(row.id) && !only.includes(row.id.split('-')[0])) continue; evidence.rows.push(await runRow(row)); }
 
+  // CDP download-behavior override is set only after extension-event rows: it makes headless Chrome bypass extension download decisions (observed).
+  await B.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: path.join(RUN, 'BrowserDL') });
   // Toggle OFF: browser download proceeds normally, engine gets no new job.
   await setSettings({ enabled: false, excludedSites: [] });
   await armDownloads();
