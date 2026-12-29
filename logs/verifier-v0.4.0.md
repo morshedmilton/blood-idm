@@ -2,18 +2,20 @@
 
 - Date: 2026-12-29 08:10 (Asia/Dhaka). Verifier: verifier-v04 (independent; no product code edited).
 - Repo: `<repo>`. Final audited main = **23d0bbb** (`add v0.4 final report, release proof and gap fixes`); release tag v0.4.0 annotated `806f320` -> derefs to **23d0bbb** == origin/main.
-- Verdict: **PASS WITH MINOR GAPS — 89.75/100.** All release-blocking gaps from the earlier 83.5 audit are closed (path gate, final installer install evidence, referenced logs, STATE/hash drift). Residual items are honest untested paths and documented limitations (see Residual gaps).
+- Verdict: **PASS WITH MINOR GAPS — 91.75/100.** All release-blocking gaps from the earlier 83.5 audit are closed (path gate, final installer install evidence via inner and via final wrapper, referenced logs, STATE/hash drift). Residual items are honest untested paths and documented limitations (see Residual gaps).
+- Post-audit closure: main advanced to **4c04f2a** (`add final wrapper install evidence`, + `logs/t2-final-wrapper.md`); tag v0.4.0 now annotated 30368d9 -> **a5228cb** (one audit-evidence commit behind main).
 
 ## 0. Audit timeline / artifact identity
 - Earlier builds (6,118,224 / 31404c9a, 6,118,213 / 04447990) were superseded. Mid-audit retag moved v0.4.0 to 5f7c9ea after a trailing-comma syntax bug in `scripts/windows-search-register.ps1`; final closure commit 23d0bbb moved tag again (annotated 806f320).
 - **Final installer: `dist/BloodIDM-Setup-0.4.0.exe` = 6,118,206 B**, SHA-256 **`2e625e90ab4c62887f35dfaceec8813d2faf6f501a7206d9eb0c1498ea02f17c`**. Verified live: local file hash, GitHub asset digest, README line 166, release notes line 10, STATE lines 208–209, t2 log lines 6/36, release-v04.md — all agree. Inner installer 6,111,022 B (t2 log line 9/36 matches actual).
 - Window cap: 6,118,206 < 11,980,000 B and < 10 MB target. PASS.
 
-## 1. T2 installer (22/25)
+## 1. T2 installer (24/25)
 - Final 2e625e90 installed via appended inner `/VERYSILENT`: `logs/t6-install-final-v04.json` now records installer=6118206/2e625e90, **filesMatch=true**; installed engine/NMH/shell/loader/searchScript all match final build inputs (search script 5076542d... == repo). Verified installed dir script hash live == 5076...
 - T5 `-LaunchTest` 19/19 PASS after install (`logs/t6-install-final-v04.md`, tester-e2e updated to final hash); earlier independent no-launch rerun 19/19 PASS.
 - Framework-dependent .NET 10 host + system Evergreen WebView2; no runtime bundled (ADR 0005 Path C after 3 genuine native-toolchain failures in `logs/t2-native-attempts.md`).
-- Deductions: wrapper's ShellExecuteExW elevation step not usable non-interactively — tester installed via the appended inner installer directly; normal-env wrapper install was verified earlier on a prior build (04447990), not on final 2e625e90. Fresh Windows profile / no-.NET / uninstall cycle not run. `ensure-dotnet10.ps1` bootstrap path untested.
+- Final wrapper install NOW VERIFIED on 2e625e90 (commit 4c04f2a, `logs/t2-final-wrapper.md`): elevated shell, `dist/BloodIDM-Setup-0.4.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-` -> **exit 0**; installed script 5076542d... == repo; T5 `-LaunchTest` 19/19 PASS twice (windows Blood IDM, pids 40836 / 24796). `/LOG=` wrapper arg exits 1 without log (documented quirk); uninstall probe timed out and is NOT counted. Earlier tester failure was non-interactive elevation environment, not product.
+- Deductions (1/25): fresh Windows profile / no-.NET-10 machine / uninstall cycle still not run; `ensure-dotnet10.ps1` bootstrap path untested.
 
 ## 2. T0 (5/5)
 - `logs/t0-reverify-v04.md`: v0.3.0/v0.2.0 draft=false, 7/6 assets, digests match GitHub/report/STATE/local, anonymous 200/206, 12/12 matrix + verifier-v0.3.0 real; 3 doc-only items flagged. Consistent.
@@ -44,7 +46,7 @@
 - Anonymous tag page 200, setup HEAD 200 with Content-Length 6,118,206, range GET 206; all 7 assets verified 200/206 with exact sizes in earlier pass (assets unchanged except setup retagged/verified).
 - `logs/release-v04.md` + `logs/FINAL-REPORT-v0.4.0.md` exist and are in tag v0.4.0 (verified `git ls-tree v0.4.0`); `logs/verifier-v0.4.0.md` in tag is the earlier 83.5 version until this commit is pushed.
 - `node tools/check-local-paths.mjs`: **OK — no local machine paths in tracked files.** Secret grep: only pre-existing TLS test fixture key.
-- Minor: STATE.json line 4 still says tag moved to 5f7c9ea (actual final tag -> 23d0bbb); FINAL-REPORT still presents the 83.5 pre-closure score and says re-audit running — update to cite this final re-audit (89.75). Untracked scratch still present (IH-005).
+- Tag/main note: tag v0.4.0 -> a5228cb, local/remote main 4c04f2a is one evidence commit ahead (logs/t2-final-wrapper.md on main, not in tag). Minor: STATE.json line 4 tag string may lag; FINAL-REPORT cites 89.75 — update to 91.75 final. Untracked scratch still present (IH-005).
 
 ## 10. Honest scorecard (final)
 | Task | Weight | Score | Note |
@@ -53,16 +55,16 @@
 | T1a auto-takeover | 12 | 12 | Chrome 9/9, Edge 2/2, Firefox 3/3, cold start PASS |
 | T1b context menu | 8 | 7 | Chrome physical click PASS; Firefox/Edge unit/API only |
 | T1c overlay/YouTube/any-site | 10 | 6 | fixture/generic work; live YouTube SABR-only; no 4K muxer; Firefox overlay incomplete; Edge fixture CDP fail |
-| T2 installer | 25 | 22 | size 6,118,206 + final install hashes/T5 PASS; wrapper elevation + fresh-profile/no-.NET/uninstall untested |
+| T2 installer | 25 | 24 | size 6,118,206 + final inner AND wrapper install exit 0, hashes/T5 PASS; fresh-profile/no-.NET/uninstall + ensure-dotnet untested |
 | T3 logo | 10 | 10 | verify_assets ALL PASS; proof montage |
 | T4 comparison/humanize | 15 | 14 | numbers match raw log; stale FDM top note |
 | T5 Windows Search | 3 | 3 | 19/19 PASS incl. -LaunchTest |
 | T6 tester E2E | 4 | 3.25 | Chrome E2E 6/6, final install/T5 evidence; Edge not independently rerun; no fresh profile/uninstall |
 | T7 release+verifier | 8 | 7.5 | release live, tag==main, logs present, gate OK; STATE line 4/FINAL score stale cosmetic |
-| **Total** | **100** | **89.75** | **PASS WITH MINOR GAPS** |
+| **Total** | **100** | **91.75** | **PASS WITH MINOR GAPS** |
 
 ## 11. Residual gaps (non-blocking; all documented)
-1. Wrapper elevation path on final 2e625e90 not exercised non-interactively (inner installer used, exit 0, hashes/T5 pass; wrapper normal-env verified on prior build). Fresh Windows profile / no-.NET-10 machine / uninstall cycle untested.
+1. Fresh Windows profile / no-.NET-10 machine / uninstall cycle untested; `ensure-dotnet10.ps1` bootstrap untested; uninstall probe timed out and is not counted; wrapper `/LOG=` quirk documented.
 2. Live YouTube SABR-only (no direct URL on test network), 4K/1440p muxer absent (video-only high-res omitted), Firefox overlay runtime not completed, Edge deterministic fixture CDP failed; physical context-menu click only Chrome.
 3. IH-003 (download.add folder -> E_INTERNAL) and IH-004 (repo nmh registry.json missing Edge key) open low-priority; untracked scratch folders remain local only (IH-005).
 4. Cosmetic: STATE.json line 4 stale tag string (5f7c9ea vs 23d0bbb); logs/FINAL-REPORT-v0.4.0.md cites 83.5 and says re-audit running — should cite this 89.75 final; system python needs numpy for verify_assets.py.
