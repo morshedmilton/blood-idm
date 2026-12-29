@@ -42,4 +42,4 @@ Command used for the scan (PowerShell regex over `README.md` vs `git show HEAD:R
 ## Open items
 
 - Wait for T1 (extension takeover/overlay/YouTube), T2 (slim installer, shell, re-bench), T6 (tester E2E) and T7 (release) to replace pending cells and the v0.3.0 download block.
-- FDM live rows remain "not measured" (not installed; winget install rejected by auto-review; official installer download attempted separately).
+- FDM was measured at defaults after the first commit (official installer downloaded, wizard install via UI Automation, one 32 MiB download: 2.34 s, 13.68 MiB/s, 16 concurrent requests, idle 268.8 MiB, peak 293.9 MiB; then uninstalled). Its 1/8/16 connection rows remain "not measured" because FDM settings were left at defaults.

@@ -55,7 +55,7 @@ Blood IDM splits a file into byte ranges, fetches several ranges at once, and re
 
 ## How Blood IDM compares
 
-Side-by-side test on the development laptop, 2026-12-29, against the installed Internet Download Manager 6.43.19.2. Free Download Manager was not installed here, so rows that need a running copy say "not measured" instead of guessing.
+Side-by-side test on the development laptop, 2026-12-29, against the installed Internet Download Manager 6.43.19.2 and Free Download Manager 6.38 (installed for the test, run at its defaults, then uninstalled). Cells marked "not measured" were not run.
 
 | | **Blood IDM** | **IDM 6.43.19** | **FDM 6** |
 |---|---|---|---|
@@ -67,17 +67,18 @@ Side-by-side test on the development laptop, 2026-12-29, against the installed I
 | 32 MiB download, 1 connection | 32.01 s (1.00 MiB/s) | 31.98 s (1.00 MiB/s) | not measured |
 | 32 MiB download, 8 connections | 8.21 s (3.90 MiB/s) | 4.69 s (6.87 MiB/s) | not measured |
 | 32 MiB download, 16 connections | 8.23 s (3.89 MiB/s) | 3.89 s (8.28 MiB/s) | not measured |
-| Idle memory, main process | 8.7 MiB | 41.5 MiB | not measured |
-| Peak memory while downloading | 9.2 MiB (1 connection), 10.7 MiB (16) | 48.5 MiB (1 connection), 52.9 MiB (16) | not measured |
+| 32 MiB download, app defaults | not run at defaults (rows above use matched settings) | not run at defaults (owner setting 32 restored after test) | 2.34 s (13.68 MiB/s), 16 concurrent requests |
+| Idle memory, main process | 8.7 MiB | 41.5 MiB | 268.8 MiB |
+| Peak memory while downloading | 9.2 MiB (1 connection), 10.7 MiB (16) | 48.5 MiB (1 connection), 52.9 MiB (16) | 293.9 MiB (default run) |
 | Cold launch to first request | 59 ms (engine only) | 685 ms | not measured |
-| Browser takeover | v0.3.0: Chrome 19/20 real sites, Firefox 5/5, Edge sideload PASS; v0.4.0 P0 results pending | Yes (not re-measured here) | Extension from the vendor (not tested) |
+| Browser takeover | v0.3.0: Chrome 19/20 real sites, Firefox 5/5, Edge sideload PASS; v0.4.0 P0 results pending | Yes (not re-measured here) | Vendor extension offered (not tested) |
 | YouTube video download | v0.4.0 overlay work in progress | Not tested here | Not tested here |
 | Resume | Yes; per-job `.bloodpart`, ETag/Last-Modified/size checks, crash recovery | Yes (vendor documentation, not tested here) | Yes (vendor documentation, not tested here) |
 | Scheduler | Yes; start/stop time, weekday mask, one-time date, repeat | Yes (vendor documentation, not tested here) | Yes (vendor documentation, not tested here) |
 | Ads / bundled offers | None | Not measured | Not measured |
 | Telemetry | None | Not measured | Not measured |
 
-The speed test serves a 32 MiB file over loopback with a 1 MiB/s cap per connection. Throughput is payload divided by the server-side transfer window. Blood IDM met the 8 and 16 connection settings by splitting into 7 concurrent requests on this 32 MiB file; IDM opened 8 and 16. Method and raw numbers: [docs/comparison-v04.md](docs/comparison-v04.md), [logs/t4-comparison.md](logs/t4-comparison.md). IDM and FDM figures marked "not measured" were not run on this laptop, and vendor claims are left out of the table.
+The speed test serves a 32 MiB file over loopback with a 1 MiB/s cap per connection. Throughput is payload divided by the server-side transfer window. Blood IDM met the 8 and 16 connection settings by splitting into 7 concurrent requests on this 32 MiB file; IDM opened 8 and 16. FDM ran at its defaults, where it opened 16 concurrent requests and was the fastest of the three on this fixture. Method and raw numbers: [docs/comparison-v04.md](docs/comparison-v04.md), [logs/t4-comparison.md](logs/t4-comparison.md). Figures marked "not measured" were not run, and vendor claims are left out of the table.
 
 <sub>Blood IDM is an independent clean-room project and is not affiliated with, endorsed by, or derived from IDM or FDM. Competitor details come from the installed copy or the vendor's public download page at the time of testing; competitors may change.</sub>
 

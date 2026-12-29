@@ -30,7 +30,7 @@ The humanizer guide says to leave technical and reference prose plain. Clause-le
 2. **Native host registration**: installer now described as registering Chrome, **Edge** and Firefox under HKCU. Edge row no longer says the installer skips Edge. Verified in `installer/bloodidm-v03.iss` lines 59-61 and `logs/t0-reverify-v04.md`.
 3. **v0.4.0 status**: explicitly "in progress and not released yet". Download buttons, links, sizes, hashes and install steps still describe v0.3.0. Nothing claims v0.4.0 is published.
 4. **v0.4.0 changes named without claims of results**: extension P0 fixes, slim installer under 11.98 MB, logo unification, Windows Search launch, measured comparison, independent E2E tester. The extension intro says v0.4.0 behavior changes are pending.
-5. **Measured comparison table** added with numbers only from `logs/t4-comparison.md` and `docs/comparison-v04.md`. IDM wins the 8- and 16-connection speed rows and the table says so. FDM rows that were not run say "not measured". "Telemetry" and "Ads / bundled offers" for IDM/FDM say "Not measured" rather than the old unverified "None".
+5. **Measured comparison table** added with numbers only from `logs/t4-comparison.md` and `docs/comparison-v04.md`. IDM wins the 8- and 16-connection speed rows and the table says so; FDM at defaults won the single default-settings run. FDM was installed for one run at defaults and uninstalled; rows not run say "not measured". "Telemetry" and "Ads / bundled offers" for IDM/FDM say "Not measured" rather than the old unverified "None".
 6. **Logo**: T3 commit `9b50b8e` regenerated `assets/logo/banner-1280x640.png` and `banner-light-1280x640.png` from the canonical in-app logo. The README hero path `assets/logo/banner-1280x640.png` is unchanged, so no README edit was needed for the logo.
 
 ## What was preserved
@@ -42,5 +42,5 @@ The humanizer guide says to leave technical and reference prose plain. Clause-le
 ## Remaining README work after T1/T2/T3/T6
 
 - Swap status banner, download buttons, installer size/hash and install steps to v0.4.0 after T2 and T7.
-- Replace v0.4.0 "pending" cells for browser takeover and YouTube video download with T1/T6 evidence.
+- Replace v0.4.0 "pending" cells for browser takeover and YouTube video download with T1/T6 evidence. FDM 1/8/16-connection rows stay "not measured" unless someone configures FDM to matched settings.
 - Update startup/RAM rows and the install section for the native shell (T2 re-bench) and the logo assets once T3 artifacts are in the release.

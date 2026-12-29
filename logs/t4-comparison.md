@@ -891,3 +891,54 @@ async function main() {
 }
 main().catch((e) => { console.error("FAIL", e && e.stack || e); try { server.close(); } catch {} process.exit(1); });
 ```
+## FDM 6.38.0.7290 run (defaults; measured after the Blood/IDM harness runs)
+
+- Date: 2026-12-28T23:55Z to 2026-12-29T00:10Z (local 2026-12-29 05:55-06:09, Asia/Dhaka).
+- Installer: official `https://files2.freedownloadmanager.org/6/latest/fdm_x64_setup.exe`, downloaded 2026-12-29: 54,556,344 bytes, SHA-256 `f9910b896b96b7f6561f1ad958aae89065955d536726be021c4d6ee84a776520`, FileVersion 6.38.0.7290, Softdeluxe, Authenticode Valid.
+- The installer ignored `/S /D=...` and opened the wizard (Select Setup Install Mode). Installed through the wizard using UI Automation: Install for me only -> English -> Next -> Next -> Next -> Install -> Finish. Installed path `C:\Program Files\Softdeluxe\Free Download Manager\fdm.exe` (11,996,672 bytes).
+- Download driven through the FDM window: Add download -> URL `http://127.0.0.1:18099/fdm.bin` -> OK -> New download dialog (Save to `C:\Users\morsh\Downloads`, file name `fdm.bin`) -> Download.
+- The New download dialog opened a metadata probe request (one GET, range null, 294,912 bytes sent, connection closed after about 90 s). It is excluded from the transfer window. The real download began at fixture time 337,671 ms and ended at 340,010 ms.
+- Result (default settings, not configured): 22 requests, max concurrent 16, server window 2.340 s, payload 32 MiB -> 13.68 MiB/s, 33,734,656 bytes served, SHA-256 of `fdm.bin` = `b1ef2080b7d65133586bd09a53db3aa0839754e9e256e7958f953604ebcc5783` (match), `PeakWorkingSet64` of `fdm.exe` 293.90 MiB.
+- Idle RAM: after a fresh launch and 15 s, WorkingSet64 = 268.76 MiB (PeakWorkingSet64 275.91 MiB); after 27 s = 268.77 MiB. (In the earlier long-lived session working set was 226.96 MiB before download and 184.10 MiB after completion.)
+- Clean-up: FDM uninstalled with `unins000.exe /VERYSILENT /NORESTART /SUPPRESSMSGBOXES`, exit 0; install dir and registry entry gone; `C:\Users\morsh\AppData\Local\Softdeluxe` (240 files) and `C:\Users\morsh\Downloads\fdm.bin` removed after hash check. Installer copy remains at `%TEMP%\blood-t4\fdm_setup.exe`.
+- Limitation: FDM connection count was left at defaults (16 concurrent observed), so its 1/8/16-connection rows are marked not measured. Startup to first request was not timed for FDM.
+
+### FDM fixture log (`fdm-fixture.jsonl`, raw; note the duplicate close/end lines per request id)
+
+```jsonl
+{"type":"meta","date":"2026-12-28T23:55:21.507Z","total":33554432,"sha256":"b1ef2080b7d65133586bd09a53db3aa0839754e9e256e7958f953604ebcc5783","ratePerConn":1048576}
+{"type":"get","id":0,"t0":146366.2636,"t1":236374.7303,"method":"GET","url":"/fdm.bin","range":null,"status":200,"sent":294912,"done":false,"start":0,"end":33554431}
+{"type":"get","id":1,"t0":337670.6838,"t1":339679.9533,"method":"GET","url":"/fdm.bin","range":null,"status":200,"sent":2129920,"done":false,"start":0,"end":33554431}
+{"type":"get","id":2,"t0":337675.2103,"t1":339681.1868,"method":"GET","url":"/fdm.bin","range":"bytes=16777216-33554431","status":206,"sent":2129920,"done":false,"start":16777216,"end":33554431}
+{"type":"get","id":3,"t0":337687.2081,"t1":339695.3495,"method":"GET","url":"/fdm.bin","range":"bytes=25165824-33554431","status":206,"sent":2129920,"done":false,"start":25165824,"end":33554431}
+{"type":"get","id":6,"t0":337691.9576,"t1":339696.1989,"method":"GET","url":"/fdm.bin","range":"bytes=20987904-25165823","status":206,"sent":2129920,"done":false,"start":20987904,"end":25165823}
+{"type":"get","id":5,"t0":337690.3313,"t1":339696.552,"method":"GET","url":"/fdm.bin","range":"bytes=4218880-8404991","status":206,"sent":2129920,"done":false,"start":4218880,"end":8404991}
+{"type":"get","id":4,"t0":337688.9261,"t1":339696.8117,"method":"GET","url":"/fdm.bin","range":"bytes=8404992-16777215","status":206,"sent":2129920,"done":false,"start":8404992,"end":16777215}
+{"type":"get","id":7,"t0":337695.0495,"t1":339697.0815,"method":"GET","url":"/fdm.bin","range":"bytes=29376512-33554431","status":206,"sent":2129920,"done":false,"start":29376512,"end":33554431}
+{"type":"get","id":9,"t0":337698.3301,"t1":339710.9085,"method":"GET","url":"/fdm.bin","range":"bytes=2125824-4218879","status":206,"sent":2093056,"done":true,"start":2125824,"end":4218879}
+{"type":"get","id":9,"t0":337698.3301,"t1":339711.6868,"method":"GET","url":"/fdm.bin","range":"bytes=2125824-4218879","status":206,"sent":2093056,"done":true,"start":2125824,"end":4218879}
+{"type":"get","id":10,"t0":337700.0418,"t1":339712.0795,"method":"GET","url":"/fdm.bin","range":"bytes=18898944-20987903","status":206,"sent":2088960,"done":true,"start":18898944,"end":20987903}
+{"type":"get","id":10,"t0":337700.0418,"t1":339712.4174,"method":"GET","url":"/fdm.bin","range":"bytes=18898944-20987903","status":206,"sent":2088960,"done":true,"start":18898944,"end":20987903}
+{"type":"get","id":11,"t0":337702.3763,"t1":339712.6654,"method":"GET","url":"/fdm.bin","range":"bytes=27287552-29376511","status":206,"sent":2088960,"done":true,"start":27287552,"end":29376511}
+{"type":"get","id":11,"t0":337702.3763,"t1":339712.8724,"method":"GET","url":"/fdm.bin","range":"bytes=27287552-29376511","status":206,"sent":2088960,"done":true,"start":27287552,"end":29376511}
+{"type":"get","id":12,"t0":337703.7063,"t1":339713.1598,"method":"GET","url":"/fdm.bin","range":"bytes=10522624-12607487","status":206,"sent":2084864,"done":true,"start":10522624,"end":12607487}
+{"type":"get","id":12,"t0":337703.7063,"t1":339713.3476,"method":"GET","url":"/fdm.bin","range":"bytes=10522624-12607487","status":206,"sent":2084864,"done":true,"start":10522624,"end":12607487}
+{"type":"get","id":13,"t0":337706.3525,"t1":339713.5447,"method":"GET","url":"/fdm.bin","range":"bytes=6328320-8404991","status":206,"sent":2076672,"done":true,"start":6328320,"end":8404991}
+{"type":"get","id":13,"t0":337706.3525,"t1":339713.805,"method":"GET","url":"/fdm.bin","range":"bytes=6328320-8404991","status":206,"sent":2076672,"done":true,"start":6328320,"end":8404991}
+{"type":"get","id":14,"t0":337707.7254,"t1":339714.146,"method":"GET","url":"/fdm.bin","range":"bytes=23093248-25165823","status":206,"sent":2072576,"done":true,"start":23093248,"end":25165823}
+{"type":"get","id":14,"t0":337707.7254,"t1":339714.4065,"method":"GET","url":"/fdm.bin","range":"bytes=23093248-25165823","status":206,"sent":2072576,"done":true,"start":23093248,"end":25165823}
+{"type":"get","id":15,"t0":337709.265,"t1":339714.6555,"method":"GET","url":"/fdm.bin","range":"bytes=31481856-33554431","status":206,"sent":2072576,"done":true,"start":31481856,"end":33554431}
+{"type":"get","id":15,"t0":337709.265,"t1":339714.9255,"method":"GET","url":"/fdm.bin","range":"bytes=31481856-33554431","status":206,"sent":2072576,"done":true,"start":31481856,"end":33554431}
+{"type":"get","id":8,"t0":337696.6337,"t1":339854.2469,"method":"GET","url":"/fdm.bin","range":"bytes=12607488-16777215","status":206,"sent":2293760,"done":false,"start":12607488,"end":16777215}
+{"type":"get","id":18,"t0":339684.4525,"t1":339946.513,"method":"GET","url":"/fdm.bin","range":"bytes=16250880-16777215","status":206,"sent":294912,"done":false,"start":16250880,"end":16777215}
+{"type":"get","id":17,"t0":339683.3362,"t1":339946.8942,"method":"GET","url":"/fdm.bin","range":"bytes=15149056-15691775","status":206,"sent":294912,"done":false,"start":15149056,"end":15691775}
+{"type":"get","id":21,"t0":339719.1493,"t1":339977.7831,"method":"GET","url":"/fdm.bin","range":"bytes=15436800-15691775","status":206,"sent":254976,"done":true,"start":15436800,"end":15691775}
+{"type":"get","id":21,"t0":339719.1493,"t1":339978.0611,"method":"GET","url":"/fdm.bin","range":"bytes=15436800-15691775","status":206,"sent":254976,"done":true,"start":15436800,"end":15691775}
+{"type":"get","id":22,"t0":339721.2708,"t1":339978.2294,"method":"GET","url":"/fdm.bin","range":"bytes=16530432-16777215","status":206,"sent":246784,"done":true,"start":16530432,"end":16777215}
+{"type":"get","id":22,"t0":339721.2708,"t1":339978.5755,"method":"GET","url":"/fdm.bin","range":"bytes=16530432-16777215","status":206,"sent":246784,"done":true,"start":16530432,"end":16777215}
+{"type":"get","id":16,"t0":339681.5343,"t1":339978.882,"method":"GET","url":"/fdm.bin","range":"bytes=15691776-16777215","status":206,"sent":327680,"done":false,"start":15691776,"end":16777215}
+{"type":"get","id":19,"t0":339715.3804,"t1":340009.043,"method":"GET","url":"/fdm.bin","range":"bytes=14877696-15149055","status":206,"sent":271360,"done":true,"start":14877696,"end":15149055}
+{"type":"get","id":19,"t0":339715.3804,"t1":340009.677,"method":"GET","url":"/fdm.bin","range":"bytes=14877696-15149055","status":206,"sent":271360,"done":true,"start":14877696,"end":15149055}
+{"type":"get","id":20,"t0":339717.4788,"t1":340010.0596,"method":"GET","url":"/fdm.bin","range":"bytes=15987712-16250879","status":206,"sent":263168,"done":true,"start":15987712,"end":16250879}
+{"type":"get","id":20,"t0":339717.4788,"t1":340010.4011,"method":"GET","url":"/fdm.bin","range":"bytes=15987712-16250879","status":206,"sent":263168,"done":true,"start":15987712,"end":16250879}
+```
