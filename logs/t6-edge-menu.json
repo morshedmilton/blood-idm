@@ -33,7 +33,7 @@
       "shot": {
         "screenshot": "logs\\tester-shots-edge\\menu-after-popup-ready.png",
         "crop": "logs\\tester-shots-edge\\menu-after-popup-ready-crop.png",
-        "capture": "captured E:\\! Don't Sleep\\Blood IDM\\logs\\tester-shots-edge\\menu-after-popup-ready.png 1536x864",
+        "capture": "captured <repo>\\logs\\tester-shots-edge\\menu-after-popup-ready.png 1536x864",
         "cropLines": [
           "want to allow public and private",
           "ks to access this app?",
@@ -91,7 +91,7 @@
   "nmh": {
     "key": "HKCU\\Software\\Microsoft\\Edge\\NativeMessagingHosts\\com.bloodidm.nmh",
     "manifest": "tests\\fixtures\\tester-v04\\nmh\\com.bloodidm.nmh.chrome.json",
-    "manifestPath": "E:\\! Don't Sleep\\Blood IDM\\build\\blood-nmh-v04-start.exe",
+    "manifestPath": "<repo>\\build\\blood-nmh-v04-start.exe",
     "previous": {
       "existed": true,
       "value": "C:\\Program Files\\Blood IDM\\nmh\\manifests\\com.bloodidm.nmh.chrome.json",
