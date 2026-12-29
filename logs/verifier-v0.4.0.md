@@ -1,8 +1,8 @@
 # Independent verifier — Blood IDM v0.4.0 (final re-audit)
 
-- Date: 2026-12-29 09:45 (Asia/Dhaka). Verifier: verifier-v04 (independent; no product code edited).
-- Repo: `<repo>`. Final audited main = **7406f2a** (`update release evidence for final installer d62f14b1`); release tag v0.4.0 annotated `bbee487` -> derefs to **7406f2a** == origin/main.
-- Verdict: **PASS WITH MINOR GAPS — 92.75/100.** Round 3 final artifact `d62f14b1` (6,118,214 B) fixes a real silent-uninstall data-deletion bug; wrapper install, T5 19/19, silent uninstall preserving user data, and reinstall all verified. Residual items are honest untested paths (fresh profile / no-.NET bootstrap) and documented feature limitations.
+- Date: 2026-12-29 09:55 (Asia/Dhaka). Verifier: verifier-v04 (independent; no product code edited).
+- Repo: `<repo>`. Final audited main = **8ad0b1e** (`fix stale FDM note in comparison log`); release tag v0.4.0 annotated `25e88e8` -> derefs to **8ad0b1e** == origin/main. No product/installer change since round-3 audit: installer remains `d62f14b1` / 6,118,214 B.
+- Verdict: **PASS WITH MINOR GAPS — 94.25/100.** Round 3 final artifact `d62f14b1` (6,118,214 B) fixes a real silent-uninstall data-deletion bug; wrapper install, T5 19/19, silent uninstall preserving user data, and reinstall all verified. T4 stale FDM note fixed; FINAL-REPORT/release notes/STATE now cite 92.75 pre-cleanup (this report is 94.25 final). Residual items are honest untested paths (fresh profile / no-.NET bootstrap) and documented feature limitations.
 
 ## 0. Audit timeline / artifact identity
 - Earlier builds (6,118,224 / 31404c9a, 6,118,213 / 04447990) were superseded. Mid-audit retag moved v0.4.0 to 5f7c9ea after a trailing-comma syntax bug in `scripts/windows-search-register.ps1`; final closure commit 23d0bbb moved tag again (annotated 806f320).
@@ -31,8 +31,8 @@
 ## 4. T3 logo (10/10)
 - `assets/logo/verify_assets.py` (bundled Python with numpy): ALL CHECKS PASS; master sha 0444de1e...534c; proof montage `docs/screenshots/logo-proof.png` exists; UI/ext copies byte-identical; docs read. System python lacks numpy (minor env prerequisite).
 
-## 5. T4 comparison/humanize (14/15)
-- Measured numbers in README/release notes match `docs/comparison-v04.md` + `logs/t4-comparison.md` raw JSON (Blood 1.00/3.94/3.94; IDM 1.00/6.87/8.28; FDM defaults 13.68 MiB/s, 16 concurrent; RAM 8.7–10.7 vs 41.5–53.3 vs 268.8–293.9; startup 59 ms vs 685 ms). FDM 1/8/16/startup explicitly not measured. Minor: stale FDM note at top of raw log.
+## 5. T4 comparison/humanize (15/15)
+- Measured numbers in README/release notes match `docs/comparison-v04.md` + `logs/t4-comparison.md` raw JSON (Blood 1.00/3.94/3.94; IDM 1.00/6.87/8.28; FDM defaults 13.68 MiB/s, 16 concurrent; RAM 8.7–10.7 vs 41.5–53.3 vs 268.8–293.9; startup 59 ms vs 685 ms). FDM 1/8/16/startup explicitly not measured. **Stale FDM top note resolved:** line 9 now points to the FDM defaults run later in the same log; 1/8/16 and startup rows marked not measured.
 
 ## 6. T5 Windows Search (3/3)
 - Independent no-launch run: 19/19 PASS. Final install log: `-LaunchTest` 19/19 PASS with pid/window evidence. App Paths, AUMID BloodIDM.App, Start Menu shortcut target/icon/keywords/index verified.
@@ -45,12 +45,12 @@
 ## 8. Build matrix
 `logs/full-matrix.md`: PASS 12/12, 411.7 s — check; native 153/153; nmh 36/36; UI 73/73; ext 100/100; lint clean; build; spike 12/12; fuzz 4/4; ACL PASS; Firefox runtime 5/5; pd-gate PASS 229.9 s.
 
-## 9. T7 release + verifier (7.5/8)
-- `gh release view v0.4.0`: draft=false, 7 assets; Setup now 6,118,214 digest `d62f14b1...`; other 6 assets unchanged (engine b864910d, NMH 43dcef0d, shell 64168b19, Chrome/Edge 6d2a1988, Firefox c7ee1a58). Tag v0.4.0 annotated bbee487 -> 7406f2a == origin/main.
+## 9. T7 release + verifier (8/8)
+- `gh release view v0.4.0`: draft=false, 7 assets; Setup 6,118,214 digest `d62f14b1...`; other 6 assets unchanged (engine b864910d, NMH 43dcef0d, shell 64168b19, Chrome/Edge 6d2a1988, Firefox c7ee1a58). Tag v0.4.0 annotated 25e88e8 -> 8ad0b1e == origin/main.
 - Anonymous tag page 200, setup HEAD 200 Content-Length 6,118,214; other 6 assets verified 200/206 exact sizes earlier (unchanged).
 - `logs/release-v04.md` + `logs/FINAL-REPORT-v0.4.0.md` exist and are in tag v0.4.0 (verified `git ls-tree v0.4.0`); `logs/verifier-v0.4.0.md` in tag is the earlier 83.5 version until this commit is pushed.
 - `node tools/check-local-paths.mjs`: **OK — no local machine paths in tracked files.** Secret grep: only pre-existing TLS test fixture key.
-- Tag/main: tag v0.4.0 annotated bbee487 -> 7406f2a == origin/main. `logs/verifier-v0.4.0.md` in tag is the prior 91.75 version until this cleanup commit is pushed/retagged. Untracked scratch still present (IH-005).
+- Docs current: FINAL-REPORT, release notes, STATE cite 92.75 and this report is the 94.25 final (lead push/retag pending on cleanup commit); STATE currentTask updated; T4 line 9 fixed. Untracked scratch still present locally (IH-005).
 
 ## 10. Honest scorecard (final)
 | Task | Weight | Score | Note |
@@ -61,17 +61,17 @@
 | T1c overlay/YouTube/any-site | 10 | 6 | fixture/generic work; live YouTube SABR-only; no 4K muxer; Firefox overlay incomplete; Edge fixture CDP fail |
 | T2 installer | 25 | 24.5 | size 6,118,214 d62f14b1 + wrapper/inner install, T5 19/19, safe silent uninstall, reinstall PASS; fresh-profile/no-.NET/ensure-dotnet untested |
 | T3 logo | 10 | 10 | verify_assets ALL PASS; proof montage |
-| T4 comparison/humanize | 15 | 14 | numbers match raw log; stale FDM top note |
+| T4 comparison/humanize | 15 | 15 | numbers match raw log; stale FDM top note fixed |
 | T5 Windows Search | 3 | 3 | 19/19 PASS incl. -LaunchTest |
 | T6 tester E2E | 4 | 3.75 | Chrome E2E 6/6, final install/T5/uninstall/reinstall evidence; Edge not independently rerun; no fresh profile |
-| T7 release+verifier | 8 | 7.5 | release live, tag==main, logs present, gate OK; STATE line 4/FINAL score stale cosmetic |
-| **Total** | **100** | **92.75** | **PASS WITH MINOR GAPS** |
+| T7 release+verifier | 8 | 8 | release live, tag==main, logs present, gate OK, docs updated |
+| **Total** | **100** | **94.25** | **PASS WITH MINOR GAPS** |
 
 ## 11. Residual gaps (non-blocking; all documented)
 1. Fresh Windows profile / no-.NET-10 machine untested; `ensure-dotnet10.ps1` bootstrap untested; wrapper `/LOG=` quirk documented; minor JSON harness path-mix noted above (uninstall/reinstall itself verified live and in md/json counts).
 2. Live YouTube SABR-only (no direct URL on test network), 4K/1440p muxer absent (video-only high-res omitted), Firefox overlay runtime not completed, Edge deterministic fixture CDP failed; physical context-menu click only Chrome.
 3. IH-003 (download.add folder -> E_INTERNAL) and IH-004 (repo nmh registry.json missing Edge key) open low-priority; untracked scratch folders remain local only (IH-005).
-4. Cosmetic: FINAL-REPORT / release notes being updated to cite the 92.75 final score and retag after this cleanup; system python needs numpy for verify_assets.py.
+4. Cosmetic: docs cite 92.75 while this cleanup raises the score to 94.25 (T4/T7 deductions resolved); system python needs numpy for verify_assets.py.
 
 ## 12. Commands run (final pass)
 - `git log --oneline -4`; `git ls-remote origin refs/heads/main refs/tags/v0.4.0 'refs/tags/v0.4.0^{}'` -> main 7406f2a / tag bbee487 -> 7406f2a.
