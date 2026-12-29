@@ -9,6 +9,7 @@ import {
   MAX_SILENT_VIDEO_HEIGHT,
 } from '../src/core/youtube-format.js';
 import { validateContentMessage } from '../src/core/protocol.js';
+import { isSabrMediaUrl } from '../src/core/media-kind.js';
 
 const U = (n) => 'https://rr1---sn-test.googlevideo.com/videoplayback?id=' + n + '&expire=9999999999';
 
@@ -126,6 +127,28 @@ test('codec, size and host helpers', () => {
   assert.equal(formatBytes(282209171), '269 MB');
   for (const host of ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtube-nocookie.com', 'www.youtube-nocookie.com']) assert.equal(isYouTubeHost(host), true);
   for (const host of ['notyoutube.com', 'youtube.com.evil.test', 'example.com', '']) assert.equal(isYouTubeHost(host), false);
+});
+
+test('SABR-only YouTube response is reported honestly and SABR URLs are never sniffed', () => {
+  const listing = buildYouTubeListing({
+    videoDetails: { videoId: 'aqz-KE-bpKQ', title: 'Big Buck Bunny' },
+    playabilityStatus: { status: 'OK' },
+    streamingData: {
+      serverAbr: true,
+      formats: [],
+      adaptiveFormats: [
+        { itag: 315, mimeType: 'video/webm; codecs="vp9"', bitrate: 26529656, height: 2160, qualityLabel: '2160p60' },
+        { itag: 140, mimeType: 'audio/mp4; codecs="mp4a.40.2"', bitrate: 130992 },
+      ],
+    },
+  });
+  assert.deepEqual(listing.groups, []);
+  assert.match(listing.notes[0], /SABR streaming protocol/);
+  assert.match(listing.notes[0], /no direct download URL/);
+  assert.equal(isSabrMediaUrl('https://rr1---sn-test.googlevideo.com/videoplayback?expire=1&sabr=1&rqh=1&sig=abc'), true);
+  assert.equal(isSabrMediaUrl('https://rr1---sn-test.googlevideo.com/videoplayback?id=1&itag=140'), false);
+  assert.equal(isSabrMediaUrl('https://example.com/videoplayback?sabr=1'), false);
+  assert.equal(isSabrMediaUrl('not a url'), false);
 });
 
 test('content overlay messages: URL, filename and payload validation', () => {

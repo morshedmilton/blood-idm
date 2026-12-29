@@ -252,6 +252,7 @@ function sanitizeOverlayPayload(p) {
     const arr = (v) => (Array.isArray(v) ? v.slice(0, 96).map(sanitizeOverlayFormat).filter(Boolean) : []);
     out.streamingData = {
       isLive: p.streamingData.isLive === true,
+      serverAbr: p.streamingData.serverAbr === true,
       formats: arr(p.streamingData.formats),
       adaptiveFormats: arr(p.streamingData.adaptiveFormats),
     };

@@ -1,0 +1,138 @@
+{
+  "startedAt": "2026-12-29T00:02:33.369Z",
+  "browser": "edge",
+  "command": "node tests/overlay-e2e.mjs --browser=edge --only=youtube,generic",
+  "engine": {
+    "path": "E:\\! Don't Sleep\\Blood IDM\\build\\BloodIDM.exe",
+    "sha256": "b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9",
+    "bytes": 2621440,
+    "port": 58386,
+    "pid": 30892
+  },
+  "checks": {
+    "youtube": {
+      "name": "youtube",
+      "url": "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
+      "checks": {
+        "noFakeMp3": true,
+        "noBroken4kButton": true,
+        "honestOutcome": true
+      },
+      "icon": {
+        "found": true,
+        "i": 0,
+        "video": {
+          "x": 16,
+          "y": -413,
+          "w": 854,
+          "h": 481
+        },
+        "icon": {
+          "x": 24,
+          "y": 6,
+          "w": 34,
+          "h": 34
+        },
+        "src": "blob:https://www.youtube.com/189c4de3-20fd-4c64-9e36-6246fb95dd1c",
+        "insideVideo": true
+      },
+      "screenshotIcon": "tests/fixtures/overlay-evidence/edge-youtube-icon.png",
+      "hit": "DIV|HOST|",
+      "panel": {
+        "hidden": false,
+        "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film",
+        "labels": [],
+        "note": "YouTube is delivering this video through its SABR streaming protocol; no direct download URL is exposed to the page. Direct video and audio downloads are unavailable for this video.",
+        "status": ""
+      },
+      "screenshotMenu": "tests/fixtures/overlay-evidence/edge-youtube-menu.png",
+      "screenshotEnd": "tests/fixtures/overlay-evidence/edge-youtube-end.png"
+    },
+    "generic": {
+      "name": "generic",
+      "url": "https://www.w3schools.com/html/html5_video.asp",
+      "checks": {
+        "videoListed": true,
+        "honestStreamNote": true,
+        "downloadComplete": true,
+        "downloadPlayable": true,
+        "hashMatchesReference": true
+      },
+      "icon": {
+        "found": true,
+        "i": 0,
+        "video": {
+          "x": 349.90625,
+          "y": 328.03125,
+          "w": 600,
+          "h": 150
+        },
+        "icon": {
+          "x": 357.90625,
+          "y": 336.03125,
+          "w": 34,
+          "h": 34
+        },
+        "src": "https://www.w3schools.com/html/mov_bbb.mp4",
+        "insideVideo": true
+      },
+      "screenshotIcon": "tests/fixtures/overlay-evidence/edge-generic-icon.png",
+      "panel": {
+        "hidden": false,
+        "title": "HTML Video",
+        "labels": [
+          "Video — mov_bbb.mp4",
+          "Video — mov_bbb.ogg"
+        ],
+        "note": "",
+        "status": ""
+      },
+      "screenshotMenu": "tests/fixtures/overlay-evidence/edge-generic-menu.png",
+      "download": {
+        "label": "Video — mov_bbb.mp4",
+        "status": "Started in Blood IDM — job 1",
+        "jobId": "1",
+        "job": {
+          "state": "complete",
+          "bytesDone": 788493,
+          "bytesTotal": 788493,
+          "error": null
+        },
+        "files": [
+          {
+            "file": ".\\tests\\fixtures\\overlay-run\\edge\\Downloads\\BloodIDM\\Video\\mov_bbb.mp4",
+            "bytes": 788493,
+            "sha256": "3bb938fb70049e3e45f533b37ccae995ae96516e04c2f35b0c1142e47b2a39c1",
+            "probe": {
+              "exit": 0,
+              "streams": [
+                "video:h264",
+                "audio:aac",
+                "audio:aac",
+                "data:bin_data"
+              ],
+              "format": "mov,mp4,m4a,3gp,3g2,mj2",
+              "stderr": ""
+            }
+          }
+        ],
+        "reference": {
+          "bytes": 788493,
+          "sha256": "3bb938fb70049e3e45f533b37ccae995ae96516e04c2f35b0c1142e47b2a39c1",
+          "status": 200
+        }
+      },
+      "screenshotEnd": "tests/fixtures/overlay-evidence/edge-generic-end.png"
+    }
+  },
+  "errors": [],
+  "extension": {
+    "path": ".\\ext\\dist\\chrome",
+    "manifestSha256": "6c8893414b37024c14e9a420e480d52739103af2da3a09b2a38b60ffecf5743e"
+  },
+  "browserPort": "58387",
+  "browserVersion": "Edg/159.0.4402.78",
+  "extensionId": "caggjiglglibaojhnehgfphmopcmapab",
+  "finishedAt": "2026-12-29T00:02:48.510Z",
+  "pass": true
+}

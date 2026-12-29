@@ -140,16 +140,18 @@ function buildItem(f, kind, opts) {
 
 function pickFormats(payload) {
   const sd = payload && typeof payload === 'object' && payload.streamingData && typeof payload.streamingData === 'object' ? payload.streamingData : null;
-  if (!sd) return { muxed: [], video: [], audio: [], cipherSkipped: 0, live: false };
+  if (!sd) return { muxed: [], video: [], audio: [], cipherSkipped: 0, missingUrl: 0, sabr: false, live: false };
   const list = (arr) => (Array.isArray(arr) ? arr.slice(0, MAX_PAYLOAD_FORMATS) : []);
   const muxed = [];
   const video = [];
   const audio = [];
   let cipherSkipped = 0;
+  let missingUrl = 0;
   const add = (f, kind) => {
     if (!f || typeof f !== 'object') return;
     if (typeof f.url !== 'string' || !handoffAllowed(f.url)) {
       if (typeof f.signatureCipher === 'string' && f.signatureCipher.length > 0) cipherSkipped += 1;
+      else missingUrl += 1;
       return;
     }
     const item = { f, kind };
@@ -169,7 +171,11 @@ function pickFormats(payload) {
     if (mime.type === 'audio') add(f, 'audio');
     else if (mime.type === 'video') add(f, 'video');
   }
-  return { muxed, video, audio, cipherSkipped, live: sd.isLive === true || payload.isLive === true };
+  return {
+    muxed, video, audio, cipherSkipped, missingUrl,
+    sabr: sd.serverAbr === true,
+    live: sd.isLive === true || payload.isLive === true,
+  };
 }
 
 function dedupe(items) {
@@ -204,7 +210,8 @@ export function buildYouTubeListing(payload, { pageTitle = '' } = {}) {
     return { ok: true, videoId, title, groups: [], notes: ['Live streams cannot be downloaded by this build.'] };
   }
   if (picked.muxed.length === 0 && picked.video.length === 0 && picked.audio.length === 0) {
-    if (picked.cipherSkipped > 0) notes.push('This video only exposes signature-protected streams; no direct format is available.');
+    if (picked.sabr || picked.missingUrl > 0) notes.push('YouTube is delivering this video through its SABR streaming protocol; no direct download URL is exposed to the page. Direct video and audio downloads are unavailable for this video.');
+    else if (picked.cipherSkipped > 0) notes.push('This video only exposes signature-protected streams; no direct format is available.');
     else notes.push('This page offers no downloadable streams (it may be live, DRM-protected or members-only).');
     return { ok: true, videoId, title, groups: [], notes };
   }
@@ -239,6 +246,9 @@ export function buildYouTubeListing(payload, { pageTitle = '' } = {}) {
   }
   if (picked.cipherSkipped > 0) {
     notes.push(picked.cipherSkipped + ' format(s) use signature protection and were skipped.');
+  }
+  if (picked.sabr || picked.missingUrl > 0) {
+    notes.push('Some formats use YouTube\'s SABR streaming protocol and have no direct URL; only the direct formats above are listed.');
   }
   return { ok: true, videoId, title, groups, notes };
 }

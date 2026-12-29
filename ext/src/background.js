@@ -6,7 +6,7 @@ import { api, isFirefox } from './platform.js';
 import { createNmhClient } from './nmh-client.js';
 import { createTakeover } from './core/takeover.js';
 import { createMediaStore } from './core/media-store.js';
-import { classifyCandidate } from './core/media-kind.js';
+import { classifyCandidate, isSabrMediaUrl } from './core/media-kind.js';
 import { buildMediaFoundParams, buildMediaDownloadRecord } from './core/media.js';
 import { buildYouTubeListing } from './core/youtube-format.js';
 import { buildHandoffRecord } from './core/handoff.js';
@@ -295,6 +295,7 @@ async function flushAllMedia() {
 
 async function addMediaCandidate(tabId, pageUrl, cand) {
   if (!isHttpUrl(pageUrl)) return null;
+  if (isSabrMediaUrl(cand.url)) return null;
   const kind = classifyCandidate({
     url: cand.url,
     contentType: cand.contentType || cand.mime || '',

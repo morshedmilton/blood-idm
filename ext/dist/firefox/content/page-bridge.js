@@ -52,6 +52,7 @@
       } : null,
       streamingData: sd ? {
         isLive: sd.isLive === true,
+        serverAbr: typeof sd.serverAbrStreamingUrl === 'string' && sd.serverAbrStreamingUrl.length > 0,
         formats: (Array.isArray(sd.formats) ? sd.formats : []).slice(0, MAX_FORMATS).map(compactFormat).filter(Boolean),
         adaptiveFormats: (Array.isArray(sd.adaptiveFormats) ? sd.adaptiveFormats : []).slice(0, MAX_FORMATS).map(compactFormat).filter(Boolean)
       } : null
