@@ -9,11 +9,11 @@
   },
   "shortcuts": [],
   "expected": {
-    "nmh": "43dcef0d13618b254f156ff1251a2bbb0b2aa4d753ccc36ea4119d80a0a6c30c",
     "engine": "b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9",
-    "wv2": "dd047a017443d2464760e48a135908e95a87d4b2a08e12e2b60ce54d94596044",
+    "nmh": "43dcef0d13618b254f156ff1251a2bbb0b2aa4d753ccc36ea4119d80a0a6c30c",
     "shell": "64168b19e3def1d4e4f9727823d5df9e175937f31be15cdf8703e40e35917d50",
-    "searchScript": "c951cdfcb5a6d21309255c4f90fbf013963b6418fa16471fba50aa6670f40a5e"
+    "wv2": "dd047a017443d2464760e48a135908e95a87d4b2a08e12e2b60ce54d94596044",
+    "searchScript": "5076542d0b1100c19edd36e713b4c8c3872aa6d91071099884aac2d422dc6237"
   },
   "filesMatch": true,
   "note": "final artifact wrapper hash verified; inner build/BloodIDM-Setup-0.4.0-inner.exe run directly (wrapper runas prompt did not complete non-interactively) exited 0 and installed all files; verification below after inner install.",
@@ -30,33 +30,26 @@
     }
   ],
   "installer": {
-    "bytes": 6118213,
-    "sha256": "044479909aa4fddaec8682abfdfc6ed18ebb3efb0b824dbb83d80c947192d6ce"
+    "bytes": 6118206,
+    "sha256": "2e625e90ab4c62887f35dfaceec8813d2faf6f501a7206d9eb0c1498ea02f17c"
   },
   "installed": {
-    "nmh": "43dcef0d13618b254f156ff1251a2bbb0b2aa4d753ccc36ea4119d80a0a6c30c",
     "engine": "b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9",
-    "wv2": "dd047a017443d2464760e48a135908e95a87d4b2a08e12e2b60ce54d94596044",
+    "nmh": "43dcef0d13618b254f156ff1251a2bbb0b2aa4d753ccc36ea4119d80a0a6c30c",
     "shell": "64168b19e3def1d4e4f9727823d5df9e175937f31be15cdf8703e40e35917d50",
-    "searchScript": "c951cdfcb5a6d21309255c4f90fbf013963b6418fa16471fba50aa6670f40a5e"
-  },
-  "t5EarlierInstallPass": {
-    "artifact": "120e1be7-era installed state",
-    "result": "19/19 PASS, 0 failures",
-    "launchPid": 34780,
-    "window": "Blood IDM",
-    "shellWsMB": 75.4,
-    "shellPmMB": 16.6
+    "wv2": "dd047a017443d2464760e48a135908e95a87d4b2a08e12e2b60ce54d94596044",
+    "searchScript": "5076542d0b1100c19edd36e713b4c8c3872aa6d91071099884aac2d422dc6237"
   },
   "t5AfterFinalInstall": {
-    "exit": 1,
-    "result": "3 failures: shortcut present in Windows Search index (index query null), launch via shortcut produced process, launched host has a window; target/icon/AUMID checks pass",
-    "note": "re-run after 07:35 shortcut recreation; not claimed as pass"
+    "exit": 0,
+    "result": "19/19 PASS, 0 failures",
+    "launchPid": 17124,
+    "window": "Blood IDM",
+    "note": "after running installed windows-search-register.ps1 (lead flow) with normal session environment"
   },
   "innerInstall": {
     "path": "build/BloodIDM-Setup-0.4.0-inner.exe",
-    "exitCode": 0,
-    "note": "wrapper runas elevation did not complete non-interactively; inner installer installed the frozen payload"
+    "exitCode": 0
   },
   "finalArtifactFrozen": true
 }
