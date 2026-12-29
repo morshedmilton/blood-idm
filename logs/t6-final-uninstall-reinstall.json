@@ -1,0 +1,82 @@
+﻿{
+    "reinstall":  {
+                      "wrapperDetected":  true,
+                      "waitedSeconds":  1
+                  },
+    "uninstallerExists":  true,
+    "installedHashes":  {
+                            "blood-nmh.exe":  "43dcef0d13618b254f156ff1251a2bbb0b2aa4d753ccc36ea4119d80a0a6c30c",
+                            "BloodIDM.exe":  "b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9",
+                            "scripts\\windows-search-register.ps1":  "5076542d0b1100c19edd36e713b4c8c3872aa6d91071099884aac2d422dc6237",
+                            "BloodIDM-Shell.exe":  "64168b19e3def1d4e4f9727823d5df9e175937f31be15cdf8703e40e35917d50",
+                            "WebView2Loader.dll":  "dd047a017443d2464760e48a135908e95a87d4b2a08e12e2b60ce54d94596044"
+                        },
+    "startedAt":  "2026-12-29T03:31:35.4421946Z",
+    "afterReinstall":  {
+                           "appPaths":  true,
+                           "markerStill":  true,
+                           "shell":  true,
+                           "appDir":  true,
+                           "startMenu":  true,
+                           "aumid":  true,
+                           "dataDir":  true
+                       },
+    "expectedHashes":  {
+                           "blood-nmh.exe":  "43dcef0d13618b254f156ff1251a2bbb0b2aa4d753ccc36ea4119d80a0a6c30c",
+                           "BloodIDM.exe":  "b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9",
+                           "scripts\\windows-search-register.ps1":  "5076542d0b1100c19edd36e713b4c8c3872aa6d91071099884aac2d422dc6237",
+                           "BloodIDM-Shell.exe":  "64168b19e3def1d4e4f9727823d5df9e175937f31be15cdf8703e40e35917d50",
+                           "WebView2Loader.dll":  "dd047a017443d2464760e48a135908e95a87d4b2a08e12e2b60ce54d94596044"
+                       },
+    "afterUninstall":  {
+                           "appPaths":  false,
+                           "aumid":  false,
+                           "publicDesktop":  false,
+                           "appDir":  false,
+                           "startMenu":  false,
+                           "dataDir":  true
+                       },
+    "finishedAt":  "2026-12-29T03:31:48.8081592Z",
+    "uninstallExit":  0,
+    "dataAfterUninstall":  {
+                               "tmp":  true,
+                               "WebView2":  true,
+                               "tester-uninstall-marker.txt":  {
+                                                                   "sha":  "3f78ffc21ded88d14c5731220946c5e56fa77a1f7b8f2b474ac842ba01880ec2",
+                                                                   "same":  true,
+                                                                   "exists":  true
+                                                               },
+                               "fileCount":  206,
+                               "api.json":  {
+                                                "sha":  "9446c8283f83e0f427e21cc15584ca30d0944cda727d5537b6dca21f7b8adc7d",
+                                                "same":  true,
+                                                "exists":  true
+                                            },
+                               "shell.log":  {
+                                                 "sha":  "a5327531de5b71be88f5f55b802491da9aef1a6c1284910fc7366eb192762c9f",
+                                                 "same":  true,
+                                                 "exists":  true
+                                             }
+                           },
+    "dataBefore":  {
+                       "tmp":  true,
+                       "WebView2":  true,
+                       "tester-uninstall-marker.txt":  {
+                                                           "sha":  "3f78ffc21ded88d14c5731220946c5e56fa77a1f7b8f2b474ac842ba01880ec2",
+                                                           "exists":  true
+                                                       },
+                       "fileCount":  206,
+                       "api.json":  {
+                                        "sha":  "9446c8283f83e0f427e21cc15584ca30d0944cda727d5537b6dca21f7b8adc7d",
+                                        "exists":  true
+                                    },
+                       "shell.log":  {
+                                         "sha":  "a5327531de5b71be88f5f55b802491da9aef1a6c1284910fc7366eb192762c9f",
+                                         "exists":  true
+                                     }
+                   },
+    "installer":  {
+                      "bytes":  6118214,
+                      "sha256":  "d62f14b12adf8e0cb3d77ab197a35b552e41e427fe74f8330295b325ae48eef5"
+                  }
+}

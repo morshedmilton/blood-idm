@@ -30,8 +30,9 @@
     }
   ],
   "installer": {
-    "bytes": 6118206,
-    "sha256": "2e625e90ab4c62887f35dfaceec8813d2faf6f501a7206d9eb0c1498ea02f17c"
+    "bytes": 6118214,
+    "sha256": "d62f14b12adf8e0cb3d77ab197a35b552e41e427fe74f8330295b325ae48eef5",
+    "innerBytes": 6111030
   },
   "installed": {
     "engine": "b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9",
@@ -47,9 +48,54 @@
     "window": "Blood IDM",
     "note": "after running installed windows-search-register.ps1 (lead flow) with normal session environment"
   },
-  "innerInstall": {
-    "path": "build/BloodIDM-Setup-0.4.0-inner.exe",
-    "exitCode": 0
+  "finalArtifactFrozen": true,
+  "installLocation": "C:\\Program Files\\Blood IDM",
+  "t5": {
+    "preUninstall": "19/19 PASS, 0 failures (launch pid 35680, window Blood IDM)",
+    "postReinstall": "19/19 PASS, 0 failures (launch pid 37244, window Blood IDM)"
   },
-  "finalArtifactFrozen": true
+  "uninstallReinstall": {
+    "uninstallExit": 0,
+    "removed": {
+      "appPaths": false,
+      "aumid": false,
+      "publicDesktop": false,
+      "appDir": false,
+      "startMenu": false,
+      "dataDir": true
+    },
+    "dataPreserved": {
+      "tmp": true,
+      "WebView2": true,
+      "tester-uninstall-marker.txt": {
+        "sha": "3f78ffc21ded88d14c5731220946c5e56fa77a1f7b8f2b474ac842ba01880ec2",
+        "same": true,
+        "exists": true
+      },
+      "fileCount": 206,
+      "api.json": {
+        "sha": "9446c8283f83e0f427e21cc15584ca30d0944cda727d5537b6dca21f7b8adc7d",
+        "same": true,
+        "exists": true
+      },
+      "shell.log": {
+        "sha": "a5327531de5b71be88f5f55b802491da9aef1a6c1284910fc7366eb192762c9f",
+        "same": true,
+        "exists": true
+      }
+    },
+    "dataFileCountBefore": 206,
+    "reinstallWrapperDetected": true,
+    "reinstallWaitedSeconds": 1,
+    "afterReinstall": {
+      "appPaths": true,
+      "markerStill": true,
+      "shell": true,
+      "appDir": true,
+      "startMenu": true,
+      "aumid": true,
+      "dataDir": true
+    },
+    "installedHashesMatchExpected": true
+  }
 }
