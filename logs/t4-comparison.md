@@ -970,3 +970,5 @@ main().catch((e) => { console.error("FAIL", e && e.stack || e); try { server.clo
 
 Derived relative to engine-stdout .576: engine-ready +132 ms, tray +308 ms, acrylic +315 ms, WebView2 ready +1,011 ms, navigation done +1,118 ms. Not a process-spawn cold start.
 
+## FDM matched-connection measurement attempt (2026-12-29 08:26-08:52 local, goal round): FDM 6.38.0.7290 was reinstalled from the cached official installer (same SHA-256 f9910b89...), its sqlite setting `MaxConnectionsPerServer` was changed from default 15 to 1, a fixture was started on port 18091 and the Add download dialog was driven to the Download button. The lead stopped the run at the time-box and ordered abort before the 1-connection leg completed; no FDM 1/8/16 or startup numbers were produced. FDM was uninstalled again (unins000.exe /VERYSILENT, exit 0), AppData\Local\Softdeluxe and Downloads\fdm.bin removed, no fdm process remains. `dist\BloodIDM-Setup-0.4.0.exe` was not touched (still 6,118,206 B, SHA-256 2e625e90ab4c62887f35dfaceec8813d2faf6f501a7206d9eb0c1498ea02f17c). FDM rows stay "not measured" except the earlier defaults row.
+
