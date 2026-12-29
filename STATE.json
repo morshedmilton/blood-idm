@@ -1,7 +1,7 @@
 {
   "project": "blood-idm",
   "phase": "v0.4.0-public",
-  "currentTask": "v0.4.0 final artifact d62f14b1 — verifier final PASS WITH MINOR GAPS 94.25/100",
+  "currentTask": "v0.4.0 final artifact d62f14b1 — verifier final PASS WITH MINOR GAPS 94.9/100",
   "gates": {
     "P0": "done",
     "PA": "done",
@@ -191,7 +191,7 @@
       "T4": "done",
       "T5": "done",
       "T6": "done (PASS with documented limitations)",
-      "T7": "done (release live final d62f14b1; verifier PASS WITH MINOR GAPS 94.25/100)"
+      "T7": "done (release live final d62f14b1; verifier PASS WITH MINOR GAPS 94.9/100)"
     },
     "addendum": "P0 auto-takeover + context menu un-gray + beast-mode issue hunt in force",
     "release": {
@@ -204,7 +204,7 @@
       "installerBytes": 6118214,
       "installerSha256": "d62f14b12adf8e0cb3d77ab197a35b552e41e427fe74f8330295b325ae48eef5"
     },
-    "verifier": "logs/verifier-v0.4.0.md — PASS WITH MINOR GAPS 94.25/100 (final audit d62f14b1)",
+    "verifier": "logs/verifier-v0.4.0.md — PASS WITH MINOR GAPS 94.9/100 (Edge physical menu PASS verified)",
     "finalReport": "logs/FINAL-REPORT-v0.4.0.md"
   },
   "v04Hashes": {

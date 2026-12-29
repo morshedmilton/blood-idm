@@ -9,27 +9,27 @@
 v0.4.0 public release live — installer 6.12 MB (IDM-এর 11.98 MB-এর অনেক ছোট), এক্সটেনশন click-auto-takeover ও right-click menu ঠিক।
 Owner-এর in-app logo সব জায়গায় এক, README humanized + measured comparison, Windows Search থেকে launch, full matrix 12/12 PASS।
 সীমাবদ্ধতা: এই নেটওয়ার্কে live YouTube SABR-only বলে direct download হয়নি; 4K muxer নেই; Firefox overlay runtime ও clean-VM test বাকি।
-Independent verifier-এর final re-audit score 94.25/100 (PASS WITH MINOR GAPS); silent-uninstall data-loss fix সহ final build d62f14b1 যাচাই করা হয়েছে।
+Independent verifier-এর final re-audit score 94.9/100 (PASS WITH MINOR GAPS); silent-uninstall data-loss fix সহ final build d62f14b1 যাচাই করা হয়েছে।
 
-## Scorecard (independent verifier v0.4.0 — 94.25/100 final)
+## Scorecard (independent verifier v0.4.0 — 94.9/100 final)
 
-Verifier report: **PASS WITH MINOR GAPS — 94.25/100** (dated 2026-12-29, audited final build d62f14b1, 6,118,214 B). Breakdown below; round-3 fix details follow.
+Verifier report: **PASS WITH MINOR GAPS — 94.9/100** (dated 2026-12-29, audited final build d62f14b1, 6,118,214 B). Breakdown below; round-3 fix details follow.
 
 | Task | Weight | Verifier | Key evidence / gap |
 |---|---:|---:|---|
 | T0 re-verify v0.3 | 5 | 5/5 | `logs/t0-reverify-v04.md` — 7/7 + 6/6 digests, release pages/assets |
 | T1a auto-takeover | 12 | 12/12 | Chrome 9/9, Edge 2/2, Firefox 3/3, cold-start PASS, `logs/t1a-auto-takeover.md` |
-| T1b context menu | 8 | 7/8 | always enabled + Chrome headed physical click job 985,088 B; Firefox/Edge physical click not exercised |
+| T1b context menu | 8 | 7.5/8 | always enabled + Chrome AND Edge physical right-click click job 985,088 B verified; Firefox physical click not exercised |
 | T1c overlay/YouTube/any-site | 10 | 6/10 | overlay+menu live Chrome/Edge, fixture 360p+audio playable, generic download; live YouTube SABR-only, no 4K muxer, Firefox overlay runtime incomplete, Edge fixture CDP fail — documented |
 | T2 installer <11.98 MB | 25 | 24.5/25 | final build wrapper+inner install exit 0, T5 19/19, silent uninstall preserves data, reinstall pass; fresh profile/no-.NET bootstrap untested |
 | T3 logo unified | 10 | 10/10 | owner in-app logo regenerated everywhere, verify_assets ALL CHECKS PASS, `docs/logo-unification.md` |
 | T4 README humanized + comparison | 15 | 15/15 | measured Blood/IDM/FDM numbers cited; FDM only default-settings run (1/8/16/startup not measured) |
 | T5 Windows Search | 3 | 3/3 | 19/19 PASS incl. launch; AUMID/App Paths/Keywords fixed |
-| T6 independent tester E2E | 4 | 3.75/4 | Chrome E2E 6/6, headed menu, overlay fixture, full matrix 12/12, final install/T5/uninstall/reinstall evidence; Edge not independently rerun, fresh profile not run |
+| T6 independent tester E2E | 4 | 3.9/4 | Chrome E2E 6/6, headed menu, Edge physical menu click PASS, overlay fixture, full matrix 12/12, final install/T5/uninstall/reinstall evidence; no full Edge E2E, fresh profile not run |
 | T7 release + verifier | 8 | 8/8 | release/tag/7 assets/anon 200 verified; logs present, path gate OK; minor cosmetic stale-state items |
-| **Total** | **100** | **94.25** | **PASS WITH MINOR GAPS** |
+| **Total** | **100** | **94.9** | **PASS WITH MINOR GAPS** |
 
-## Round 3 — final artifact d62f14b1 (safe silent uninstall) — verified, final score 94.25
+## Round 3 — final artifact d62f14b1 (safe silent uninstall) — verified, final score 94.9
 
 - Bug found in the 2e625e90 build: `SuppressibleMsgBox(..., MB_YESNO or MB_DEFBUTTON1, IDYES)` returns `IDYES` in silent mode, so `/VERYSILENT /SUPPRESSMSGBOXES` deleted `%LOCALAPPDATA%\BloodIDM` without asking. Confirmed live with the old installed uninstaller.
 - Fix in `installer/bloodidm-v04.iss`: `MB_DEFBUTTON2, IDNO` — interactive prompt defaults to No; silent uninstall keeps user data.
