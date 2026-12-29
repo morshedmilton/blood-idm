@@ -1,10 +1,10 @@
 {
-  "startedAt": "2026-12-28T23:37:34.349Z",
+  "startedAt": "2026-12-29T00:48:24.718Z",
   "command": "node scripts/tester-menu-repro.mjs",
   "ext": {
-    "version": "0.3.0",
-    "manifestSha256": "bb4408591e3c9785b9663ad605a6cf00a8ff4cd04fbf3c966d299271c2e8f41d",
-    "backgroundSha256": "24c7cd6a7d3513df90c3774cf2f799cfecd3869720230045bffdc92627ee02aa",
+    "version": "0.4.0",
+    "manifestSha256": "89fdeba66243358abce9f3a5a87d6a8c0897f5a8389369db9cdd786f121c30ab",
+    "backgroundSha256": "975cc5848dc05e3638e6873c91898bc6289dd257febef2bba4190b025cae0a87",
     "derivedId": "caggjiglglibaojhnehgfphmopcmapab"
   },
   "scenarios": {
@@ -26,7 +26,7 @@
       },
       "foreground": {
         "title": "Tester file links - Google Chrome",
-        "pid": 36644
+        "pid": 19628
       },
       "shot": {
         "screenshot": "logs\\tester-shots\\menu-a1-cold-no-engine.png",
@@ -39,64 +39,59 @@
           "Open link in incognito window",
           "Save link as...",
           "Copy link address",
-          "@ Download with Blood IDM",
+          "@ _ Download with Blood IDM",
           "Inspect"
         ],
         "fullLines": [
-          "Oo",
-          "Application",
-          "Edit",
-          "@dee v",
+          "rat",
+          "O Sion",
+          "GitHub",
+          "1d for",
+          "Qr",
+          "ni",
+          "®@ Free Download",
+          "x",
           "@ aboutblank",
-          "x",
           "@ Tester file links",
-          "x",
-          "+",
           "oO",
           "x",
-          ":",
+          "88",
           "¢",
-          "® 127.0.0.1:49379/page.html",
+          "fo)",
+          "127.0.0.",
           "*",
-          "ao",
-          "© Sign in to Chrome?",
+          "¢",
+          "aA",
           "Action required",
-          "&",
-          "> Plugir]",
+          "8",
+          "9965/page html",
+          "o",
+          "© Sign in to Chrome?",
           "Tester file links",
-          "Plugit",
-          "A Exper",
-          "Autor",
-          "3 Code",
-          "Q Free",
           "Open link in new tab",
-          "& Deskt}",
           "Open link in new window",
-          "83 More",
           "cp",
           "Open link in split view",
           "Open link in incognito window",
-          "Worksp",
-          "© THES|",
-          "Save link a",
-          "Preflic",
+          "Save link as...",
           "Copy link address",
-          "© Defay",
-          "a"
+          "a",
+          "Download with Blood IDM",
+          "Inspect"
         ],
         "menu": {
-          "text": "@ Download with Blood IDM",
+          "text": "@ _ Download with Blood IDM",
           "box": {
-            "left": 246,
-            "top": 372,
-            "right": 453,
-            "bottom": 387
+            "left": 41,
+            "top": 286,
+            "right": 248,
+            "bottom": 315
           },
           "luminance": {
-            "min": 26,
-            "n": 3105,
-            "dark": 2416,
-            "max": 230
+            "min": 23,
+            "n": 6003,
+            "dark": 5150,
+            "max": 231
           }
         }
       }
@@ -119,7 +114,7 @@
       },
       "foreground": {
         "title": "Tester file links - Google Chrome",
-        "pid": 36644
+        "pid": 19628
       },
       "shot": {
         "screenshot": "logs\\tester-shots\\menu-a2-engine-running-no-popup.png",
@@ -132,64 +127,55 @@
           "Open link in incognito window",
           "Save link as...",
           "Copy link address",
-          "@ Download with Blood IDM",
+          "@ _ Download with Blood IDM",
           "Inspect"
         ],
         "fullLines": [
-          "Oo",
-          "Application",
-          "Edit",
-          "@dee v",
+          "rat",
+          "O Sion",
+          "GitHub",
+          "1d for",
+          "Qr",
+          "ni",
+          "®@ Free Download",
+          "x",
           "@ aboutblank",
-          "x",
           "@ Tester file links",
-          "x",
-          "+",
           "oO",
           "x",
-          ":",
+          "88",
           "¢",
-          "® 127.0.0.1:49379/page.html",
-          "*",
-          "a (Q)",
+          "fo)",
+          "127.0.0.",
           "Action required",
-          "&",
-          "> Plugir]",
+          "8",
+          "9965/page html",
+          "a (Q)",
           "Tester file links",
-          "Plugit",
-          "A Exper",
-          "Autor",
-          "3 Code",
-          "Q Free",
           "Open link in new tab",
-          "& Deskt}",
           "Open link in new window",
-          "83 More",
           "cp",
           "Open link in split view",
           "Open link in incognito window",
-          "Worksp",
-          "© THES|",
-          "Save link a",
-          "Preflic",
+          "Save link as...",
           "Copy link address",
-          "© Defay",
           "a",
-          "ith Bi"
+          "Download with Blood IDM",
+          "Inspect"
         ],
         "menu": {
-          "text": "@ Download with Blood IDM",
+          "text": "@ _ Download with Blood IDM",
           "box": {
-            "left": 246,
-            "top": 372,
-            "right": 453,
-            "bottom": 387
+            "left": 41,
+            "top": 286,
+            "right": 248,
+            "bottom": 315
           },
           "luminance": {
-            "min": 26,
-            "n": 3105,
-            "dark": 2416,
-            "max": 230
+            "min": 23,
+            "n": 6003,
+            "dark": 5150,
+            "max": 231
           }
         }
       }
@@ -212,7 +198,7 @@
       },
       "foreground": {
         "title": "Tester file links - Google Chrome",
-        "pid": 36644
+        "pid": 19628
       },
       "shot": {
         "screenshot": "logs\\tester-shots\\menu-a3-after-popup-ready.png",
@@ -225,82 +211,97 @@
           "Open link in incognito window",
           "Save link as...",
           "Copy link address",
-          "@_ Download with Blood IDM",
+          "@ _ Download with Blood IDM",
           "Inspect"
         ],
         "fullLines": [
-          "Oo",
-          "Application",
-          "Edit",
-          "@dee v",
-          "@ aboutblank",
+          "rat",
+          "O Sion",
+          "GitHub",
+          "1d for",
+          "Qr",
+          "ni",
+          "®@ Free Download",
           "x",
-          "@ Tester file links",
           "x",
           "@ Blood IDM",
-          "x",
-          "+",
+          "@ aboutblank",
+          "@ Tester file links",
           "oO",
           "x",
-          "aA",
-          ":",
+          "88",
           "¢",
-          "® 127.0.0.1:49379/page.html",
+          "fo)",
+          "127.0.0.",
           "*",
-          "¢",
-          "a)",
           "Action required",
-          "&",
-          "> Plugir]",
+          "8",
+          "9965/page html",
+          "a (Q)",
           "Tester file links",
-          "Plugit",
-          "A Exper",
-          "Autor",
-          "3 Code",
-          "Q Free",
           "Open link in new tab",
-          "& Deskt}",
           "Open link in new window",
-          "83 More",
           "cp",
           "Open link in split view",
           "Open link in incognito window",
-          "Worksp",
-          "© THES|",
-          "Save link a",
-          "Preflic"
+          "Save link as...",
+          "Copy link address",
+          "a",
+          "Download with Blood IDM",
+          "Inspect"
         ],
         "menu": {
-          "text": "@_ Download with Blood IDM",
+          "text": "@ _ Download with Blood IDM",
           "box": {
-            "left": 246,
-            "top": 372,
-            "right": 453,
-            "bottom": 387
+            "left": 41,
+            "top": 286,
+            "right": 248,
+            "bottom": 315
           },
           "luminance": {
-            "min": 26,
-            "n": 3105,
-            "dark": 2255,
-            "max": 230
+            "min": 23,
+            "n": 6003,
+            "dark": 5150,
+            "max": 231
           }
         }
       }
     },
     "a3_menu_click": {
       "menuClick": {
-        "cx": 350,
-        "cy": 380
+        "cx": 948,
+        "cy": 615,
+        "box": {
+          "left": 41,
+          "top": 286,
+          "right": 248,
+          "bottom": 315
+        },
+        "clickPoint": {
+          "x": 817,
+          "y": 328,
+          "meta": {
+            "x": 653.6000366210938,
+            "y": 262.27499771118164,
+            "dpr": 1.25,
+            "screenX": 70,
+            "screenY": 50,
+            "outerW": 1182,
+            "outerH": 802,
+            "innerW": 1167,
+            "innerH": 707
+          }
+        }
       },
       "jobs": [
         {
           "id": "1",
-          "state": "downloading",
-          "url": "https://release-assets.githubusercontent.com/github-production-release-asset/212613049/ac98b5b4-4cbb-427d-a0d6-5c4f3f3b971b?sp=r&sv=2018-11-09&sr=b&spr=https&se=2026-12-29T00%3A26%3A45Z&rscd=attachment%3B+filename%3Dgh_2.63.2_windows_amd64.zip&rsct=application%2Foctet-stream&skoid=96c2d410-5711-43a1-aedd-ab1947aa7ab0&sktid=398a6654-997b-47e9-b12b-9515b896b4de&skt=2026-12-28T23%3A26%3A40Z&ske=2026-12-29T00%3A26%3A45Z&sks=b&skv=2018-11-09&sig=EJyYwsjD3OZn0uG6XQDYbfv1VrhYnBSbdczU3hcCMW8%3D&jwt=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJnaXRodWIuY29tIiwiYXVkIjoicmVsZWFzZS1hc3NldHMuZ2l0aHVidXNlcmNvbnRlbnQuY29tIiwia2V5Ijoia2V5MSIsImV4cCI6MTc5ODUwMjg5MywibmJmIjoxNzk4NTAxMDkzLCJwYXRoIjoicmVsZWFzZWFzc2V0cHJvZHVjdGlvbi5ibG9iLmNvcmUud2luZG93cy5uZXQifQ.2NWdfmPPlVh_Q8RlLc8-N5k0Ot3EfkiNz_sHeaPl3uE&response-content-disposition=attachment%3B%20filename%3Dgh_2.63.2_windows_amd64.zip&response-content-type=application%2Foctet-stream",
+          "state": "complete",
+          "url": "https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-windows-amd64.exe",
           "filename": null,
-          "bytesTotal": 13149392,
-          "bytesDone": 6381376,
-          "speedBps": 5032960,
+          "bytesTotal": 985088,
+          "bytesDone": 985088,
+          "speedBps": 985088,
           "error": null
         }
       ]
@@ -323,7 +324,7 @@
       },
       "foreground": {
         "title": "Tester file links - Google Chrome",
-        "pid": 36644
+        "pid": 19628
       },
       "shot": {
         "screenshot": "logs\\tester-shots\\menu-a4-after-popup-closed.png",
@@ -336,64 +337,55 @@
           "Open link in incognito window",
           "Save link as...",
           "Copy link address",
-          "@ Download with Blood IDM",
+          "@ _ Download with Blood IDM",
           "Inspect"
         ],
         "fullLines": [
-          "Oo",
-          "Application",
-          "Edit",
-          "@dee v",
+          "rat",
+          "O Sion",
+          "GitHub",
+          "1d for",
+          "Qr",
+          "ni",
+          "®@ Free Download",
+          "x",
           "@ aboutblank",
-          "x",
           "@ Tester file links",
-          "x",
-          "+",
           "oO",
           "x",
-          ":",
+          "88",
           "¢",
-          "® 127.0.0.1:49379/page.html",
-          "*",
-          "ao",
-          "&",
-          "y,",
-          "2)",
+          "fo)",
+          "127.0.0.",
           "Action required",
-          "&",
-          "> Plugir]",
+          "8",
+          "9965/page html",
+          "a (Q)",
           "Tester file links",
-          "Plugit",
-          "A Exper",
-          "Autor",
-          "3 Code",
-          "Q Free",
           "Open link in new tab",
-          "& Deskt}",
           "Open link in new window",
-          "83 More",
           "cp",
           "Open link in split view",
           "Open link in incognito window",
-          "Worksp",
-          "© THES|",
-          "Save link a",
-          "Preflic",
-          "Copy link address"
+          "Save link as...",
+          "Copy link address",
+          "a",
+          "Download with Blood IDM",
+          "Inspect"
         ],
         "menu": {
-          "text": "@ Download with Blood IDM",
+          "text": "@ _ Download with Blood IDM",
           "box": {
-            "left": 246,
-            "top": 372,
-            "right": 453,
-            "bottom": 387
+            "left": 41,
+            "top": 286,
+            "right": 248,
+            "bottom": 315
           },
           "luminance": {
-            "min": 26,
-            "n": 3105,
-            "dark": 2416,
-            "max": 230
+            "min": 23,
+            "n": 6003,
+            "dark": 5150,
+            "max": 231
           }
         }
       }
@@ -407,25 +399,56 @@
   },
   "chrome": {
     "browser": "Chrome/159.0.8154.113",
-    "port": "49380",
+    "port": "59966",
     "extId": "caggjiglglibaojhnehgfphmopcmapab",
     "loadUnpacked": {
       "id": "caggjiglglibaojhnehgfphmopcmapab"
     }
   },
-  "focus": "focused pid=36644 title=Tester file links - Google Chrome",
+  "focus": "focused pid=19628 title=Tester file links - Google Chrome",
   "popupNoEngine": {
-    "status": "Blood IDM is not running"
+    "status": "Connected to engine"
   },
   "engine": {
-    "pid": 19628,
-    "startedAt": "2026-12-28T23:37:54.375Z",
+    "pid": 18256,
+    "startedAt": "2026-12-29T00:48:45.392Z",
     "sha256": "b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9",
     "bytes": 2621440
   },
   "popup": {
-    "status": "Connected — engine 1.0.0",
-    "controls": []
+    "status": "Connected to engine",
+    "controls": [
+      {
+        "tag": "LABEL",
+        "type": "",
+        "id": "",
+        "text": "Take over file downloads"
+      },
+      {
+        "tag": "INPUT",
+        "type": "checkbox",
+        "id": "enabled",
+        "text": ""
+      },
+      {
+        "tag": "LABEL",
+        "type": "",
+        "id": "",
+        "text": "Excluded sites (one per line)"
+      },
+      {
+        "tag": "BUTTON",
+        "type": "button",
+        "id": "save-settings",
+        "text": "Save"
+      },
+      {
+        "tag": "BUTTON",
+        "type": "button",
+        "id": "exclude-site",
+        "text": "Exclude this site"
+      }
+    ]
   },
-  "finishedAt": "2026-12-28T23:38:26.446Z"
+  "finishedAt": "2026-12-29T00:49:18.020Z"
 }

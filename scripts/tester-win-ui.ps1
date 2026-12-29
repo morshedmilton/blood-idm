@@ -6,6 +6,7 @@ using System;
 using System.Runtime.InteropServices;
 using System.Text;
 public class TesterUi {
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int X, int Y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint dwFlags, uint dx, uint dy, uint dwData, UIntPtr dwExtraInfo);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
@@ -20,6 +21,7 @@ public class TesterUi {
 '@
 function Resolve-Out([string]$p) { if ([System.IO.Path]::IsPathRooted($p)) { return $p }; return [System.IO.Path]::GetFullPath((Join-Path (Get-Location) $p)) }
 function Click([int]$cx, [int]$cy, [string]$button) {
+  [TesterUi]::SetProcessDPIAware() | Out-Null
   [TesterUi]::SetCursorPos($cx, $cy) | Out-Null
   Start-Sleep -Milliseconds 90
   $down = 2; $up = 4

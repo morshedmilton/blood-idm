@@ -1,0 +1,138 @@
+{
+  "shortcuts": [
+    {
+      "exists": true,
+      "target": "D:\\Softwares\\Blood IDM\\BloodIDM-Shell.exe",
+      "path": "C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\Blood IDM.lnk"
+    },
+    {
+      "exists": true,
+      "target": "D:\\Softwares\\Blood IDM\\BloodIDM-Shell.exe",
+      "path": "C:\\Users\\Public\\Desktop\\Blood IDM.lnk"
+    },
+    {
+      "exists": false,
+      "target": null,
+      "path": "C:\\Users\\morsh\\Desktop\\Blood IDM.lnk"
+    }
+  ],
+  "ram": [
+    {
+      "pmMB": 16.6,
+      "mainTitle": "Blood IDM",
+      "wsMB": 75.4,
+      "pid": 38588,
+      "name": "BloodIDM-Shell.exe"
+    }
+  ],
+  "api": {
+    "pid": 19424,
+    "port": 49672
+  },
+  "log": "E:\\! Don't Sleep\\Blood IDM\\tests\\fixtures\\tester-v04\\install-final.log",
+  "installer": {
+    "sha256": "31404c9ae1c0beb62ae022d425fafd66d3f85b67a036cffb8b8ddf3658c5b1ca",
+    "bytes": 6118224,
+    "path": "dist\\BloodIDM-Setup-0.4.0.exe"
+  },
+  "files": [
+    {
+      "exists": true,
+      "sha256": "b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9",
+      "name": "BloodIDM.exe",
+      "bytes": 2621440
+    },
+    {
+      "exists": true,
+      "sha256": "43dcef0d13618b254f156ff1251a2bbb0b2aa4d753ccc36ea4119d80a0a6c30c",
+      "name": "blood-nmh.exe",
+      "bytes": 753664
+    },
+    {
+      "exists": true,
+      "sha256": "64168b19e3def1d4e4f9727823d5df9e175937f31be15cdf8703e40e35917d50",
+      "name": "BloodIDM-Shell.exe",
+      "bytes": 1995051
+    },
+    {
+      "exists": true,
+      "sha256": "dd047a017443d2464760e48a135908e95a87d4b2a08e12e2b60ce54d94596044",
+      "name": "WebView2Loader.dll",
+      "bytes": 195440
+    },
+    {
+      "exists": true,
+      "sha256": "1d911b41e115bd268253e1ac3176d89eefcb71def4e1162146d5d10615795d71",
+      "name": "unins000.exe",
+      "bytes": 4548354
+    },
+    {
+      "exists": true,
+      "sha256": null,
+      "name": "ui\\index.html",
+      "bytes": 11051
+    },
+    {
+      "exists": true,
+      "sha256": null,
+      "name": "ext\\chrome\\manifest.json",
+      "bytes": 1704
+    },
+    {
+      "exists": true,
+      "sha256": null,
+      "name": "ext\\firefox\\manifest.json",
+      "bytes": 1552
+    },
+    {
+      "exists": true,
+      "sha256": null,
+      "name": "scripts\\ensure-dotnet10.ps1",
+      "bytes": 1347
+    },
+    {
+      "exists": true,
+      "sha256": null,
+      "name": "assets\\bloodidm.ico",
+      "bytes": 182692
+    }
+  ],
+  "installExit": null,
+  "expected": {
+    "shell": "64168b19e3def1d4e4f9727823d5df9e175937f31be15cdf8703e40e35917d50",
+    "wv2": "dd047a017443d2464760e48a135908e95a87d4b2a08e12e2b60ce54d94596044",
+    "nmh": "43dcef0d13618b254f156ff1251a2bbb0b2aa4d753ccc36ea4119d80a0a6c30c",
+    "engine": "b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9"
+  },
+  "procsAfterLaunch": [
+    {
+      "pid": 38588,
+      "name": "BloodIDM-Shell.exe",
+      "path": "D:\\Softwares\\Blood IDM\\BloodIDM-Shell.exe"
+    }
+  ],
+  "apiDescriptorExists": true,
+  "extExpected": "975cc5848dc05e3638e6873c91898bc6289dd257febef2bba4190b025cae0a87",
+  "manifests": [
+    {
+      "content": "{\"name\": \"com.bloodidm.nmh\", \"description\": \"Blood IDM native messaging host\", \"path\": \"D:\\\\Softwares\\\\Blood IDM\\\\blood-nmh.exe\", \"type\": \"stdio\", \"allowed_origins\": [\"chrome-extension://caggjiglglibaojhnehgfphmopcmapab/\"]}",
+      "name": "com.bloodidm.nmh.chrome.json"
+    },
+    {
+      "content": "{\"name\": \"com.bloodidm.nmh\", \"description\": \"Blood IDM native messaging host\", \"path\": \"D:\\\\Softwares\\\\Blood IDM\\\\blood-nmh.exe\", \"type\": \"stdio\", \"allowed_extensions\": [\"{bd2f9483-8522-42f4-a849-9ae97a8a22d8\"]}",
+      "name": "com.bloodidm.nmh.firefox.json"
+    }
+  ],
+  "registry": {
+    "firefox": "{\"(default)\":\"D:\\\\Softwares\\\\Blood IDM\\\\nmh\\\\manifests\\\\com.bloodidm.nmh.firefox.json\"}",
+    "appPaths": "{\"(default)\":\"D:\\\\Softwares\\\\Blood IDM\\\\BloodIDM-Shell.exe\",\"Path\":\"D:\\\\Softwares\\\\Blood IDM\"}",
+    "aumid": "{\"DisplayName\":\"Blood IDM\",\"IconUri\":\"D:\\\\Softwares\\\\Blood IDM\\\\assets\\\\bloodidm.ico\"}",
+    "edge": "{\"(default)\":\"D:\\\\Softwares\\\\Blood IDM\\\\nmh\\\\manifests\\\\com.bloodidm.nmh.chrome.json\"}",
+    "chrome": "{\"(default)\":\"D:\\\\Softwares\\\\Blood IDM\\\\nmh\\\\manifests\\\\com.bloodidm.nmh.chrome.json\"}"
+  },
+  "extInstalled": "975cc5848dc05e3638e6873c91898bc6289dd257febef2bba4190b025cae0a87",
+  "ping": {
+    "status": 200,
+    "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"ok\":true,\"engine\":\"1.0.0\"}}"
+  }
+}

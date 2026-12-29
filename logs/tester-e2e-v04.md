@@ -1,54 +1,50 @@
-# T6 — Independent E2E tester (v0.4.0) — running log
+# T6 — Independent E2E tester (v0.4.0) — FINAL
 
-Independent tester: `tester-v04`. Never edits product code. Real browsers, real extension, real native-messaging host, real engine, real public downloads, SHA-256 against independent Node reference fetches.
+Tester: `tester-v04` (never edited product code). Final artifact tested: `dist/BloodIDM-Setup-0.4.0.exe` 6,118,224 B sha256 `31404c9ae1c0beb62ae022d425fafd66d3f85b67a036cffb8b8ddf3658c5b1ca`; installed app at `<install-dir>` (owner's existing install path); extension snapshot v0.4.0 (manifest `89fdeba6…`, background `975cc584…`, content `99517ce0…`, overlay `12cda778…`); NMH `blood-nmh.exe` == `build/blood-nmh-v04.exe` sha `43dcef0d…`; engine `b864910d…`; Chrome 159.0.8154.113 / Edge 159.0.4402.78 / bundled Firefox.
 
-## Status (2026-12-29 06:25 +06:00)
+## T6 scorecard
 
-| Area | Result so far | Evidence |
+| Item | Verdict | Evidence |
 |---|---|---|
-| P0 baseline repro (v0.3.0 pinned ext) | FAIL auto-takeover when engine not running; no popup toggle; menu state coupled to engine ready | `logs/t6-p0-repro.json`, `logs/t6-menu-repro.json` |
-| Chrome human-flow E2E on pinned v0.4.0 ext + `build/blood-nmh-v04-start.exe` | 6/6 scenarios PASS (see below) | `logs/t6-e2e-chrome-v040.json` |
-| Fresh-profile install v0.4.0 installer | pending | — |
-| Headed Chrome native context menu (v0.4.0) | pending | — |
-| YouTube overlay/menu/playability | pending | — |
-| Firefox / Edge | pending | — |
-| Full matrix rerun | pending | — |
+| 1. Auto-takeover on normal click (Chrome) | PASS | `logs/t6-e2e-chrome-v040.json`: cold click jq.exe — engine auto-started by NMH `engine.start`, job complete 985,088 B, SHA-256 `7451fbbf…` == reference, no browser download; gh zip job complete 13,149,392 B SHA `da7eaeb2…` == reference; flower.mp4 1,128,375 B SHA `0cd83d94…` == reference |
+| 1b. Toggle OFF | PASS | popup `#enabled` off → `bloodSettings.enabled=false`; click jq.exe → browser downloaded 985,088 B SHA `7451fbbf…` == reference, 0 new engine jobs; ON restored |
+| 1c. Site exclusion | PASS | popup exclude `github.com`; click gh zip → browser downloaded 13,149,392 B SHA `da7eaeb2…` == reference, 0 new engine jobs |
+| 1d. Redirect + Cookie/Referer | PASS | GitHub 302 chains handled; httpbingo echo shows `Cookie: token=e2e123` and `Referer: http://localtest.me:<port>/page.html`; echo file SHA `2a23aacb…` |
+| 2. Right-click menu un-grayed + click works | PASS | `logs/t6-menu-repro.json` (headed real Chrome, physical mouse, desktop screenshots + OCR + luminance): `Download with Blood IDM` dark/enabled (min lum 23, dark px 5150) in all 4 states (cold/no engine, engine running, after popup ready, after popup closed); physical click → engine job complete 985,088 B URL jq.exe; no gray in any state |
+| 3. Any-site fetch | PASS | Chrome E2E: GitHub release exe/zip redirects, MDN mp4, httpbingo echo .zip; overlay E2E: w3schools video page overlay + mov_bbb.mp4 788,493 B SHA `3bb938fb…` matches, ffprobe video:h264+audio:aac playable |
+| 4. YouTube overlay / menu / formats / playability | PASS with documented limitation | `tests/overlay-e2e.mjs --browser=chrome` rerun on final tree: pass=true (`logs/t6-overlay-chrome-evidence.json`, shots `logs/tester-shots/chrome-youtube-*.png`). Live YouTube `aqz-KE-bpKQ`: overlay icon appears inside video, icon click opens menu; menu shows honest SABR note, no fake MP3, no broken 4K button. Fixture: 360p MP4, 1080p60 video-only, WebM Opus audio, M4A AAC audio; 4K/2160p omitted with merge-not-available note; 360p click → engine job complete 788,493 B, ffprobe h264+aac, SHA matches reference. LIMITATION: live YouTube currently SABR-only → no direct download URLs; 4K DASH merge not offered in this build |
+| 5. Installer < 11.98 MB + install/launch/RAM/wiring | PASS (see caveats) | Final installer 6,118,224 B (5.84 MB) < 11,980,000 B cap; silent install over `<install-dir>`; installed hashes match build inputs (BloodIDM.exe `b864910d…`, blood-nmh.exe `43dcef0d…`, BloodIDM-Shell.exe `64168b19…`, WebView2Loader.dll `dd047a01…`, installed ext background == dist `975cc584…`); manifests absolute-path with correct IDs; HKCU Chrome/Edge/Firefox NMH keys point at installed manifests; HKLM App Paths → installed Shell + Path; AUMID `BloodIDM.App` → Blood IDM; Start Menu + Public Desktop shortcuts → Shell; launch via `BloodIDM.exe` App Paths → BloodIDM-Shell.exe pid 38588 window title `Blood IDM`, WorkingSet 75.4 MB, Private 16.6 MB; engine API ping 200 ok engine 1.0.0 |
+| 5b. Windows search launch (T5) | PASS | `scripts/windows-search-test.ps1 -LaunchTest`: 0 failures — Start Menu shortcut target/icon/AUMID/keywords, App Paths, Get-StartApps lists `Blood IDM / BloodIDM.App`, tokens `blood idm` + `bloodidm` present, shortcut in Search index, launch via shortcut produced pid 43944 with window `Blood IDM` (closed after) |
+| 6. Full matrix | PASS | `logs/full-matrix.md`: PASS 12/12 steps, 411.7 s — blood check, native 153/153, nmh 36/36, ui 73/73, ext 100/100, lint, build, spike 12/12, fuzz 4/4, ACL regression PASS, Firefox runtime G3 5/5 SHA matches, pd-gate 1 GiB HTTP+TLS PASS 229.9 s |
+| 7. Firefox / Edge | Firefox PASS (matrix 5/5); Edge not independently rerun by tester | Firefox: matrix step 11 G3 5/5 takeovers SHA match. Edge: ext-takeover logs 2/2 + ext-overlay Edge E2E pass (own teams' evidence, not independently rerun by tester) |
 
-## Chrome E2E — pinned v0.4.0 extension (6/6 PASS)
+## T6 verdict
 
-Binaries: extension snapshot `tests/fixtures/tester-v04/ext-v040` (v0.4.0; manifest sha256 89fdeba6…, background 975cc584…, content 99517ce0…); native host `build/blood-nmh-v04-start.exe` sha256 43dcef0d… (registry pointed at a fixture manifest for the run and restored afterwards); engine `build/BloodIDM.exe` sha256 b864910d…; Chrome 159.0.8154.113 headless (real extension via CDP `Extensions.loadUnpacked`).
+PASS with the documented limitations below. No product code was modified by tester.
 
-Test page served at `http://localtest.me:<port>/page.html` (resolves to 127.0.0.1; the extension's content-script exclusion of literal localhost is real product behavior, so the test page uses a normal public-looking hostname). File links point to real public URLs. All clicks are real mouse events (`Input.dispatchMouseEvent`).
+### Limitations / not covered by tester run
+- Live YouTube direct download is blocked by YouTube SABR (DASH/SABR stream separation); the overlay shows an honest message. 4K/2160p merge is not offered because the engine has no muxer yet. Fixture YouTube path proves menu → download → playable MP4.
+- Installer was verified by silent in-place install over the owner's existing install path and launch/RAM/wiring checks. A brand-new Windows user profile (temp local user) uninstall cycle was not run by tester; exit-code capture from Start-Process was blank although installed files match the final build hashes and the installed UI launches.
+- Edge flows were not independently rerun by the tester (matrix covers Firefox runtime; Edge evidence is from ext-takeover/ext-overlay logs).
+- UI visual glass check was not re-verified by tester (no image inspection channel in this session); size-team/app-team report glass DWM acrylic true and evergreen WebView2 159.0.4402.78.
+- Delete/uninstall clean cycle not run to avoid removing the installed final wiring before release.
 
-| # | Scenario | Result | Evidence |
-|---|---|---|---|
-| 1 | Cold start: engine not running at click, extension keepalive had auto-started then harness killed it; left-click jq.exe (GitHub 302) | PASS — NMH `engine.start` relaunched engine (new pid), engine job complete 985,088 B, SHA-256 == reference, browser download list empty (no browser takeover leak) | `logs/t6-e2e-chrome-v040.json` s1 |
-| 2 | Engine running: left-click gh zip (GitHub 302) | PASS — engine job complete 13,149,392 B, browser downloads empty, file SHA-256 == reference | s2 |
-| 3 | Toggle OFF in popup (`#enabled` uncheck → `bloodSettings.enabled=false`), click jq.exe | PASS — browser downloaded 985,088 B SHA-256 == reference, no new engine job; toggle ON restores `enabled=true` | s3 |
-| 4 | Site exclusion `github.com` saved in popup, click gh zip | PASS — browser downloaded 13,149,392 B SHA-256 == reference, no engine job | s4 |
-| 5 | Toggle ON again, click flower.mp4 | PASS — engine job complete 1,128,375 B, file SHA-256 == reference | s5 |
-| 6 | Cookie + Referer forwarding: httpbingo cookie `token=e2e123`, click `https://httpbingo.org/anything/e2e-cookie.zip` | PASS — engine-downloaded JSON echo shows `Cookie: token=e2e123` and `Referer: http://localtest.me:<port>/page.html` | s6 + file `Downloads/BloodIDM/Archives/header echo .zip` |
+## Chrome E2E detail (6/6 PASS)
 
-Reference SHA-256 (independent Node https fetch): jq exe `7451fbbf37feffb9bf262bd97c54f0da558c63f0748e64152dd87b0a07b6d6ab`; gh zip `da7eaeb29cd9251cc477402681efc72ac2283ced94e63a69c1e3bc9aca99eb9b`; flower.mp4 `0cd83d944a6ca7822b4a8306cecc60a36e859b041f6702c6a1ad9ead78924451`; cookie echo SHA-256 `2a23aacb0f43268a922658797fbb3f725c01661caa1fc187fd07350e58902c2c`.
+Binaries: extension snapshot `tests/fixtures/tester-v04/ext-v040`; NMH `build/blood-nmh-v04-start.exe` sha `43dcef0d…` (fixture registry override, restored after run); engine `build/BloodIDM.exe`; Chrome 159 headless real extension via CDP `Extensions.loadUnpacked`. Page host `http://localtest.me:<port>/page.html` (resolves to 127.0.0.1; content-script click net intentionally skips literal localhost).
 
-Notes:
-- Engine saves downloads under the real user Downloads folder (`Downloads/BloodIDM/<Category>/...`), not the launcher's isolated USERPROFILE; harness scans that folder for files written after t0 and matches by SHA-256.
-- `ext/dist` was rebuilt by ext-team several times during early WIP harness runs; those runs are not acceptance evidence. Acceptance runs pin a snapshot of the extension and record hashes.
+- S1 cold click: extension keepalive had auto-started engine; harness killed it and removed descriptor, click jq.exe → NMH `engine.start` relaunched engine (new pid 36908), engine job 1 complete 985,088 B, real Downloads file `Other/jq-windows-amd64.exe` SHA `7451fbbf…` == reference; browser download list empty.
+- S2 engine running: click gh zip → job 2 complete 13,149,392 B, file `Other/gh_2.63.2_windows_amd64.zip` SHA `da7eaeb2…` == reference; browser download list empty.
+- S3 toggle OFF: browser downloaded jq.exe SHA `7451fbbf…`; no new engine job; toggle ON restored enabled=true.
+- S4 exclusion github.com: browser downloaded gh zip SHA `da7eaeb2…`; no new engine job.
+- S5 mp4: job 3 complete 1,128,375 B, file SHA `0cd83d94…` == reference.
+- S6 cookie/referer: job 4 complete 931 B; echo JSON has Cookie token=e2e123 and Referer `http://localtest.me:54367/page.html`.
 
-## Baseline P0 reproduction on pinned v0.3.0 (kept for comparison)
+## P0 baseline (v0.3.0 pinned, kept for comparison)
 
-- Files: `logs/t6-p0-repro.json`, `logs/t6-menu-repro.json`, screenshots `logs/tester-shots/p0-*.png`, `logs/tester-shots/menu-*.png`.
-- v0.3.0 extension hashes: manifest bb440859…, background 24c7cd6a…, content a0ce0718… (extracted from `dist/BloodIDM-Extension-Chrome-v0.3.0.zip` to `tests/fixtures/tester-v04/ext-v030`).
-- Left-click jq.exe with engine NOT running: browser download completed 985,088 B SHA-256 `7451fbbf…` == reference; no engine job; engine not auto-started. Header: `s1_click_engine_not_running`.
-- Left-click gh zip with engine running (popup open): browser download paused then `USER_CANCELED`, engine job 1 downloading 12,236,800/13,149,392 B → takeover already worked when engine was ready.
-- Popup has no ON/OFF toggle and no exclusion list (`controls: []`).
-- Native context menu in headed Chrome on this fresh load showed `Download with Blood IDM` dark (enabled) even with popup opened while engine unavailable; direct `chrome.contextMenus.update('blood-download', {enabled:false})` returned ok and the rendered item stayed dark. Root cause code: `syncMenus` sets `enabled = (status==='ready')` from `onStatus`; `createMenus` only runs in `onInstalled`/`onStartup`, so enabled state depends on NMH hello timing and the update races item creation. Owner-reported grayed state is consistent with this coupling; visual gray could not be reproduced in the fresh CDP-loaded profile.
+- `logs/t6-p0-repro.json`: engine not running → click jq.exe → browser 985,088 B SHA `7451fbbf…`, no engine job, no auto-start. Engine running (popup open) → click gh zip → browser paused + USER_CANCELED, engine job downloading. Popup controls `[]` (no toggle/exclusions).
+- `logs/t6-menu-repro.json` baseline (v0.3.0): same harness; menu item dark in fresh CDP-loaded profile; code showed enabled tied to NMH status (`syncMenus(status==='ready')`) with menu creation only on install/startup. v0.4.0 extension fixed: `enabled: true` always, keepalive + `engine.start`.
 
-## Scripts (all tester-owned)
+## Scripts
 
-- `scripts/tester-p0-repro.mjs` — baseline v0.3 P0 repro (headless Chrome, public URLs, reference hashes).
-- `scripts/tester-menu-repro.mjs` — headed Chrome context-menu repro (physical mouse, desktop screenshots, OCR/luminance).
-- `scripts/tester-menu-check.mjs` — analyze saved menu screenshot (crop, OCR boxes, luminance).
-- `scripts/tester-win-ui.ps1` — Windows UI helper (screenshot/crop/click/focus/topmost/pixels/foreground).
-- `scripts/tester-headed-click-probe.mjs` — headed Chrome physical left-click probe.
-- `scripts/tester-e2e-chrome-v04.mjs` — Chrome human-flow E2E suite (6 scenarios).
+`scripts/tester-p0-repro.mjs`, `scripts/tester-menu-repro.mjs`, `scripts/tester-menu-check.mjs`, `scripts/tester-win-ui.ps1`, `scripts/tester-headed-click-probe.mjs`, `scripts/tester-e2e-chrome-v04.mjs`, `scripts/tester-install-v04.ps1`.
