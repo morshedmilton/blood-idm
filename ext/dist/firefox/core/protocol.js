@@ -183,6 +183,20 @@ export function validateContentMessage(msg) {
     }
     return { ok: true, type: msg.type, candidates };
   }
+  if (msg.type === 'ext.takeoverClick') {
+    if (!validHttpUrl(msg.url)) return { ok: false, error: 'E_BAD_SCHEMA' };
+    if (msg.pageUrl !== undefined && !validHttpUrl(msg.pageUrl)) return { ok: false, error: 'E_BAD_SCHEMA' };
+    if (msg.filename !== undefined && (typeof msg.filename !== 'string' || msg.filename.length > 255)) return { ok: false, error: 'E_BAD_SCHEMA' };
+    if (msg.linkText !== undefined && (typeof msg.linkText !== 'string' || msg.linkText.length > 120)) return { ok: false, error: 'E_BAD_SCHEMA' };
+    return {
+      ok: true,
+      type: msg.type,
+      url: msg.url,
+      pageUrl: typeof msg.pageUrl === 'string' ? msg.pageUrl : '',
+      filename: typeof msg.filename === 'string' ? msg.filename : '',
+      linkText: typeof msg.linkText === 'string' ? msg.linkText : '',
+    };
+  }
   return { ok: false, error: 'E_UNKNOWN_TYPE' };
 }
 

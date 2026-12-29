@@ -1,12 +1,70 @@
 // Toolbar popup (FR-43): engine status, per-tab media list, Download and Copy URL.
 import { api } from './platform.js';
+import { normalizeSettings } from './core/settings.js';
 
 const statusEl = document.getElementById('status');
 const duplicateEl = document.getElementById('duplicate');
 const emptyEl = document.getElementById('empty');
 const listEl = document.getElementById('media-list');
 const resultEl = document.getElementById('result');
+const enabledEl = document.getElementById('enabled');
+const excludedEl = document.getElementById('excluded');
+const saveEl = document.getElementById('save-settings');
+const excludeSiteEl = document.getElementById('exclude-site');
+const queueEl = document.getElementById('queue-status');
 let resultTimer = null;
+
+function storageLocal() {
+  return api.storage && api.storage.local ? api.storage.local : null;
+}
+
+async function loadSettingsIntoForm() {
+  const area = storageLocal();
+  if (!area) return;
+  try {
+    const got = await area.get('bloodSettings');
+    const s = normalizeSettings(got && got.bloodSettings);
+    enabledEl.checked = s.enabled;
+    excludedEl.value = s.excludedSites.join('\n');
+  } catch {
+    /* keep defaults */
+  }
+}
+
+async function saveSettings(showMessage) {
+  const area = storageLocal();
+  if (!area) return;
+  const s = normalizeSettings({
+    enabled: !!enabledEl.checked,
+    excludedSites: excludedEl.value.split(/\r?\n/),
+  });
+  enabledEl.checked = s.enabled;
+  excludedEl.value = s.excludedSites.join('\n');
+  try {
+    await area.set({ bloodSettings: s });
+    if (showMessage) showResult('Settings saved.', 'ok');
+  } catch {
+    showResult('Could not save settings.', 'error');
+  }
+}
+
+saveEl.addEventListener('click', () => { void saveSettings(true); });
+enabledEl.addEventListener('change', () => { void saveSettings(false); });
+excludeSiteEl.addEventListener('click', async () => {
+  try {
+    const tabs = await api.tabs.query({ active: true, currentWindow: true });
+    const tab = tabs && tabs[0];
+    if (!tab || !tab.url) return;
+    const host = new URL(tab.url).hostname.toLowerCase();
+    if (!host) return;
+    const current = excludedEl.value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+    if (!current.includes(host)) current.push(host);
+    excludedEl.value = current.join('\n');
+    await saveSettings(true);
+  } catch {
+    showResult('Could not exclude this site.', 'error');
+  }
+});
 
 function formatSize(n) {
   if (typeof n !== 'number' || !Number.isFinite(n) || n < 0) return '';
@@ -121,16 +179,24 @@ function renderList(state) {
 function render(state) {
   statusEl.textContent = statusText(state);
   statusEl.dataset.status = state.engineStatus || 'unknown';
+  if (queueEl) {
+    const n = typeof state.queued === 'number' ? state.queued : 0;
+    queueEl.textContent = n > 0 ? `Queued: ${n}` : '';
+  }
   renderDuplicate(state.duplicate);
   renderList(state);
 }
+
+enabledEl.checked = true;
+loadSettingsIntoForm();
 
 const port = api.runtime.connect({ name: 'popup' });
 port.onMessage.addListener((msg) => {
   if (!msg || typeof msg !== 'object') return;
   if (msg.type === 'ext.popupState' && msg.state) render(msg.state);
   if (msg.type === 'ext.popupResult') {
-    if (msg.ok) showResult(`Started job ${msg.jobId}.`, 'ok');
+    if (msg.ok && msg.queued) showResult('Queued — starts when the engine is ready.', 'ok');
+    else if (msg.ok) showResult(`Started job ${msg.jobId}.`, 'ok');
     else {
       const err = msg.error || { code: 'E_INTERNAL', message: 'internal error' };
       if (err.code === 'E_DUPLICATE') showResult('Already in Blood IDM — see the notice above.', 'error');

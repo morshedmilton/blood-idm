@@ -28,6 +28,9 @@ export function resolveMenuEntries({ info = {}, suggestion = {} } = {}) {
     entries.push(name ? { url: info.srcUrl, name } : { url: info.srcUrl });
   } else if (typeof info.selectionText === 'string' && info.selectionText.length > 0) {
     for (const url of extractSelectionUrls(info.selectionText)) entries.push({ url });
+  } else if (typeof info.pageUrl === 'string' && info.pageUrl.length > 0) {
+    // Page context: "Download with Blood IDM" on the page itself sends the page URL to the engine.
+    entries.push({ url: info.pageUrl });
   }
   return entries.filter((e) => handoffAllowed(e.url));
 }

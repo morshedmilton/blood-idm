@@ -6,6 +6,97 @@
   const MAX_MEDIA = 100;
   const MAX_LINKS = 5000;
 
+  // --- automatic left-click takeover (second net): direct file links and download-attributed anchors ---
+  // Kept in sync with core/settings.js DOWNLOAD_EXTENSIONS (classic content script has no module imports).
+  const DL_EXTS = new Set(('exe,msi,msix,appx,zip,rar,7z,tar,gz,tgz,bz2,xz,zst,iso,img,dmg,bin,apk,deb,rpm,jar,crx,xpi,torrent,' +
+    'mp4,mkv,avi,mov,wmv,webm,flv,m4v,mpg,mpeg,3gp,ts,m2ts,mp3,flac,wav,aac,ogg,opus,m4a,wma,ape,alac,' +
+    'pdf,doc,docx,xls,xlsx,ppt,pptx,odt,ods,odp,rtf,epub,mobi,csv,psd,ai,psb,blend,fbx,stl,obj,ttf,otf,woff,woff2,dat,db,sql').split(','));
+  let bloodSettings = { enabled: true, excludedSites: [] };
+
+  function loadSettings() {
+    try {
+      if (!api.storage || !api.storage.local) return;
+      const p = api.storage.local.get('bloodSettings');
+      if (!p || typeof p.then !== 'function') return;
+      p.then((got) => {
+        const s = got && got.bloodSettings;
+        bloodSettings = {
+          enabled: !s || s.enabled !== false,
+          excludedSites: s && Array.isArray(s.excludedSites) ? s.excludedSites : [],
+        };
+      }).catch(() => {});
+    } catch { /* storage unavailable */ }
+  }
+  loadSettings();
+  try {
+    if (api.storage && api.storage.onChanged && api.storage.onChanged.addListener) {
+      api.storage.onChanged.addListener((changes, area) => {
+        if (area && area !== 'local') return;
+        if (changes && changes.bloodSettings) {
+          const s = changes.bloodSettings.newValue;
+          bloodSettings = {
+            enabled: !s || s.enabled !== false,
+            excludedSites: s && Array.isArray(s.excludedSites) ? s.excludedSites : [],
+          };
+        }
+      });
+    }
+  } catch { /* settings are best-effort */ }
+
+  function siteExcluded(url) {
+    let host = '';
+    try { host = new URL(url).hostname.toLowerCase(); } catch { return true; }
+    if (!host || host === 'localhost' || /^127\./.test(host) || host === '[::1]') return true;
+    if (/^(10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)) return true;
+    for (const raw of bloodSettings.excludedSites || []) {
+      let s = String(raw || '').trim().toLowerCase();
+      s = s.replace(/^[a-z][a-z0-9+.-]*:\/\//, '').split(/[/?#]/)[0].replace(/^\*\./, '').replace(/^\./, '');
+      if (!s) continue;
+      if (host === s || host.endsWith('.' + s)) return true;
+    }
+    return false;
+  }
+
+  function hasFileExtension(url) {
+    let pathname = '';
+    try { pathname = new URL(url).pathname.toLowerCase(); } catch { return false; }
+    const base = pathname.split('/').pop() || '';
+    const dot = base.lastIndexOf('.');
+    if (dot <= 0 || dot === base.length - 1) return false;
+    return DL_EXTS.has(base.slice(dot + 1));
+  }
+
+  function onDocumentClick(ev) {
+    if (!ev || ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+    const t = ev.target;
+    if (typeof Element !== 'undefined' && !(t instanceof Element)) return;
+    const anchor = t && typeof t.closest === 'function' ? t.closest('a[href]') : null;
+    if (!anchor) return;
+    const href = anchor.href;
+    if (typeof href !== 'string' || !/^https?:\/\//i.test(href)) return;
+    if (bloodSettings.enabled === false) return;
+    const downloadAttr = anchor.getAttribute('download');
+    if (downloadAttr === null && !hasFileExtension(href)) return;
+    const pageUrl = (typeof document !== 'undefined' && document.baseURI) || '';
+    if (siteExcluded(href) || (pageUrl && siteExcluded(pageUrl))) return;
+    ev.preventDefault();
+    if (ev.stopPropagation) ev.stopPropagation();
+    if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+    try {
+      const p = api.runtime.sendMessage({
+        type: 'ext.takeoverClick',
+        url: href,
+        pageUrl,
+        filename: downloadAttr || '',
+        linkText: (anchor.textContent || '').trim().slice(0, 120),
+      });
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch { /* background temporarily unavailable */ }
+  }
+  try {
+    document.addEventListener('click', onDocumentClick, true);
+  } catch { /* observation is best-effort */ }
+
   function absolute(raw) {
     if (typeof raw !== 'string' || raw.length === 0) return null;
     try {

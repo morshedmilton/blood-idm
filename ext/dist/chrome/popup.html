@@ -13,6 +13,17 @@
       <p id="status" class="status" role="status" aria-live="polite">Checking engine…</p>
     </header>
     <p id="duplicate" class="notice" role="status" hidden></p>
+    <section aria-labelledby="settings-title">
+      <h2 id="settings-title" class="section-title">Automatic download takeover</h2>
+      <label class="toggle"><input id="enabled" type="checkbox" checked> Take over file downloads</label>
+      <label class="field-label" for="excluded">Excluded sites (one per line)</label>
+      <textarea id="excluded" rows="2" placeholder="example.com"></textarea>
+      <div class="settings-row">
+        <button id="save-settings" class="primary" type="button">Save</button>
+        <button id="exclude-site" type="button">Exclude this site</button>
+        <span id="queue-status" class="status" role="status"></span>
+      </div>
+    </section>
     <section aria-labelledby="media-title">
       <h2 id="media-title" class="section-title">Media on this page</h2>
       <p id="empty" class="empty" hidden>No media found on this page.</p>

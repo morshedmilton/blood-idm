@@ -1,5 +1,7 @@
-// Background context (MV3 service worker in Chrome, event page in Firefox).
+// Background context (MV3 service worker in Chrome/Edge, event page in Firefox).
 // Only this module talks to the native messaging host; content scripts use the fixed message schema.
+// All browser event listeners are registered synchronously at the top level so a cold-started
+// worker still intercepts downloads, clicks, menus and webRequest headers.
 import { api, isFirefox } from './platform.js';
 import { createNmhClient } from './nmh-client.js';
 import { createTakeover } from './core/takeover.js';
@@ -10,7 +12,11 @@ import { buildHandoffRecord } from './core/handoff.js';
 import { planBatch } from './core/batch.js';
 import { resolveMenuEntries } from './core/menu.js';
 import { validateContentMessage, validateContentReply, validatePageMessage } from './core/protocol.js';
-import { handoffAllowed, isHttpUrl } from './core/url-guard.js';
+import { handoffAllowed, isHttpUrl, stripFragment, hostOf } from './core/url-guard.js';
+import { DEFAULT_SETTINGS, normalizeSettings, isSiteExcluded } from './core/settings.js';
+import { createRequestCapture, parseCookieHeader, mergeCookies } from './core/capture.js';
+import { enqueuePending } from './core/queue.js';
+import { createRedirectMap } from './core/redirect.js';
 
 const UA = typeof navigator !== 'undefined' && navigator.userAgent ? navigator.userAgent : '';
 const client = createNmhClient({
@@ -18,12 +24,28 @@ const client = createNmhClient({
   clientName: isFirefox ? 'blood-ext-firefox' : 'blood-ext-chrome',
 });
 const mediaStore = createMediaStore();
+const capture = createRequestCapture();
+const redirects = createRedirectMap();
 const popupPorts = new Set();
 let popupPingTimer = null;
 
 const MENU_SINGLE = 'blood-download';
 const MENU_ALL = 'blood-all-links';
 const PING_INTERVAL_MS = 20000;
+const QUEUE_KEY = 'pendingDownloads';
+const SETTINGS_KEY = 'bloodSettings';
+const ENGINE_START_TIMEOUT_MS = 3000;
+const ENGINE_POLL_DELAYS_MS = [300, 600, 1000, 1500];
+
+let settings = normalizeSettings(DEFAULT_SETTINGS);
+let pendingQueue = [];
+let queueLoaded = false;
+let flushing = false;
+let keepaliveTimer = null;
+
+function storageLocal() {
+  return api.storage && api.storage.local ? api.storage.local : null;
+}
 
 function sessionArea() {
   return api.storage && api.storage.session ? api.storage.session : api.storage.local;
@@ -46,6 +68,61 @@ async function sessionSet(obj) {
   }
 }
 
+async function loadSettings() {
+  const area = storageLocal();
+  if (!area) return settings;
+  try {
+    const got = await area.get(SETTINGS_KEY);
+    settings = normalizeSettings(got && got[SETTINGS_KEY]);
+  } catch {
+    settings = normalizeSettings(DEFAULT_SETTINGS);
+  }
+  return settings;
+}
+
+async function loadQueue() {
+  const area = storageLocal();
+  if (area) {
+    try {
+      const got = await area.get(QUEUE_KEY);
+      const list = got && Array.isArray(got[QUEUE_KEY]) ? got[QUEUE_KEY] : [];
+      pendingQueue = list.filter((r) => r && typeof r.url === 'string' && r.url.length > 0);
+    } catch {
+      pendingQueue = [];
+    }
+  }
+  queueLoaded = true;
+}
+
+async function saveQueue() {
+  const area = storageLocal();
+  if (!area) return;
+  try {
+    await area.set({ [QUEUE_KEY]: pendingQueue });
+  } catch {
+    /* queue persistence is best-effort */
+  }
+}
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function queueBadge() {
+  if (!api.action || typeof api.action.setBadgeText !== 'function') return;
+  const count = pendingQueue.length;
+  try {
+    const p = api.action.setBadgeText({ text: count > 0 ? String(count) : '' });
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+    if (count > 0) {
+      const c = api.action.setBadgeBackgroundColor({ color: '#b71c1c' });
+      if (c && typeof c.catch === 'function') c.catch(() => {});
+    }
+  } catch {
+    /* badge is best-effort */
+  }
+}
+
 async function setBadge(tabId, count) {
   try {
     await api.action.setBadgeText({ tabId, text: count > 0 ? String(count) : '' });
@@ -60,31 +137,121 @@ async function rememberDuplicate(jobId, url) {
   broadcastPopups();
 }
 
-async function syncMenus(status) {
-  const enabled = status === 'ready';
-  for (const id of [MENU_SINGLE, MENU_ALL]) {
-    try {
-      const p = api.contextMenus.update(id, { enabled });
-      if (p && typeof p.catch === 'function') p.catch(() => {});
-    } catch {
-      /* menu not created yet */
-    }
-  }
+// --- always-enabled context menus (FR-42): never disabled, engine state is handled on click ---
+
+function createMenus() {
+  api.contextMenus.removeAll(() => {
+    api.contextMenus.create({
+      id: MENU_SINGLE,
+      title: 'Download with Blood IDM',
+      enabled: true,
+      contexts: ['link', 'image', 'video', 'audio', 'selection', 'page'],
+    });
+    api.contextMenus.create({ id: MENU_ALL, title: 'Download all links…', enabled: true, contexts: ['page'] });
+  });
 }
 
+// --- engine lifecycle: optional engine.start via NMH, warm port keepalive, reconnect ---
+
 async function ensureEngineReady() {
-  // Re-check a stale "unavailable" hello with one ping: the engine may have started since the port opened.
-  let st = await client.ensureHello();
-  if (st !== 'ready') {
-    await client.ping();
-    st = client.status;
+  let st = 'unavailable';
+  try {
+    st = await client.ensureHello();
+  } catch {
+    st = 'unavailable';
   }
-  return st;
+  if (st === 'ready') {
+    // A cached hello status can be stale after the engine crashed: confirm with a fast ping.
+    try { await client.ping(); } catch { /* treat as unavailable */ }
+    if (client.status === 'ready') return 'ready';
+  }
+  // Ask the native host to start the engine. Old hosts answer E_UNKNOWN_METHOD: nothing to wait for.
+  let startResp = null;
+  try {
+    startResp = await client.call('engine.start', {}, ENGINE_START_TIMEOUT_MS);
+  } catch {
+    startResp = { ok: false, error: { code: 'E_TIMEOUT', message: 'engine did not answer in time' } };
+  }
+  if (startResp && !startResp.ok && startResp.error && startResp.error.code === 'E_UNKNOWN_METHOD') {
+    return client.status === 'ready' ? 'ready' : 'unavailable';
+  }
+  for (const d of ENGINE_POLL_DELAYS_MS) {
+    await delay(d);
+    try {
+      await client.ping();
+    } catch {
+      /* keep polling */
+    }
+    if (client.status === 'ready') return 'ready';
+    if (client.helloDone) {
+      try { st = await client.ensureHello(); } catch { st = 'unavailable'; }
+      if (st === 'ready') return 'ready';
+    }
+  }
+  return client.status === 'ready' ? 'ready' : 'unavailable';
+}
+
+function startKeepalive() {
+  if (keepaliveTimer) return;
+  client.acquire('keepalive');
+  void ensureEngineReady().then(() => broadcastPopups()).catch(() => {});
+  keepaliveTimer = setInterval(() => {
+    if (client.status === 'ready') {
+      void client.ping().then(() => {
+        if (client.status === 'ready') void flushQueue();
+        broadcastPopups();
+      });
+    } else {
+      void ensureEngineReady().then(() => broadcastPopups()).catch(() => {});
+    }
+  }, PING_INTERVAL_MS);
+}
+
+async function enqueueDownload(record) {
+  if (!queueLoaded) await loadQueue();
+  const res = enqueuePending(pendingQueue, record);
+  if (!res.added) return false;
+  pendingQueue = res.pending;
+  await saveQueue();
+  queueBadge();
+  broadcastPopups();
+  return true;
+}
+
+async function flushQueue() {
+  if (flushing || client.status !== 'ready') return;
+  if (!queueLoaded) await loadQueue();
+  if (pendingQueue.length === 0) return;
+  flushing = true;
+  try {
+    while (pendingQueue.length > 0 && client.status === 'ready') {
+      const record = pendingQueue[0];
+      let resp;
+      try {
+        resp = await client.call('download.add', record, 5000);
+      } catch {
+        break;
+      }
+      if (resp && resp.ok) {
+        pendingQueue.shift();
+      } else if (resp && resp.error && resp.error.code === 'E_DUPLICATE') {
+        const jobId = resp.error.data && resp.error.data.jobId ? resp.error.data.jobId : null;
+        await rememberDuplicate(jobId, record.url);
+        pendingQueue.shift();
+      } else {
+        break;
+      }
+      await saveQueue();
+      queueBadge();
+      broadcastPopups();
+    }
+  } finally {
+    flushing = false;
+  }
 }
 
 client.onStatus((status) => {
-  void syncMenus(status);
-  if (status === 'ready') void flushAllMedia();
+  if (status === 'ready') void flushQueue();
   broadcastPopups();
 });
 
@@ -174,11 +341,14 @@ async function cookiesFor(url) {
   }
 }
 
-async function handoffOne(entry, pageUrl) {
-  const cookieList = await cookiesFor(entry.url);
+async function handoffOne(entry, pageUrl, captured = null) {
+  let cookieList = await cookiesFor(entry.url);
+  if (captured && captured.cookie) {
+    cookieList = mergeCookies(cookieList, parseCookieHeader(captured.cookie, hostOf(entry.url)));
+  }
   return buildHandoffRecord({
     url: entry.url,
-    referer: pageUrl,
+    referer: (captured && captured.referer) || pageUrl,
     filename: entry.name,
     cookieList,
     userAgent: UA,
@@ -217,18 +387,7 @@ async function handleBatchSend(pageUrl, items) {
   return { ok: true, results };
 }
 
-// --- context menus (FR-42) ---
-
-function createMenus() {
-  api.contextMenus.removeAll(() => {
-    api.contextMenus.create({
-      id: MENU_SINGLE,
-      title: 'Download with Blood IDM',
-      contexts: ['link', 'image', 'video', 'audio', 'selection'],
-    });
-    api.contextMenus.create({ id: MENU_ALL, title: 'Download all links…', contexts: ['page'] });
-  });
-}
+// --- context menu actions ---
 
 async function handleAllLinks(tab) {
   let links = [];
@@ -266,18 +425,35 @@ async function handleSingleMenu(info, tab) {
   const entries = resolveMenuEntries({ info, suggestion });
   const pageUrl = info.pageUrl || tab.url || '';
   for (const entry of entries) {
-    const rec = await handoffOne(entry, pageUrl);
+    const captured = capture.get(entry.url);
+    const rec = await handoffOne(entry, pageUrl, captured);
     if (!rec) continue;
-    const resp = await client.call('download.add', rec, 5000);
-    if (resp && !resp.ok && resp.error && resp.error.code === 'E_DUPLICATE') {
+    const status = await ensureEngineReady();
+    let resp = { ok: false, error: { code: 'E_ENGINE_UNAVAILABLE', message: 'engine unavailable' } };
+    if (status === 'ready') {
+      try {
+        resp = await client.call('download.add', rec, 5000);
+      } catch {
+        resp = { ok: false, error: { code: 'E_TIMEOUT', message: 'engine did not answer in time' } };
+      }
+    }
+    if (resp && resp.ok) {
+      broadcastPopups();
+      continue;
+    }
+    if (resp && resp.error && resp.error.code === 'E_DUPLICATE') {
       const jobId = resp.error.data && resp.error.data.jobId ? resp.error.data.jobId : null;
       await rememberDuplicate(jobId, rec.url);
+      continue;
     }
+    // Engine unreachable or transient failure: queue it, nothing is silently lost.
+    await enqueueDownload(rec);
   }
 }
 
 async function handleMenuClick(info, tab) {
   if (!tab || typeof tab.id !== 'number' || !info) return;
+  startKeepalive();
   client.acquire('menu');
   try {
     if (info.menuItemId === MENU_ALL) await handleAllLinks(tab);
@@ -287,17 +463,83 @@ async function handleMenuClick(info, tab) {
   }
 }
 
-// --- browser download takeover (FR-41) ---
+// --- content-script click net (T1a) ---
+
+async function handleClickTakeover(sender, msg) {
+  startKeepalive();
+  const pageUrl = (sender.tab && sender.tab.url) || msg.pageUrl || '';
+  if (!isHttpUrl(pageUrl)) return { ok: false, error: 'E_FORBIDDEN' };
+  if (!handoffAllowed(msg.url)) return { ok: false, error: 'E_INVALID_PARAM' };
+  if (!settings.enabled) return { ok: false, error: 'E_DISABLED' };
+  if (isSiteExcluded(pageUrl, settings.excludedSites) || isSiteExcluded(msg.url, settings.excludedSites)) {
+    return { ok: false, error: 'E_DISABLED' };
+  }
+  // Use a redirect observed by the browser (webRequest) when available; otherwise the engine follows it.
+  const resolved = redirects.resolve(msg.url);
+  const url = stripFragment(handoffAllowed(resolved) ? resolved : msg.url);
+  const cap = capture.get(msg.url) || capture.get(url);
+  let cookieList = await cookiesFor(url);
+  if (cap && cap.cookie) cookieList = mergeCookies(cookieList, parseCookieHeader(cap.cookie, hostOf(url)));
+  const record = buildHandoffRecord({
+    url,
+    referer: pageUrl,
+    filename: msg.filename || msg.linkText,
+    cookieList,
+    userAgent: UA,
+  });
+  if (!record) return { ok: false, error: 'E_INVALID_PARAM' };
+  const status = await ensureEngineReady();
+  if (status !== 'ready') {
+    await enqueueDownload(record);
+    return { ok: true, queued: true };
+  }
+  let resp;
+  try {
+    resp = await client.call('download.add', record, 5000);
+  } catch {
+    resp = { ok: false, error: { code: 'E_TIMEOUT', message: 'engine did not answer in time' } };
+  }
+  if (resp && resp.ok) {
+    broadcastPopups();
+    return { ok: true, jobId: resp.result && resp.result.jobId };
+  }
+  if (resp && resp.error && resp.error.code === 'E_DUPLICATE') {
+    const jobId = resp.error.data && resp.error.data.jobId ? resp.error.data.jobId : null;
+    await rememberDuplicate(jobId, record.url);
+    return { ok: true, duplicate: true, jobId };
+  }
+  await enqueueDownload(record);
+  return { ok: true, queued: true };
+}
+
+// --- browser download takeover (FR-41 / T1a) ---
 
 const takeover = createTakeover({
-  downloads: api.downloads,
+  downloads: {
+    pause: (id) => api.downloads.pause(id),
+    resume: (id) => api.downloads.resume(id),
+    cancel: (id) => api.downloads.cancel(id),
+  },
   cookies: { getAll: (url) => cookiesFor(url) },
   nmh: { call: (method, params, timeoutMs) => client.call(method, params, timeoutMs) },
-  ensureEngine: ensureEngineReady,
+  ensureEngine: () => ensureEngineReady(),
   userAgent: UA,
+  getSettings: () => settings,
+  getCaptured: (url) => capture.get(url),
+  onQueue: (record) => enqueueDownload(record),
   onDuplicate: (dup) => { void rememberDuplicate(dup.jobId, dup.url); },
   onJob: () => { broadcastPopups(); },
 });
+
+function shouldTakeOverDownload(item) {
+  const target = item && (item.finalUrl || item.url);
+  if (typeof target !== 'string') return false;
+  if (!handoffAllowed(target)) return false;
+  if (!settings.enabled) return false;
+  if (isSiteExcluded(target, settings.excludedSites)) return false;
+  if (typeof item.referrer === 'string' && item.referrer && isSiteExcluded(item.referrer, settings.excludedSites)) return false;
+  return true;
+}
 
 // --- popup port (FR-43, FR-44) ---
 
@@ -306,6 +548,8 @@ function popupState(rec) {
     engineStatus: client.status,
     engineVersion: client.engineVersion,
     candidates: rec.tabId != null ? mediaStore.list(rec.tabId) : [],
+    settings: normalizeSettings(settings),
+    queued: pendingQueue.length,
   };
 }
 
@@ -336,12 +580,19 @@ async function handlePopupMessage(rec, msg) {
     fail({ code: 'E_INVALID_PARAM', message: 'invalid parameter' });
     return;
   }
+  startKeepalive();
   client.acquire('popup-download');
   try {
     const cookieList = await cookiesFor(url);
     const req = buildMediaDownloadRecord({ url, pageUrl, userAgent: UA, cookieList });
     if (!req) {
       fail({ code: 'E_INVALID_PARAM', message: 'invalid parameter' });
+      return;
+    }
+    const status = await ensureEngineReady();
+    if (status !== 'ready') {
+      await enqueueDownload(req);
+      reply({ ok: true, queued: true });
       return;
     }
     const resp = await client.call('download.add', req, 5000);
@@ -352,6 +603,13 @@ async function handlePopupMessage(rec, msg) {
     if (resp.error && resp.error.code === 'E_DUPLICATE') {
       const jobId = resp.error.data && resp.error.data.jobId ? resp.error.data.jobId : null;
       await rememberDuplicate(jobId, req.url);
+      fail(resp.error);
+      return;
+    }
+    if (resp.error && resp.error.code === 'E_ENGINE_UNAVAILABLE') {
+      await enqueueDownload(req);
+      reply({ ok: true, queued: true });
+      return;
     }
     fail(resp.error || { code: 'E_INTERNAL', message: 'internal error' });
   } finally {
@@ -370,24 +628,59 @@ async function initPopupPort(rec) {
   } catch {
     /* ignore */
   }
+  await loadSettings();
   await ensureEngineReady();
   void sendPopupState(rec);
 }
 
-// --- event wiring ---
+// --- top-level event wiring (must stay synchronous) ---
 
 api.runtime.onInstalled.addListener(() => {
   createMenus();
-  void syncMenus(client.status);
+  void loadSettings();
+  void loadQueue().then(queueBadge);
+  startKeepalive();
 });
 api.runtime.onStartup.addListener(() => {
   createMenus();
+  void loadSettings();
+  void loadQueue().then(queueBadge);
+  startKeepalive();
 });
 
-api.downloads.onCreated.addListener((item) => {
-  client.acquire('takeover');
-  void takeover.handleCreated(item).finally(() => client.release('takeover'));
-});
+if (api.storage && api.storage.onChanged && api.storage.onChanged.addListener) {
+  api.storage.onChanged.addListener((changes, area) => {
+    if (area && area !== 'local') return;
+    if (changes && changes[SETTINGS_KEY]) {
+      settings = normalizeSettings(changes[SETTINGS_KEY].newValue);
+      broadcastPopups();
+    }
+  });
+}
+
+// Chrome/Edge: onDeterminingFilename is the takeover point (suggest synchronously, then handle).
+const hasDetermining = !!(api.downloads && api.downloads.onDeterminingFilename && api.downloads.onDeterminingFilename.addListener);
+if (hasDetermining) {
+  api.downloads.onDeterminingFilename.addListener((item, suggest) => {
+    if (!shouldTakeOverDownload(item)) {
+      try { if (typeof suggest === 'function') suggest(); } catch { /* ignore */ }
+      return;
+    }
+    // Do NOT call suggest() before cancelling: for fast/small files that lets the browser finish first.
+    // The suggest callback is only used if the cancel itself fails (browser download then continues).
+    startKeepalive();
+    client.acquire('takeover');
+    void takeover.handleDetermining(item, suggest).finally(() => client.release('takeover'));
+  });
+} else if (api.downloads && api.downloads.onCreated && api.downloads.onCreated.addListener) {
+  // Firefox (no onDeterminingFilename): pause -> hand off -> cancel/resume.
+  api.downloads.onCreated.addListener((item) => {
+    if (!shouldTakeOverDownload(item)) return;
+    startKeepalive();
+    client.acquire('takeover');
+    void takeover.handleCreated(item).finally(() => client.release('takeover'));
+  });
+}
 
 api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   handleIncoming(msg, sender)
@@ -402,6 +695,7 @@ async function handleIncoming(msg, sender) {
     const v = validateContentMessage(msg);
     if (!v.ok) return { ok: false, error: v.error };
     if (v.type === 'ext.mediaCandidates') return handleMediaCandidates(sender.tab, v.candidates);
+    if (v.type === 'ext.takeoverClick') return handleClickTakeover(sender, v);
     return { ok: false, error: 'E_UNKNOWN_TYPE' };
   }
   const pv = validatePageMessage(msg);
@@ -420,6 +714,34 @@ api.tabs.onUpdated.addListener((tabId, changeInfo) => {
   }
 });
 api.tabs.onRemoved.addListener((tabId) => { mediaStore.remove(tabId); });
+
+// Read-only request-header capture: Referer and Cookie the browser actually sent (T1a).
+if (api.webRequest && api.webRequest.onSendHeaders && api.webRequest.onSendHeaders.addListener) {
+  const headerSpec = isFirefox ? ['requestHeaders'] : ['requestHeaders', 'extraHeaders'];
+  try {
+    api.webRequest.onSendHeaders.addListener((details) => {
+      if (!details || !details.url || !/^https?:\/\//i.test(details.url)) return;
+      let referer = '';
+      let cookie = '';
+      for (const h of details.requestHeaders || []) {
+        const name = String(h && h.name ? h.name : '').toLowerCase();
+        if (name === 'referer' && !referer) referer = String(h.value || '');
+        if (name === 'cookie' && !cookie) cookie = String(h.value || '');
+      }
+      if (referer || cookie) capture.remember({ url: details.url, referer, cookie });
+    }, { urls: ['http://*/*', 'https://*/*'] }, headerSpec);
+  } catch {
+    /* older browser without extraHeaders support: cookies still come from the cookies API */
+  }
+}
+
+// Browser-observed redirects (read-only) for click-net resolution.
+if (api.webRequest && api.webRequest.onBeforeRedirect && api.webRequest.onBeforeRedirect.addListener) {
+  api.webRequest.onBeforeRedirect.addListener((details) => {
+    if (!details || typeof details.url !== 'string' || typeof details.redirectUrl !== 'string') return;
+    redirects.remember(details.url, details.redirectUrl);
+  }, { urls: ['http://*/*', 'https://*/*'] }, ['responseHeaders']);
+}
 
 api.webRequest.onHeadersReceived.addListener((details) => {
   if (!details || details.tabId === undefined || details.tabId < 0) return;

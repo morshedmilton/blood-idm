@@ -75,3 +75,12 @@ test('link takes precedence over srcUrl and selectionText; blocked targets produ
   assert.deepEqual(resolveMenuEntries({ info: { linkUrl: 'javascript:alert(1)' } }), []);
   assert.deepEqual(resolveMenuEntries({ info: {} }), []);
 });
+
+test('page context falls back to the page URL so "Download with Blood IDM" works on a page', () => {
+  assert.deepEqual(resolveMenuEntries({ info: { pageUrl: 'https://example.com/page' } }), [{ url: 'https://example.com/page' }]);
+  assert.deepEqual(resolveMenuEntries({ info: { pageUrl: 'http://localhost/page' } }), []);
+  assert.deepEqual(
+    resolveMenuEntries({ info: { linkUrl: 'https://example.com/a.zip', pageUrl: 'https://example.com/page' } }),
+    [{ url: 'https://example.com/a.zip' }],
+  );
+});

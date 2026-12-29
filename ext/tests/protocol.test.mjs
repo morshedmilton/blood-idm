@@ -207,3 +207,19 @@ test('extension-page messages: only ext.batchSend with 1..200 valid items', () =
     assert.equal(res.ok, false, JSON.stringify(msg));
   }
 });
+
+test('click-net messages: ext.takeoverClick requires a valid http(s) URL and bounded fields', () => {
+  assert.deepEqual(validateContentMessage({ type: 'ext.takeoverClick', url: 'https://example.com/a.zip' }), {
+    ok: true, type: 'ext.takeoverClick', url: 'https://example.com/a.zip', pageUrl: '', filename: '', linkText: '',
+  });
+  const ok = validateContentMessage({ type: 'ext.takeoverClick', url: 'https://example.com/a.zip', pageUrl: 'https://example.com/', filename: 'x.zip', linkText: 'Download' });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.pageUrl, 'https://example.com/');
+  assert.equal(validateContentMessage({ type: 'ext.takeoverClick', url: 'file:///C:/a.zip' }).ok, false);
+  // Shape only: loopback/private host blocking is enforced by the background address guard.
+  assert.equal(validateContentMessage({ type: 'ext.takeoverClick', url: 'http://localhost/a.zip' }).ok, true);
+  assert.equal(validateContentMessage({ type: 'ext.takeoverClick', url: 'data:text/plain,hi' }).ok, false);
+  assert.equal(validateContentMessage({ type: 'ext.takeoverClick', url: 'https://example.com/a.zip', pageUrl: 'bad' }).ok, false);
+  assert.equal(validateContentMessage({ type: 'ext.takeoverClick', url: 'https://example.com/a.zip', filename: 'x'.repeat(300) }).ok, false);
+  assert.equal(validateContentMessage({ type: 'ext.takeoverClick', url: 'https://example.com/a.zip', linkText: 5 }).ok, false);
+});
