@@ -105,7 +105,7 @@ async function main() {
   evidence.binaries = { engine: { sha256: sha256File(ENGINE), bytes: fs.statSync(ENGINE).size } };
   const prof = path.join(RUN, 'edge-profile');
   const launcher = path.join(os.tmpdir(), 'bloodidm-tester-menu-edge-launch-' + process.pid + '.cmd');
-  const edgeArgs = ['--remote-debugging-port=0', '--user-data-dir=' + prof, '--no-first-run', '--no-default-browser-check', '--window-position=70,50', '--window-size=1180,800', '--enable-unsafe-extension-debugging', '--disable-features=msEdgeFirstRunExperience', 'about:blank'];
+  const edgeArgs = ['--remote-debugging-port=0', '--user-data-dir=' + prof, '--no-first-run', '--no-default-browser-check', '--window-position=70,50', '--window-size=1180,800', '--enable-unsafe-extension-debugging', '--disable-features=msEdgeFirstRunExperience,msEdgeSyncPromo', '--disable-sync', '--inprivate', '--no-service-autorun', 'about:blank'];
   const qarg = (a) => (/[ \t]/.test(a) ? '"' + a + '"' : a);
   fs.writeFileSync(launcher, ['@echo off', 'setlocal DisableDelayedExpansion', 'set "LOCALAPPDATA=' + isoDir + '"', '"' + EDGE + '" ' + edgeArgs.map(qarg).join(' ')].join('\r\n') + '\r\n', 'ascii');
   const tc = sh('schtasks', ['/Create', '/TN', TASK, '/TR', launcher, '/SC', 'ONCE', '/ST', '23:59', '/RL', 'LIMITED', '/IT', '/F']);

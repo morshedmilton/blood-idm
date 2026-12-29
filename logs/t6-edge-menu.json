@@ -1,5 +1,5 @@
 {
-  "startedAt": "2026-12-29T04:04:59.519Z",
+  "startedAt": "2026-12-29T06:18:33.158Z",
   "command": "node scripts/tester-menu-edge.mjs",
   "browser": "Microsoft Edge",
   "ext": {
@@ -25,62 +25,137 @@
           "innerH": 710
         }
       },
-      "focusOut": "focused pid=24512 title=Tester file links and 2 more pages - Personal - Microsoft? Edge",
+      "focusOut": "focused pid=35336 title=Tester file links and 1 more page - Personal - Microsoft? Edge",
       "foreground": {
-        "title": "Tester file links and 2 more pages - Personal - Microsoft? Edge",
-        "pid": 24512
+        "title": "Tester file links and 1 more page - Personal - Microsoft? Edge",
+        "pid": 35336
       },
       "shot": {
         "screenshot": "logs\\tester-shots-edge\\menu-after-popup-ready.png",
         "crop": "logs\\tester-shots-edge\\menu-after-popup-ready-crop.png",
         "capture": "captured <repo>\\logs\\tester-shots-edge\\menu-after-popup-ready.png 1536x864",
         "cropLines": [
-          "want to allow public and private",
-          "ks to access this app?",
-          "irewall has blocked some features of selected.exe on",
-          "nd private networks.",
-          "lected.exe",
-          "Unknown",
-          "Allow Cancel"
+          "Open link in new tab",
+          "Open link in new window",
+          "Open link in InPrivate window",
+          "Open link in split screen window",
+          "Save link as",
+          "Copy link",
+          "© Visual Search Alt+Shift+S",
+          "&® Download with Blood IDM",
+          "More tools >",
+          "Inspect"
         ],
         "fullLines": [
-          "Render Dashbo:",
-          "®) gion Terr",
-          "®) gion dora Q) Sign in to GitHu",
-          "Render | The clc",
-          "@ Free Downloa",
-          "@ Free Download",
-          "®@ Free Download",
-          "@ FreeDo",
-          "iq",
-          "88",
-          "in",
-          "We are now syncing your browsing data across all",
-          "your devices",
-          "morshedmilton@ou",
-          "Windows Security",
-          "signed you in to Mi",
-          "Do you want to allow public and private",
-          "Always have access",
-          "networks to access this app?",
-          "anywhere you use N",
-          "Windows Firewall has blocked some features of selected.exe on",
-          "To sign out, go to S",
-          "all public and private networks.",
-          "Microsoft Privacy,",
-          "GH selected.exe",
-          "Publisher Unknown",
-          "Show more",
-          "Allow",
-          "Cancel"
+          "Oo",
+          "Application",
+          "Edit",
+          "QWdee VY © tester ite inks",
+          "x",
+          "@ Blood IDM",
+          "+",
+          "127.0.0.1:56133/page.html",
+          "&p chat",
+          "&",
+          "£>",
+          "Plugir",
+          "Tester file links",
+          "Plugir",
+          "A Exper",
+          "Autor",
+          "Open link in new tab",
+          "3 Code",
+          "Open link in new window",
+          "Q Free",
+          "Open link in InPrivate window",
+          "®& Desk",
+          "Open link in split screen window",
+          "o¢",
+          "80 More",
+          "Save link as",
+          "Wor",
+          "Copy link",
+          "© THES",
+          "d",
+          "5",
+          "y",
+          "Visual Search",
+          "Alt+Shift+S",
+          "Prefli",
+          "BS Defat",
+          "B",
+          "Download with Blood IDM",
+          "Stop",
+          "More tools",
+          "Gre",
+          "Inspect",
+          "& Bloo",
+          "hI."
         ],
-        "menu": null
+        "menu": {
+          "text": "&® Download with Blood IDM",
+          "box": {
+            "left": 43,
+            "top": 376,
+            "right": 276,
+            "bottom": 394
+          },
+          "luminance": {
+            "min": 23,
+            "n": 4194,
+            "dark": 3105,
+            "max": 231
+          }
+        }
       }
     },
     "menu_click": {
-      "menuClick": null,
-      "jobWait": null,
-      "downloadedFile": null
+      "menuClick": {
+        "cx": 958,
+        "cy": 694,
+        "box": {
+          "left": 43,
+          "top": 376,
+          "right": 276,
+          "bottom": 394
+        },
+        "clickPoint": {
+          "x": 812,
+          "y": 323,
+          "meta": {
+            "x": 649.2000122070312,
+            "y": 258.27499771118164,
+            "dpr": 1.25,
+            "screenX": 70,
+            "screenY": 50,
+            "outerW": 1181,
+            "outerH": 801,
+            "innerW": 1158,
+            "innerH": 710
+          }
+        }
+      },
+      "jobWait": {
+        "polls": 40,
+        "waitedMs": 20000,
+        "jobs": [
+          {
+            "id": "1",
+            "state": "complete",
+            "url": "https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-windows-amd64.exe",
+            "filename": null,
+            "bytesTotal": 985088,
+            "bytesDone": 985088,
+            "speedBps": 985088,
+            "error": null
+          }
+        ]
+      },
+      "downloadedFile": {
+        "path": "tests\\fixtures\\tester-v04\\menu\\run-edge\\Downloads\\BloodIDM\\Other\\jq-windows-amd64.exe",
+        "bytes": 985088,
+        "sha256": "7451fbbf37feffb9bf262bd97c54f0da558c63f0748e64152dd87b0a07b6d6ab"
+      }
     }
   },
   "expected": {
@@ -110,7 +185,7 @@
     }
   },
   "edgeVersion": "159.0.4402.78",
-  "sitePort": 57385,
+  "sitePort": 56133,
   "binaries": {
     "engine": {
       "sha256": "b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9",
@@ -119,17 +194,17 @@
   },
   "edge": {
     "browser": "Edg/159.0.4402.78",
-    "port": "57386",
+    "port": "56134",
     "extId": "caggjiglglibaojhnehgfphmopcmapab",
     "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
     "loadUnpacked": {
       "id": "caggjiglglibaojhnehgfphmopcmapab"
     }
   },
-  "focus": "focused pid=24512 title=Tester file links and 1 more page - Personal - Microsoft? Edge",
+  "focus": "no edge window",
   "engine": {
-    "pid": 41632,
-    "startedAt": "2026-12-29T04:05:09.537Z",
+    "pid": 28800,
+    "startedAt": "2026-12-29T06:18:43.254Z",
     "sha256": "b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9",
     "bytes": 2621440
   },
@@ -138,19 +213,24 @@
     "title": "Blood IDM"
   },
   "result": {
-    "menuVisible": false,
-    "menuLuminance": null,
+    "menuVisible": true,
+    "menuLuminance": {
+      "min": 23,
+      "n": 4194,
+      "dark": 3105,
+      "max": 231
+    },
     "popupConnected": true,
-    "jobCreated": false,
-    "jobState": null,
-    "jobBytesDone": null,
-    "jobBytesTotal": null,
+    "jobCreated": true,
+    "jobState": "complete",
+    "jobBytesDone": 985088,
+    "jobBytesTotal": 985088,
     "bytesExpected": 985088,
     "sha256Expected": "7451fbbf37feffb9bf262bd97c54f0da558c63f0748e64152dd87b0a07b6d6ab",
-    "fileSha256": null,
-    "fileBytes": null,
-    "pass": false
+    "fileSha256": "7451fbbf37feffb9bf262bd97c54f0da558c63f0748e64152dd87b0a07b6d6ab",
+    "fileBytes": 985088,
+    "pass": true
   },
-  "finishedAt": "2026-12-29T04:05:22.068Z",
+  "finishedAt": "2026-12-29T06:18:56.877Z",
   "leftoverProcesses": "{\"Name\":\"BloodIDM.exe\",\"ProcessId\":39080,\"CommandLine\":\"\\\"C:\\\\Program Files\\\\Blood IDM\\\\BloodIDM.exe\\\" --ui \\\"C:\\\\Program Files\\\\Blood IDM\\\\ui\\\"\"}"
 }
