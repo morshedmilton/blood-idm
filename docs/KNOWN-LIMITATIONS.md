@@ -132,3 +132,22 @@ improved from 132.26 s to 40.39 s (`logs/g4-tls.md`, `logs/g4-tls-batched-full.m
 ## T4 — glass UI status (v0.3.0)
 - **Real DWM glass ships in the existing UI, not as a Blood-native window.** The .NET 10 + WebView2 shell (ADR 0003 exception) stays; the window is frameless and requests DWM Acrylic (`DWMWA_SYSTEMBACKDROP_TYPE = DWMSBT_TRANSIENTWINDOW` on Windows 11 22H2+, `SetWindowCompositionAttribute` accent acrylic fallback on Windows 10 1803+), with a transparent WebView2 page (`ui/styles/glass-v03.css`). On systems where neither API works the UI falls back to its dark solid surface. Evidence: `logs/ui-native.md`, `docs/adr/0004-glass-ui-fallback.md`.
 - **Blood-native UI via BloodUI is not shipped.** Blood 0.0.25 `blood check` rejects BloodUI with `service_wiring` refusals because the package is not granted `.Scheduler`/`.Fs`/`.Process`; BloodUI ships no LICENSE file, so it was not vendored and its missing `set_glass` bridge was not patched. T4 is scored 15/20 (fallback). Retiring ADR 0003 needs the follow-up in ADR 0004 (BloodUI caps + license + `set_glass` + a native window spike) and a port of main list, add-URL, settings, tray and about.
+
+## T1c — extension overlay, YouTube formats and 4K (v0.4.0)
+
+- **Overlay and menu work; YouTube direct downloads are blocked by YouTube's SABR-only streaming on this network.**
+  Live Chrome/Edge probes of the web player response expose only `streamingData.serverAbrStreamingUrl`: 40 adaptive formats,
+  0 with a direct `url`, 0 with `signatureCipher`, 0 progressive formats. Deriving a GET URL from the SABR URL returns
+  HTTP 403 `application/vnd.yt-ump`. Alternate Innertube clients tested clean-room: ANDROID/IOS 400 FAILED_PRECONDITION,
+  TVHTML5_SIMPLY_EMBEDDED_PLAYER 403 PERMISSION_DENIED, WEB_EMBEDDED_PLAYER 200 ERROR "This video is unavailable",
+  ANDROID_VR/TVHTML5 200 LOGIN_REQUIRED "Sign in to confirm you're not a bot" — all 0 formats with URLs. yt-dlp reference
+  run also refused (SABR forced / LOGIN_REQUIRED). The menu therefore shows an honest SABR notice, never a broken button.
+  Details: logs/t1c-overlay.md, docs/ext-overlay.md.
+- **4K/1440p merge is not available.** The engine has one URL per job and no muxer, and the extension cannot read or rewrite
+  downloaded files. Video-only streams above 1080p are omitted from the menu (note shown). Progressive video+audio,
+  video-only up to 1080p (labelled silent), and audio-only with real codec labels (M4A/AAC, WebM/Opus; MP3 only for real
+  audio/mpeg) are offered when direct URLs exist. Full pipeline verified with a deterministic youtube.com fixture and real
+  public media (download complete, ffprobe video+audio, SHA-256 match), plus live generic-site download.
+- **Firefox runtime check of the overlay was not completed in this pass** (same source/manifest built and unit-tested;
+  existing portable Firefox harness can repeat it). Edge's CDP request-interception fixture check failed, while Edge live
+  YouTube overlay and generic download passed.
