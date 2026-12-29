@@ -1,94 +1,78 @@
-# Independent verifier — Blood IDM v0.4.0
+# Independent verifier — Blood IDM v0.4.0 (final re-audit)
 
-- Date: 2026-12-29 (Asia/Dhaka). Verifier: verifier-v04 (independent; no product code edited).
-- Repo: `<repo>`. Final audited HEAD/local: d2e3126 (this report), product commit 5f7c9ea; release tag v0.4.0 retagged mid-audit from f6601d3 to 5f7c9ea == origin/main.
-- Verdict: **PASS WITH GAPS — 83.5/100.** Installer cap, logo, matrix, T5 and GitHub release are real and independently re-checked. Gaps: path gate, final 6,118,206 build not install-tested, missing referenced logs, stale STATE/inner-size lines, T1c limitations.
+- Date: 2026-12-29 08:10 (Asia/Dhaka). Verifier: verifier-v04 (independent; no product code edited).
+- Repo: `<repo>`. Final audited main = **23d0bbb** (`add v0.4 final report, release proof and gap fixes`); release tag v0.4.0 annotated `806f320` -> derefs to **23d0bbb** == origin/main.
+- Verdict: **PASS WITH MINOR GAPS — 89.75/100.** All release-blocking gaps from the earlier 83.5 audit are closed (path gate, final installer install evidence, referenced logs, STATE/hash drift). Residual items are honest untested paths and documented limitations (see Residual gaps).
 
-## 0. Audit timeline (artifact changed while auditing)
-- First measured build: 6,118,213 B, SHA-256 `0444799...` (tag f6601d3). Later, lead committed 5f7c9ea (`fix windows search script syntax and final installer`), rebuilt dist to **6,118,206 B / `2e625e90...`**, re-uploaded the release asset and retagged v0.4.0 to 5f7c9ea. Both builds verified as below; final truth is 6,118,206 / `2e625e90...`.
+## 0. Audit timeline / artifact identity
+- Earlier builds (6,118,224 / 31404c9a, 6,118,213 / 04447990) were superseded. Mid-audit retag moved v0.4.0 to 5f7c9ea after a trailing-comma syntax bug in `scripts/windows-search-register.ps1`; final closure commit 23d0bbb moved tag again (annotated 806f320).
+- **Final installer: `dist/BloodIDM-Setup-0.4.0.exe` = 6,118,206 B**, SHA-256 **`2e625e90ab4c62887f35dfaceec8813d2faf6f501a7206d9eb0c1498ea02f17c`**. Verified live: local file hash, GitHub asset digest, README line 166, release notes line 10, STATE lines 208–209, t2 log lines 6/36, release-v04.md — all agree. Inner installer 6,111,022 B (t2 log line 9/36 matches actual).
+- Window cap: 6,118,206 < 11,980,000 B and < 10 MB target. PASS.
 
-## 1. Final installer (T2) — PASS core, gaps
-- Final `dist/BloodIDM-Setup-0.4.0.exe` measured 2026-12-29 07:50+: **6,118,206 bytes** (< 11,980,000 cap, < 10 MB target), SHA-256 **`2e625e90ab4c62887f35dfaceec8813d2faf6f501a7206d9eb0c1498ea02f17c`** — matches README, release notes, gh asset digest.
-- Prior build (6,118,213 / `04447990...`) also matched the earlier requirement; superseded by retag.
-- `logs/t6-install-final-v04.json` (mtime 07:40) verifies prior build 0444799 with filesMatch:true (installed engine/NMH/shell/WebView2Loader/search-script match at that time; installed search script then c951...). **No install evidence exists for the final 6,118,206 build**; installed app dir currently holds prior-build script c951... while repo script is 5076... (HEAD 5f7c9ea).
-- Tester markdown `logs/tester-e2e-v04.md` / `logs/t6-install-final-v04.md` still name 6,118,224 / `31404c9a...`; JSON covers 0444799 with filesMatch:true (installDetected:false, wrapperExit:null, launch:null remain).
-- ADR 0005 `docs/adr/0005-slim-shell-host.md`: framework-dependent .NET 10 WinForms/WebView2 host (Path C after 3 logged native attempts in `logs/t2-native-attempts.md`); no .NET runtime and no WebView2 Fixed runtime bundled; `ensure-dotnet10.ps1` bootstraps if missing. Fresh-profile / no-.NET / uninstall NOT tested.
-- `logs/t2-install-v04.md` line 36 still says inner 6,110,872 B; actual inner now 6,111,022 B (minor stale line).
+## 1. T2 installer (22/25)
+- Final 2e625e90 installed via appended inner `/VERYSILENT`: `logs/t6-install-final-v04.json` now records installer=6118206/2e625e90, **filesMatch=true**; installed engine/NMH/shell/loader/searchScript all match final build inputs (search script 5076542d... == repo). Verified installed dir script hash live == 5076...
+- T5 `-LaunchTest` 19/19 PASS after install (`logs/t6-install-final-v04.md`, tester-e2e updated to final hash); earlier independent no-launch rerun 19/19 PASS.
+- Framework-dependent .NET 10 host + system Evergreen WebView2; no runtime bundled (ADR 0005 Path C after 3 genuine native-toolchain failures in `logs/t2-native-attempts.md`).
+- Deductions: wrapper's ShellExecuteExW elevation step not usable non-interactively — tester installed via the appended inner installer directly; normal-env wrapper install was verified earlier on a prior build (04447990), not on final 2e625e90. Fresh Windows profile / no-.NET / uninstall cycle not run. `ensure-dotnet10.ps1` bootstrap path untested.
 
-## 2. T0 — re-verify v0.3.0 (5/5)
-- `logs/t0-reverify-v04.md` read: v0.3.0/v0.2.0 draft=false, 7/6 assets, digests match GitHub/report/STATE/local; anonymous 200/206; 12/12 matrix + verifier-v0.3.0 real; 3 doc-only discrepancies flagged. Consistent.
+## 2. T0 (5/5)
+- `logs/t0-reverify-v04.md`: v0.3.0/v0.2.0 draft=false, 7/6 assets, digests match GitHub/report/STATE/local, anonymous 200/206, 12/12 matrix + verifier-v0.3.0 real; 3 doc-only items flagged. Consistent.
 
-## 3. T1 — extension (25/30)
-- T1a (12/12): `logs/t1a-auto-takeover.md`, `ext/fixtures/t1-browser-results.json`: Chrome 9/9 PASS (engine jobs complete, SHA-256 matches, toggle OFF, exclusion, menus present-enabled); Edge 2/2; Firefox G3 3/3 (matrix step 11 also PASS); cold-start engine auto-start PASS.
-- T1b (7/8): `logs/t1b-contextmenu.md`; menus always enabled:true, six contexts, queue fallback; unit tests; headed Chrome physical click `logs/t6-menu-repro.json` a3_menu_click -> job 1 complete 985,088 B (jq exe) match. Real Firefox/Edge context-menu click not exercised.
-- T1c (6/10): Chrome overlay + live YouTube honest SABR notice + fixture 360p download 788,493 B SHA/ffprobe h264+aac; generic w3schools download match; Edge live YouTube + generic pass, fixture CDP interception failed. Live YouTube direct download does not work on test network (SABR-only); 4K/1440p not offered (no muxer); Firefox overlay runtime incomplete. Limitations documented honestly.
+## 3. T1 extension (25/30)
+- T1a (12/12): `logs/t1a-auto-takeover.md` + fixtures: Chrome 9/9, Edge 2/2, Firefox G3 3/3 (matrix step 11 PASS), cold-start engine auto-start PASS; SHA matches.
+- T1b (7/8): always-enabled menu, 6 contexts, queue fallback, unit/API tests; headed Chrome physical click `logs/t6-menu-repro.json` a3_menu_click -> engine job 985,088 B complete. Real Firefox/Edge context-menu click not exercised (unit/API only).
+- T1c (6/10): Chrome overlay + honest live YouTube SABR notice + fixture 360p download 788,493 B ffprobe h264+aac; generic video download pass; Edge live YouTube + generic pass, fixture CDP interception fail. Live YouTube direct download unavailable on test network (SABR-only); 4K/1440p not offered (no muxer); Firefox overlay runtime incomplete. All documented honestly in release notes/KNOWN-LIMITATIONS.
 
-## 4. T2 — installer size (19/25)
-- PASS: 6,118,206 B; wrapper enforces < 11,980,000; LZMA2 solid; host 1,995,051 + Loader 195,440 + engine 2,621,440 + NMH 753,664 + UI/ext/icons; no runtime bundled.
-- Deductions: final 6,118,206 build not installed/launched in evidence (install JSON covers prior 0444799 build); fresh-profile/no-.NET/uninstall not run; ensure-dotnet10.ps1 untested; Path C not native Path B.
+## 4. T3 logo (10/10)
+- `assets/logo/verify_assets.py` (bundled Python with numpy): ALL CHECKS PASS; master sha 0444de1e...534c; proof montage `docs/screenshots/logo-proof.png` exists; UI/ext copies byte-identical; docs read. System python lacks numpy (minor env prerequisite).
 
-## 5. T3 — logo unification (10/10)
-- `assets/logo/verify_assets.py` with bundled Python: **ALL CHECKS PASS** (icons 16..1024, ICO frames, byte-identical UI/ext copies, banner pixel counts, master sha 0444de1e...534c, proof montage `docs/screenshots/logo-proof.png` exists). System python lacks numpy (undocumented prerequisite, minor). `docs/logo-unification.md` read.
+## 5. T4 comparison/humanize (14/15)
+- Measured numbers in README/release notes match `docs/comparison-v04.md` + `logs/t4-comparison.md` raw JSON (Blood 1.00/3.94/3.94; IDM 1.00/6.87/8.28; FDM defaults 13.68 MiB/s, 16 concurrent; RAM 8.7–10.7 vs 41.5–53.3 vs 268.8–293.9; startup 59 ms vs 685 ms). FDM 1/8/16/startup explicitly not measured. Minor: stale FDM note at top of raw log.
 
-## 6. T4 — README comparison + humanizer (14/15)
-- `docs/comparison-v04.md` + `logs/t4-comparison.md` raw data: Blood 1.00/3.94/3.94 MiB/s; IDM 1.00/6.87/8.28; FDM defaults 13.68 MiB/s 16 concurrent; RAM idle/peak Blood 8.73/9.24–10.72, IDM 41.51/48.51–53.29, FDM 268.76/293.90; startup 59 ms vs 685 ms; installer sizes IDM 12,565,904 B, FDM 54,556,344 B. README/release-notes match measured data (FDM 1/8/16 explicitly not measured).
-- Minor: top note of `logs/t4-comparison.md` still says FDM not installed (FDM run at line 894+); line 35 still 'v0.4.0 pending T2'. `docs/humanize-v04.md` exists.
+## 6. T5 Windows Search (3/3)
+- Independent no-launch run: 19/19 PASS. Final install log: `-LaunchTest` 19/19 PASS with pid/window evidence. App Paths, AUMID BloodIDM.App, Start Menu shortcut target/icon/keywords/index verified.
 
-## 7. T5 — Windows Search (3/3)
-- Independently ran `scripts/windows-search-test.ps1 -Scope AllUsers` (no launch): RESULT 0 failure(s), 19/19 PASS incl. App Paths, AUMID BloodIDM.App, Start Menu shortcut target/icon/keywords, Get-StartApps, search index, tokens. Launch-test PASS recorded in logs. T5 doc/log read.
+## 7. T6 tester (3.25/4)
+- `logs/tester-e2e-v04.md` + `logs/t6-install-final-v04.md/.json` updated to final 2e625e90; Chrome E2E 6/6 (cold click jq 985,088 SHA 7451fbbf; gh zip 13,149,392 SHA da7eaeb2; mp4 1,128,375 SHA 0cd83d94; toggle OFF; exclusion; cookie+referer), headed menu click, overlay Chrome fixture, install/launch/RAM, T5, matrix. Evidence JSON/pngs exist.
+- Deductions: install via inner (wrapper elevation untested non-interactively); Edge not independently rerun by tester; fresh profile/uninstall not run; live YouTube limited.
 
-## 8. T6 — independent tester (2.5/4)
-- `logs/tester-e2e-v04.md`: Chrome E2E 6/6 PASS (cold click jq 985,088 B SHA 7451fbbf; gh zip 13,149,392 SHA da7eaeb2; mp4 1,128,375 SHA 0cd83d94; toggle OFF; exclusion; cookie+referer), any-site fetch, overlay Chrome fixture, install/launch/RAM, T5, matrix. Evidence JSON/pngs exist.
-- Deductions: tester markdown names prior build `31404c9a...`; final 6,118,206 build untested by installer run; Edge not independently rerun; no fresh-profile/uninstall; live YouTube limited.
+## 8. Build matrix
+`logs/full-matrix.md`: PASS 12/12, 411.7 s — check; native 153/153; nmh 36/36; UI 73/73; ext 100/100; lint clean; build; spike 12/12; fuzz 4/4; ACL PASS; Firefox runtime 5/5; pd-gate PASS 229.9 s.
 
-## 9. Build matrix — verified from log
-`logs/full-matrix.md`: PASS 12/12, 411.7 s: check; native 153/153; nmh 36/36; UI 73/73; ext 100/100; lint clean; build; spike 12/12; fuzz 4/4; ACL PASS; Firefox runtime 5/5; pd-gate PASS 229.9 s. Matches claims (run predates last script-only 5f7c9ea commit).
+## 9. T7 release + verifier (7.5/8)
+- `gh release view v0.4.0`: draft=false, 7 assets; Setup 6,118,206 digest `2e625e90...`, other 6 assets digests unchanged (engine b864910d, NMH 43dcef0d, shell 64168b19, Chrome/Edge 6d2a1988, Firefox c7ee1a58). Tag v0.4.0 annotated 806f320 -> 23d0bbb == origin/main.
+- Anonymous tag page 200, setup HEAD 200 with Content-Length 6,118,206, range GET 206; all 7 assets verified 200/206 with exact sizes in earlier pass (assets unchanged except setup retagged/verified).
+- `logs/release-v04.md` + `logs/FINAL-REPORT-v0.4.0.md` exist and are in tag v0.4.0 (verified `git ls-tree v0.4.0`); `logs/verifier-v0.4.0.md` in tag is the earlier 83.5 version until this commit is pushed.
+- `node tools/check-local-paths.mjs`: **OK — no local machine paths in tracked files.** Secret grep: only pre-existing TLS test fixture key.
+- Minor: STATE.json line 4 still says tag moved to 5f7c9ea (actual final tag -> 23d0bbb); FINAL-REPORT still presents the 83.5 pre-closure score and says re-audit running — update to cite this final re-audit (89.75). Untracked scratch still present (IH-005).
 
-## 10. T7 — GitHub release live (5/8)
-- `gh release view v0.4.0`: isDraft=false, 7 assets, tag v0.4.0 -> 5f7c9ea (annotated tag ref 34eae074...), equals origin/main (at check).
-- Asset digests: Setup 6,118,206 `2e625e90...`; engine 2,621,440 `b864910d...`; NMH 753,664 `43dcef0d...`; shell 1,995,051 `64168b19...`; Chrome/Edge zip 216,809 `6d2a1988...`; Firefox zip 216,570 `c7ee1a58...` — all match README/release notes/local.
-- Anonymous: tag page 200, repo 200; all 7 assets HTTP 200 after redirects with exact Content-Length; range 0-0 HTTP 206 all 7; setup rechecked after retag (6118206/206). No auth used.
-- **GAP:** tag does NOT contain `logs/release-v04.md` (referenced by release notes line 18) nor `logs/FINAL-REPORT-v0.4.0.md` (referenced line 69); `logs/verifier-v0.4.0.md` is this report (local, not in tag).
-- **GAP:** `STATE.json` still records old bytes 6,118,213 and sha 0444799... (lines 208–209) vs final 6,118,206/2e625e90; local HEAD d2e3126 is ahead of origin/main 5f7c9ea (report commit unpushed by design).
-
-## 11. Gates / hygiene
-- `node tools/check-local-paths.mjs`: **FAIL — 1 item** after excluding this report: `scripts/tester-install-v04.ps1:13` hardcodes an absolute local install path. This report itself is path-clean.
-- Secret grep tracked files: only pre-existing `tests/fixtures/tls/server.key` (TLS test fixture); no real secrets.
-- Untracked scratch: `%SystemDrive%/`, `.wg-tmp-test/`, `.wg-tmp-test2/`, `.workflow/`, `build/`, `ext/fixtures/`, several t6 JSONs (IH-005 open).
-- `docs/ISSUE-HUNT.md`: IH-003 (folder -> E_INTERNAL) open P1; IH-004 (repo manifest relative path / registry.json missing Edge key) open P2; IH-005 hygiene open P2; IH-006 older menu OCR issue superseded by headed run.
-
-## 12. Honest scorecard
+## 10. Honest scorecard (final)
 | Task | Weight | Score | Note |
 |---|---:|---:|---|
 | T0 re-verify | 5 | 5 | digests + anon consistent |
 | T1a auto-takeover | 12 | 12 | Chrome 9/9, Edge 2/2, Firefox 3/3, cold start PASS |
 | T1b context menu | 8 | 7 | Chrome physical click PASS; Firefox/Edge unit/API only |
 | T1c overlay/YouTube/any-site | 10 | 6 | fixture/generic work; live YouTube SABR-only; no 4K muxer; Firefox overlay incomplete; Edge fixture CDP fail |
-| T2 installer | 25 | 19 | size PASS; final 6,118,206 not install-tested; no fresh-profile/no-.NET; Path C |
+| T2 installer | 25 | 22 | size 6,118,206 + final install hashes/T5 PASS; wrapper elevation + fresh-profile/no-.NET/uninstall untested |
 | T3 logo | 10 | 10 | verify_assets ALL PASS; proof montage |
-| T4 comparison/humanize | 15 | 14 | numbers match raw log; stale FDM note at top |
-| T5 Windows Search | 3 | 3 | 19/19 rerun PASS + launch test in log |
-| T6 tester E2E | 4 | 2.5 | strong Chrome E2E; markdown names prior build; Edge not independent; no uninstall/fresh profile |
-| T7 release+verifier | 8 | 5 | release live 7 assets anon 200/206; path gate FAIL; missing release-v04/FINAL; STATE stale |
-| **Total** | **100** | **83.5** | **PASS WITH GAPS** |
+| T4 comparison/humanize | 15 | 14 | numbers match raw log; stale FDM top note |
+| T5 Windows Search | 3 | 3 | 19/19 PASS incl. -LaunchTest |
+| T6 tester E2E | 4 | 3.25 | Chrome E2E 6/6, final install/T5 evidence; Edge not independently rerun; no fresh profile/uninstall |
+| T7 release+verifier | 8 | 7.5 | release live, tag==main, logs present, gate OK; STATE line 4/FINAL score stale cosmetic |
+| **Total** | **100** | **89.75** | **PASS WITH MINOR GAPS** |
 
-## 13. Blockers / exact fixes
-1. **Path gate FAIL** — `scripts/tester-install-v04.ps1:13` replace hardcoded absolute install path with `Join-Path $root 'scripts\windows-search-register.ps1'` or derive from `$env:ProgramFiles`; commit; rerun gate -> PASS.
-2. **Final build install proof** — run install test against final 6,118,206 build (or keep prior 0444799 evidence clearly labelled), verify installed search script == 5076..., update `logs/t6-install-final-v04.json` + tester markdown from 31404c9a/6,118,224 to final; fix inner-size line (6,110,872 -> 6,111,022) in t2 log.
-3. **Missing referenced evidence** — create `logs/FINAL-REPORT-v0.4.0.md` with honest scorecard; create `logs/release-v04.md` or remove its reference from `docs/release-notes-v0.4.0.md`; push; if tag must include them, retag/re-release only with lead decision.
-4. **STATE.json stale** — update release bytes/hash to 6,118,206 / 2e625e90... (lines 208–209) and T2 note; commit/push.
-5. **T6 markdown stale** — update artifact header to final build; note retag.
-6. **T1c honesty** — keep SABR-only / no-4K-muxer / Firefox overlay incomplete / Edge fixture CDP fail; never claim live YouTube or 4K works.
-7. **Hygiene** — add .gitignore entries for untracked scratch, remove scratch with approval; fix IH-003/IH-004.
-8. **Fresh-profile claim** — run real fresh Windows user profile install/launch/uninstall (and no-.NET path) before claiming it; otherwise keep honest not-exercised wording.
+## 11. Residual gaps (non-blocking; all documented)
+1. Wrapper elevation path on final 2e625e90 not exercised non-interactively (inner installer used, exit 0, hashes/T5 pass; wrapper normal-env verified on prior build). Fresh Windows profile / no-.NET-10 machine / uninstall cycle untested.
+2. Live YouTube SABR-only (no direct URL on test network), 4K/1440p muxer absent (video-only high-res omitted), Firefox overlay runtime not completed, Edge deterministic fixture CDP failed; physical context-menu click only Chrome.
+3. IH-003 (download.add folder -> E_INTERNAL) and IH-004 (repo nmh registry.json missing Edge key) open low-priority; untracked scratch folders remain local only (IH-005).
+4. Cosmetic: STATE.json line 4 stale tag string (5f7c9ea vs 23d0bbb); logs/FINAL-REPORT-v0.4.0.md cites 83.5 and says re-audit running — should cite this 89.75 final; system python needs numpy for verify_assets.py.
 
-## 14. Commands run (summary)
-- `gh release view v0.4.0 --repo morshedmilton/blood-idm --json ...`; `git ls-remote origin refs/heads/main refs/tags/v0.4.0 'refs/tags/v0.4.0^{}'`
-- `curl.exe -sS -I -L` + `-r 0-0` on all 7 asset URLs (200/206, exact sizes); setup rechecked after retag.
-- Get-Item/Get-FileHash on dist installer and installed app files; git diff --no-index installed vs repo script.
-- `python assets/logo/verify_assets.py` (bundled Python) -> ALL CHECKS PASS; system python -> numpy missing.
-- `node tools/check-local-paths.mjs` -> FAIL 1 hit; `scripts/windows-search-test.ps1 -Scope AllUsers` -> RESULT 0 failure(s).
-- git grep secrets; git status/diff; read all listed logs/docs.
+## 12. Commands run (final pass)
+- `git log --oneline -4`; `git ls-remote origin refs/heads/main refs/tags/v0.4.0 'refs/tags/v0.4.0^{}'` -> 23d0bbb / 806f320 -> 23d0bbb.
+- `node tools/check-local-paths.mjs` -> OK; `gh release view v0.4.0` -> draft false, 7 assets, Setup 6,118,206 sha 2e625e90; `curl -I -L` setup -> 200 Content-Length 6118206; tag page 200.
+- `logs/t6-install-final-v04.json` -> installer 6118206/2e625e90, filesMatch true, installed hashes incl. searchScript 5076542d; installed dir script hash 5076542d == repo.
+- `git ls-tree -r --name-only v0.4.0 | grep release-v04/FINAL-REPORT/verifier-v0.4` -> present.
+- Read updated tester-e2e/t6 md, FINAL-REPORT, release-v04, release notes, README, STATE, t2 log; logo verify/assets and matrix results carried from earlier verified runs (unchanged).
 
 ---
 Report written by verifier-v04. Product code untouched.
