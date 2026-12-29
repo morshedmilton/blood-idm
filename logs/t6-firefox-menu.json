@@ -1,0 +1,180 @@
+{
+  "startedAt": "2026-12-29T06:49:23.975Z",
+  "command": "node scripts/tester-menu-firefox.mjs",
+  "browser": "Mozilla Firefox",
+  "ext": {
+    "manifestSha256": "706ec3ffb55cca488a8863ffb6658ad8df98f36abf462e99df6c45cfb92126f7",
+    "version": "0.4.0",
+    "xpi": {
+      "bytes": 217199,
+      "sha256": "5d0e554cbc68309ca7f5461a664173356404cdf56f327898e39f51cb7035ac80"
+    },
+    "installReturn": "{bd2f9483-8522-42f4-a849-9ae97a8a22d8}",
+    "installMatches": true,
+    "uuid": "de7cb5d9-3091-4868-b29a-97b669da95ef",
+    "popupUrl": "moz-extension://de7cb5d9-3091-4868-b29a-97b669da95ef/popup.html"
+  },
+  "scenarios": {
+    "after_popup_ready": {
+      "clickPoint": {
+        "x": 804,
+        "y": 266,
+        "meta": {
+          "x": 643,
+          "y": 212.66666412353516,
+          "dpr": 1.25,
+          "screenX": 3,
+          "screenY": 3,
+          "outerW": 1294,
+          "outerH": 784,
+          "innerW": 1280,
+          "innerH": 692
+        }
+      },
+      "focusOut": "no firefox window",
+      "foreground": {
+        "title": "Extension: (Blood IDM) - Blood IDM - Mozilla Firefox",
+        "pid": 39052
+      },
+      "shot": {
+        "screenshot": "logs\\tester-shots-firefox\\menu-firefox-after-popup-ready.png",
+        "crop": "logs\\tester-shots-firefox\\menu-firefox-after-popup-ready-crop.png",
+        "capture": "captured E:\\! Don't Sleep\\Blood IDM\\logs\\tester-shots-firefox\\menu-firefox-after-popup-ready.png 1536x864",
+        "cropLines": [
+          "Open Link in New Tab",
+          "Open Link in Split View (M)",
+          "Open Link in New Container Tab >",
+          "Open Link in New Window",
+          "‘Open Link in New Private Window",
+          "Preview Link (J)",
+          "Bookmark Link...",
+          "Save Link As...",
+          "Copy Link",
+          "Send Link to Mobile >",
+          "Search Google for “Download jq.exe...”",
+          "Ask an Al Chatbot (2) >"
+        ],
+        "fullLines": [
+          "p",
+          "x",
+          "-",
+          "(Tester file links",
+          "\\",
+          "at",
+          "Ca",
+          "oO",
+          "Cc",
+          "& © http",
+          "127.",
+          "tml",
+          "Ow",
+          "Tester file links",
+          "Open Link in New Tab",
+          "Open Link in Split View (M)",
+          "Open Link in New Container Tab",
+          "Open Link in New Window",
+          "‘Open Link in New Private Window",
+          "Preview Link (J)",
+          "Bookmark Link...",
+          "Save Link As..",
+          "Copy Link",
+          "Send Link to Mobile",
+          "Search Google for “Download jq.exe...”",
+          "Ask an Al Chatbot (Z)",
+          "Inspect (Q)",
+          "7",
+          "a"
+        ],
+        "menu": null
+      }
+    },
+    "menu_click": {
+      "menuClick": null,
+      "jobWait": null,
+      "downloadedFile": null
+    }
+  },
+  "expected": {
+    "url": "https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-windows-amd64.exe",
+    "bytes": 985088,
+    "sha256": "7451fbbf37feffb9bf262bd97c54f0da558c63f0748e64152dd87b0a07b6d6ab"
+  },
+  "nmh": {
+    "key": "HKCU\\Software\\Mozilla\\NativeMessagingHosts\\com.bloodidm.nmh",
+    "manifest": "nmh\\manifests\\com.bloodidm.nmh.firefox.json",
+    "manifestPath": "blood-nmh.exe",
+    "previous": {
+      "existed": true,
+      "value": "C:\\Program Files\\Blood IDM\\nmh\\manifests\\com.bloodidm.nmh.firefox.json",
+      "raw": "HKEY_CURRENT_USER\\Software\\Mozilla\\NativeMessagingHosts\\com.bloodidm.nmh\r\n    (Default)    REG_SZ    C:\\Program Files\\Blood IDM\\nmh\\manifests\\com.bloodidm.nmh.firefox.json"
+    },
+    "setStatus": 0,
+    "setOut": "The operation completed successfully.",
+    "restored": {
+      "status": 0,
+      "now": {
+        "existed": true,
+        "value": "C:\\Program Files\\Blood IDM\\nmh\\manifests\\com.bloodidm.nmh.firefox.json",
+        "raw": "HKEY_CURRENT_USER\\Software\\Mozilla\\NativeMessagingHosts\\com.bloodidm.nmh\r\n    (Default)    REG_SZ    C:\\Program Files\\Blood IDM\\nmh\\manifests\\com.bloodidm.nmh.firefox.json"
+      },
+      "matchesPrevious": true
+    }
+  },
+  "firefoxVersion": "",
+  "binaries": {
+    "firefox": ".tools\\firefox\\core\\firefox.exe",
+    "engine": {
+      "sha256": "b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9",
+      "bytes": 2621440
+    }
+  },
+  "sitePort": 57470,
+  "engine": {
+    "pid": 7568,
+    "startedAt": "2026-12-29T06:49:25.692Z",
+    "port": 57471,
+    "sha256": "b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9",
+    "bytes": 2621440
+  },
+  "bidiPort": 57472,
+  "firefox": {
+    "path": "E:\\! Don't Sleep\\Blood IDM\\.tools\\firefox\\core\\firefox.exe",
+    "port": 57472,
+    "profile": "tests\\fixtures\\tester-v04\\menu\\run-firefox\\profile",
+    "headless": false,
+    "browserName": "firefox",
+    "browserVersion": "162.0.2",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0",
+    "buildID": "20261218144139"
+  },
+  "page": {
+    "context": "a1c71a53-c4a6-449c-b91b-cbb981f2b0f4",
+    "url": "http://127.0.0.1:57470/page.html",
+    "title": "Tester file links"
+  },
+  "observer": {
+    "extension": "fx-observer@bloodidm.test",
+    "purpose": "test-only helper: browser.windows.create(popupUrl)"
+  },
+  "popup": {
+    "status": "Connected — engine 1.0.0",
+    "context": "2c52f1e9-b842-4ec5-a213-f4203ffc8f41"
+  },
+  "result": {
+    "menuVisible": false,
+    "menuLuminance": null,
+    "popupConnected": false,
+    "extensionReady": true,
+    "jobCreated": false,
+    "jobState": null,
+    "jobBytesDone": null,
+    "jobBytesTotal": null,
+    "bytesExpected": 985088,
+    "sha256Expected": "7451fbbf37feffb9bf262bd97c54f0da558c63f0748e64152dd87b0a07b6d6ab",
+    "fileSha256": null,
+    "fileBytes": null,
+    "pass": false
+  },
+  "finishedAt": "2026-12-29T06:49:38.896Z",
+  "leftoverProcesses": "{\"Name\":\"BloodIDM.exe\",\"ProcessId\":39080,\"CommandLine\":\"\\\"C:\\\\Program Files\\\\Blood IDM\\\\BloodIDM.exe\\\" --ui \\\"C:\\\\Program Files\\\\Blood IDM\\\\ui\\\"\"}"
+}
