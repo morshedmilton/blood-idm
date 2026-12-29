@@ -1,13 +1,13 @@
 {
-  "startedAt": "2026-12-28T23:57:27.690Z",
+  "startedAt": "2026-12-29T00:13:41.730Z",
   "browser": "chrome",
   "command": "node tests/overlay-e2e.mjs --browser=chrome --only=youtube,fixture,generic",
   "engine": {
     "path": "E:\\! Don't Sleep\\Blood IDM\\build\\BloodIDM.exe",
     "sha256": "b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9",
     "bytes": 2621440,
-    "port": 50116,
-    "pid": 36240
+    "port": 63761,
+    "pid": 30336
   },
   "checks": {
     "youtube": {
@@ -23,9 +23,9 @@
         "i": 0,
         "video": {
           "x": 16,
-          "y": -416,
-          "w": 860,
-          "h": 484
+          "y": -395,
+          "w": 802,
+          "h": 451
         },
         "icon": {
           "x": 24,
@@ -33,7 +33,7 @@
           "w": 34,
           "h": 34
         },
-        "src": "blob:https://www.youtube.com/1383eabe-f81b-4b74-8c34-ef492e562d82",
+        "src": "blob:https://www.youtube.com/c5675dae-8a29-4f4f-8e52-c983e7cbe7b9",
         "insideVideo": true
       },
       "screenshotIcon": "tests/fixtures/overlay-evidence/chrome-youtube-icon.png",
@@ -224,9 +224,9 @@
     "path": ".\\ext\\dist\\chrome",
     "manifestSha256": "6c8893414b37024c14e9a420e480d52739103af2da3a09b2a38b60ffecf5743e"
   },
-  "browserPort": "50381",
+  "browserPort": "63762",
   "browserVersion": "Chrome/159.0.8154.113",
   "extensionId": "caggjiglglibaojhnehgfphmopcmapab",
-  "finishedAt": "2026-12-28T23:57:39.272Z",
+  "finishedAt": "2026-12-29T00:13:52.560Z",
   "pass": true
 }
