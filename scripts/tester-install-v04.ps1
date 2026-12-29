@@ -1,5 +1,5 @@
 $ErrorActionPreference='SilentlyContinue'
-$inst=(Resolve-Path 'dist\BloodIDM-Setup-0.4.0.exe').Path; $dir='D:\Softwares\Blood IDM'
+$inst=(Resolve-Path 'dist\BloodIDM-Setup-0.4.0.exe').Path; $dir='<install-dir>'
 $want=(Get-FileHash 'scripts\windows-search-register.ps1' -Algorithm SHA256).Hash.ToLower()
 $t0=Get-Date
 $p=Start-Process -FilePath $inst -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/DIR="'+$dir+'"' -PassThru
