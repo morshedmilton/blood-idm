@@ -1,6 +1,6 @@
 # Independent verifier — Blood IDM v0.4.0 (final re-audit)
 
-- Date: 2026-12-29 08:10 (Asia/Dhaka). Verifier: verifier-v04 (independent; no product code edited).
+- Date: 2026-12-29 09:45 (Asia/Dhaka). Verifier: verifier-v04 (independent; no product code edited).
 - Repo: `<repo>`. Final audited main = **7406f2a** (`update release evidence for final installer d62f14b1`); release tag v0.4.0 annotated `bbee487` -> derefs to **7406f2a** == origin/main.
 - Verdict: **PASS WITH MINOR GAPS — 92.75/100.** Round 3 final artifact `d62f14b1` (6,118,214 B) fixes a real silent-uninstall data-deletion bug; wrapper install, T5 19/19, silent uninstall preserving user data, and reinstall all verified. Residual items are honest untested paths (fresh profile / no-.NET bootstrap) and documented feature limitations.
 
@@ -12,10 +12,10 @@
 - **Round-3 bug/fix verified in source:** `installer/bloodidm-v04.iss` line 114 now `SuppressibleMsgBox(..., MB_YESNO or MB_DEFBUTTON2, IDNO)`; prior default IDYES in silent mode deleted user data. Live state: installed at `C:\Program Files\Blood IDM`, old custom dir gone, App Paths/AUMID point to new path, `%LOCALAPPDATA%\BloodIDM` data (`api.json`, `shell.log`, `tmp`, `WebView2`) present.
 
 ## 1. T2 installer (24.5/25)
-- Final 2e625e90 installed via appended inner `/VERYSILENT`: `logs/t6-install-final-v04.json` now records installer=6118206/2e625e90, **filesMatch=true**; installed engine/NMH/shell/loader/searchScript all match final build inputs (search script 5076542d... == repo). Verified installed dir script hash live == 5076...
-- T5 `-LaunchTest` 19/19 PASS after install (`logs/t6-install-final-v04.md`, tester-e2e updated to final hash); earlier independent no-launch rerun 19/19 PASS.
+- **Final d62f14b1 installed (round 3):** `logs/t6-install-final-v04.json` records installer=6118214/`d62f14b1...`, innerBytes 6111030, **filesMatch=true**; installed engine/NMH/shell/loader/searchScript all match final build inputs (search script 5076542d... == repo). Live installed `C:\Program Files\Blood IDM` script hash == 5076542d.
+- T5 `-LaunchTest` 19/19 PASS pre-uninstall and post-reinstall (`logs/t6-install-final-v04.md`, tester-e2e updated to final d62f14b1 hash); independent no-launch rerun 19/19 PASS.
 - Framework-dependent .NET 10 host + system Evergreen WebView2; no runtime bundled (ADR 0005 Path C after 3 genuine native-toolchain failures in `logs/t2-native-attempts.md`).
-- Final wrapper install NOW VERIFIED on 2e625e90 (commit 4c04f2a, `logs/t2-final-wrapper.md`): elevated shell, `dist/BloodIDM-Setup-0.4.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-` -> **exit 0**; installed script 5076542d... == repo; T5 `-LaunchTest` 19/19 PASS twice (windows Blood IDM, pids 40836 / 24796). `/LOG=` wrapper arg exits 1 without log (documented quirk); uninstall probe timed out and is NOT counted. Earlier tester failure was non-interactive elevation environment, not product.
+- Final wrapper install verified on d62f14b1 (`logs/t2-uninstall-fix-v04.md`, `logs/t6-install-final-v04.md`): elevated shell, `dist/BloodIDM-Setup-0.4.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-` -> **exit 0**; installed script 5076542d... == repo; T5 `-LaunchTest` 19/19 PASS (launch pids 25796 / 35680 / 37244, window Blood IDM). Wrapper reinstall completed directly. `/LOG=` wrapper arg exits 1 without log (documented quirk).
 - **Round-3 uninstall/reinstall (verified):** `logs/t2-uninstall-fix-v04.md` + `logs/t6-install-final-v04.md` + `logs/t6-final-uninstall-reinstall.json`: wrapper + inner install exit 0; T5 `-LaunchTest` 19/19 PASS pre/post; silent uninstall exit 0 preserving tmp/WebView2/api.json/shell.log + marker (file count 206->206, marker SHA same), removing app dir/shortcuts/AppPaths/AUMID; wrapper reinstall completed directly; installed hashes match build inputs. Live check confirmed C:\Program Files install, D: old dir gone, data dir intact.
 - Minor evidence anomaly: `logs/t6-install-final-v04.json` top-level `removed` flags false and registry snapshot shows old custom path while live state/markdown show new default dir and removal — harness path-mix artifact, not product failure (live state verified).
 - Deductions (0.5/25): fresh Windows profile / no-.NET-10 machine and `ensure-dotnet10.ps1` bootstrap path remain untested.
@@ -50,7 +50,7 @@
 - Anonymous tag page 200, setup HEAD 200 Content-Length 6,118,214; other 6 assets verified 200/206 exact sizes earlier (unchanged).
 - `logs/release-v04.md` + `logs/FINAL-REPORT-v0.4.0.md` exist and are in tag v0.4.0 (verified `git ls-tree v0.4.0`); `logs/verifier-v0.4.0.md` in tag is the earlier 83.5 version until this commit is pushed.
 - `node tools/check-local-paths.mjs`: **OK — no local machine paths in tracked files.** Secret grep: only pre-existing TLS test fixture key.
-- Tag/main note: tag v0.4.0 -> a5228cb, local/remote main 4c04f2a is one evidence commit ahead (logs/t2-final-wrapper.md on main, not in tag). Minor: STATE.json line 4 tag string may lag; FINAL-REPORT cites 89.75 — update to 91.75 final. Untracked scratch still present (IH-005).
+- Tag/main: tag v0.4.0 annotated bbee487 -> 7406f2a == origin/main. `logs/verifier-v0.4.0.md` in tag is the prior 91.75 version until this cleanup commit is pushed/retagged. Untracked scratch still present (IH-005).
 
 ## 10. Honest scorecard (final)
 | Task | Weight | Score | Note |
@@ -71,12 +71,12 @@
 1. Fresh Windows profile / no-.NET-10 machine untested; `ensure-dotnet10.ps1` bootstrap untested; wrapper `/LOG=` quirk documented; minor JSON harness path-mix noted above (uninstall/reinstall itself verified live and in md/json counts).
 2. Live YouTube SABR-only (no direct URL on test network), 4K/1440p muxer absent (video-only high-res omitted), Firefox overlay runtime not completed, Edge deterministic fixture CDP failed; physical context-menu click only Chrome.
 3. IH-003 (download.add folder -> E_INTERNAL) and IH-004 (repo nmh registry.json missing Edge key) open low-priority; untracked scratch folders remain local only (IH-005).
-4. Cosmetic: STATE.json line 4 stale tag string (5f7c9ea vs 23d0bbb); logs/FINAL-REPORT-v0.4.0.md cites 83.5 and says re-audit running — should cite this 89.75 final; system python needs numpy for verify_assets.py.
+4. Cosmetic: FINAL-REPORT / release notes being updated to cite the 92.75 final score and retag after this cleanup; system python needs numpy for verify_assets.py.
 
 ## 12. Commands run (final pass)
-- `git log --oneline -4`; `git ls-remote origin refs/heads/main refs/tags/v0.4.0 'refs/tags/v0.4.0^{}'` -> 23d0bbb / 806f320 -> 23d0bbb.
-- `node tools/check-local-paths.mjs` -> OK; `gh release view v0.4.0` -> draft false, 7 assets, Setup 6,118,206 sha 2e625e90; `curl -I -L` setup -> 200 Content-Length 6118206; tag page 200.
-- `logs/t6-install-final-v04.json` -> installer 6118206/2e625e90, filesMatch true, installed hashes incl. searchScript 5076542d; installed dir script hash 5076542d == repo.
+- `git log --oneline -4`; `git ls-remote origin refs/heads/main refs/tags/v0.4.0 'refs/tags/v0.4.0^{}'` -> main 7406f2a / tag bbee487 -> 7406f2a.
+- `node tools/check-local-paths.mjs` -> OK; `gh release view v0.4.0` -> draft false, 7 assets, Setup 6,118,214 sha `d62f14b1...`; `curl -I -L` setup -> 200 Content-Length 6118214; tag page 200.
+- `logs/t6-install-final-v04.json` -> installer 6118214/d62f14b1, innerBytes 6111030, filesMatch true, installed hashes incl. searchScript 5076542d; live install at C:\Program Files\Blood IDM with script hash 5076542d == repo; old custom dir removed; user data intact.
 - `git ls-tree -r --name-only v0.4.0 | grep release-v04/FINAL-REPORT/verifier-v0.4` -> present.
 - Read updated tester-e2e/t6 md, FINAL-REPORT, release-v04, release notes, README, STATE, t2 log; logo verify/assets and matrix results carried from earlier verified runs (unchanged).
 
