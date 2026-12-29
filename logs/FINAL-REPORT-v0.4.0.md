@@ -2,7 +2,7 @@
 
 - Date: 2026-12-29 (Asia/Dhaka).
 - Release: https://github.com/morshedmilton/blood-idm/releases/tag/v0.4.0 (draft=false, 7 assets).
-- Final installer: **6,118,206 B (5.83 MiB)**, SHA-256 `2e625e90ab4c62887f35dfaceec8813d2faf6f501a7206d9eb0c1498ea02f17c` (< 11.98 MB hard cap; < 10 MB target).
+- Final wrapper install verified in elevated shell exit 0 + T5 19/19 (logs/t2-final-wrapper.md). Final installer: **6,118,206 B (5.83 MiB)**, SHA-256 `2e625e90ab4c62887f35dfaceec8813d2faf6f501a7206d9eb0c1498ea02f17c` (< 11.98 MB hard cap; < 10 MB target).
 - Release proof: `logs/release-v04.md`. Independent verifier: `logs/verifier-v0.4.0.md`.
 
 ## Owner summary (Bangla, 5 lines)
