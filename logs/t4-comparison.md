@@ -949,3 +949,24 @@ main().catch((e) => { console.error("FAIL", e && e.stack || e); try { server.clo
 - T2: `logs/t2-install-v04.md`, `logs/t2-native-attempts.md`, `logs/t5-integration-v04.md` — Path C framework-dependent .NET host 1,995,051 B (sha 64168b19...) + WebView2Loader.dll 195,440 B + system WebView2; hard cap < 11,980,000 B passed.
 - Dist artifact measured directly 2026-12-29 06:17 local: `dist\BloodIDM-Setup-0.4.0.exe` = 6,125,404 bytes, SHA-256 `f1051d04078585d46d529ae033d75fdc90b7fd99718c7121e866b52f7421d2a9`; inner 6,118,220 bytes. `logs/t2-install-v04.md` text still records 6,115,939 bytes / `dda18a71...` / inner 6,108,755 (earlier build) — drift reported to lead; reconcile before T7. README/comparison cite the current measured artifact and label the pending log mismatch.
 - Still not landed when this log was written: T1c overlay/YouTube real-browser E2E log, T2 shell startup/RAM re-bench and fresh-profile install, T6 tester E2E, T7 release.
+
+## Final v0.4.0 evidence and host-load log (2026-12-29 06:40 local)
+
+- Final installer candidate measured on disk: `dist\BloodIDM-Setup-0.4.0.exe` = 6,118,056 bytes, SHA-256 `120e1be791d606cbacadf18e21058ae9996cfa149a105421bcb7ebaf6f19423a` (matches lead's confirmation). Host `build\host-v04\BloodIDM-Shell.exe` 1,995,051 B, SHA-256 `64168b19e3def1d4e4f9727823d5df9e175937f31be15cdf8703e40e35917d50`; `WebView2Loader.dll` 195,440 B, SHA-256 `dd047a017443d2464760e48a135908e95a87d4b2a08e12e2b60ce54d94596044`; NMH `blood-nmh-v04.exe` 753,664 B, SHA-256 `43dcef0d13618b254f156ff1251a2bbb0b2aa4d753ccc36ea4119d80a0a6c30c`.
+- T1a final evidence: Chrome 9/9 rows PASS, Edge 2/2 PASS, Firefox 3/3 PASS (WebDriver BiDi), cold-start engine auto-start PASS, toggle OFF + site exclusion PASS, menus present-enabled; ext tests 100/100, lint clean (`logs/t1a-auto-takeover.md`).
+- T1c overlay: Chrome and Edge live YouTube overlay + menu with SABR-only notice; Chrome fixture 360p download 788,493 B and generic w3schools mp4 download, SHA-256 match, ffprobe h264+aac; Edge deterministic CDP fixture interception failed; Firefox overlay runtime pass not completed (`logs/t1c-overlay.md`).
+- T6 Chrome human-flow E2E 6/6 PASS on pinned v0.4.0 extension + `build/blood-nmh-v04-start.exe` (`logs/tester-e2e-v04.md`, `logs/t6-e2e-chrome-v040.json`). Remaining T6 items pending at 06:25: fresh-profile install, headed native context menu, YouTube overlay, Firefox/Edge, full matrix rerun.
+- T5: installer writes Start Menu/Desktop shortcut, App Paths alias `BloodIDM.exe`, AUMID `BloodIDM.App`, search keywords script, NMH Chrome/Edge/Firefox; current-machine search 19/19 PASS; fresh-profile second-user check pending (`logs/t5-integration-v04.md`, `docs/t5-windows-search.md`).
+- Host-load log excerpt (`build\v04-host-test.log`, local untracked build log, times 2026-12-29 05:47:55-56):
+
+```text
+2026-12-29 05:47:55.576 engine-stdout Blood IDM ready at http://127.0.0.1:58706/ui/
+2026-12-29 05:47:55.708 engine-ready pid=39144 port=58706
+2026-12-29 05:47:55.884 tray-icon-created
+2026-12-29 05:47:55.891 glass=dwm-system-backdrop acrylic=true
+2026-12-29 05:47:56.587 webview-ready origin=http://127.0.0.1:58706 runtime=evergreen version=159.0.4402.78
+2026-12-29 05:47:56.694 navigation-completed success=True
+```
+
+Derived relative to engine-stdout .576: engine-ready +132 ms, tray +308 ms, acrylic +315 ms, WebView2 ready +1,011 ms, navigation done +1,118 ms. Not a process-spawn cold start.
+

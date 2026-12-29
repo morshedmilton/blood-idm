@@ -32,7 +32,7 @@ The humanizer guide says to leave technical and reference prose plain. Clause-le
 4. **v0.4.0 changes named without claims of results**: extension P0 fixes, slim installer under 11.98 MB, logo unification, Windows Search launch, measured comparison, independent E2E tester. The extension intro says v0.4.0 behavior changes are pending.
 5. **Measured comparison table** added with numbers only from `logs/t4-comparison.md` and `docs/comparison-v04.md`. IDM wins the 8- and 16-connection speed rows and the table says so; FDM at defaults won the single default-settings run. FDM was installed for one run at defaults and uninstalled; rows not run say "not measured". "Telemetry" and "Ads / bundled offers" for IDM/FDM say "Not measured" rather than the old unverified "None".
 6. **Logo**: T3 commit `9b50b8e` regenerated `assets/logo/banner-1280x640.png` and `banner-light-1280x640.png` from the canonical in-app logo. The README hero path `assets/logo/banner-1280x640.png` is unchanged, so no README edit was needed for the logo.
-7. **After T1/T2 landed (#3)**: status block now names the built v0.4.0 installer (6,125,404 bytes, 5.84 MiB, pending release) and the passed T1a/T1b Chrome evidence; comparison adds installer history and v0.4 takeover results; install section shows the v0.4 build command; FAQ explains the framework-dependent .NET host and system WebView2. T2 log text still shows an earlier 6,115,939-byte build, flagged to lead and in `docs/comparison-v04.md`.
+7. **Final v0.4.0 release edit**: status switched to "v0.4.0 is the current release" with the final installer 6,118,056 bytes (5.83 MiB, SHA-256 `120e1be7...`) and the honest SABR / >1080p / Firefox-overlay limits; download button, install steps, extension links and build command moved to v0.4.0; comparison rows filled with T1a (Chrome 9/9, Edge 2/2, Firefox 3/3, cold-start auto-start), T1c (overlay, SABR notice, fixture 360p + audio download), T6 Chrome 6/6, T2 final installer/host, and host-load timings from the host test log. v0.3.0 details remain in an "earlier release" note. T2 log text still lists an earlier 6,115,939-byte build; the final candidate is the 6,118,056-byte artifact.
 
 ## What was preserved
 
@@ -40,8 +40,9 @@ The humanizer guide says to leave technical and reference prose plain. Clause-le
 - Original price/licence/platform comparison rows, benchmark table (205.8 / 179.8 / 6.2 / 4.9 MiB/s and RAM values), extension zip sizes and SHA-256 values, installer hash, FAQ facts, roadmap items, contributing steps and license text.
 - Table header labels such as "Glass UI — main window" and the footer line keep their em dash because they are labels, not prose connectors.
 
-## Remaining README work after T1/T2/T3/T6
+## Remaining README work after release verification
 
-- Swap status banner, download buttons, installer size/hash and install steps to v0.4.0 after T2 and T7.
-- Replace v0.4.0 "pending" cells for browser takeover and YouTube video download with T1/T6 evidence. FDM 1/8/16-connection rows stay "not measured" unless someone configures FDM to matched settings.
-- Update startup/RAM rows and the install section for the native shell (T2 re-bench) and the logo assets once T3 artifacts are in the release.
+- Add a link to `docs/release-notes-v0.4.0.md` once release notes exist (not present at this edit) and confirm the v0.4.0 extension zip sizes/hashes on the release page if they are to be listed here.
+- Re-check the v0.4.0 download and extension links after the lead publishes; replace the v0.3.0 popup screenshot if a v0.4.0 one becomes available.
+- FDM 1/8/16-connection rows stay "not measured"; startup for FDM was not timed.
+- The humanize pass preserved the v0.3.0 facts as of commit 5af9f7d; the final v0.4.0 release edit replaced v0.3.0 version-specific sizes/hashes and links with the v0.4.0 release facts (installer 6,118,056 B, SHA-256 `120e1be7...`).

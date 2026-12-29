@@ -43,3 +43,9 @@ Command used for the scan (PowerShell regex over `README.md` vs `git show HEAD:R
 
 - Wait for T1 (extension takeover/overlay/YouTube), T2 (slim installer, shell, re-bench), T6 (tester E2E) and T7 (release) to replace pending cells and the v0.3.0 download block.
 - FDM was measured at defaults after the first commit (official installer downloaded, wizard install via UI Automation, one 32 MiB download: 2.34 s, 13.68 MiB/s, 16 concurrent requests, idle 268.8 MiB, peak 293.9 MiB; then uninstalled). Its 1/8/16 connection rows remain "not measured" because FDM settings were left at defaults.
+## Final v0.4.0 release edit (2026-12-29 06:40 local)
+
+- Lead confirmed final installer candidate: `dist\BloodIDM-Setup-0.4.0.exe` = 6,118,056 B, SHA-256 `120e1be791d606cbacadf18e21058ae9996cfa149a105421bcb7ebaf6f19423a` (measured on disk and hash matched the lead's message). README switched to v0.4.0 current release: download button, status, install steps, extension zip links, build command, FAQ (.NET/WebView2), roadmap and comparison rows.
+- Honest limits kept explicit in the status block, comparison YouTube row and FAQ: live YouTube SABR-only on the test network -> notice, no direct download; >1080p video-only omitted (no muxer); Edge deterministic fixture interception failed; Firefox overlay runtime pass not completed; context menu evidence is API/unit (no native screenshot).
+- Evidence added for T1a (Chrome 9/9, Edge 2/2, Firefox 3/3, cold-start PASS), T1c (`logs/t1c-overlay.md`), T6 Chrome 6/6 (`logs/tester-e2e-v04.md`), T2/T5 (`logs/t2-install-v04.md`, `logs/t5-integration-v04.md`), host load timings excerpt from `build/v04-host-test.log` in `logs/t4-comparison.md`.
+- T2 log text still records an earlier 6,115,939 B / `dda18a71...` build; noted in `docs/comparison-v04.md` as superseded by the 6,118,056 B final candidate.

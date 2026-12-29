@@ -1,6 +1,6 @@
 # Blood IDM vs IDM 6.43 vs FDM: measured comparison
 
-Status: 2026-12-29 (Asia/Dhaka), v0.4.0 phase. IDM 6.43.19.2, Blood IDM and Free Download Manager 6.38.0.7290 were measured on this laptop. FDM ran once at its default settings (not configured to matched connection counts) and was uninstalled afterwards. T1a/T1b and T2 evidence landed after the first write-up (sections updated); T1c/overlay real-browser E2E, T2 fresh-profile install, T6 tester and T7 release verification are still pending.
+Status: 2026-12-29 (Asia/Dhaka), v0.4.0 release state. IDM 6.43.19.2, Blood IDM and Free Download Manager 6.38.0.7290 were measured on this laptop. FDM ran once at its default settings (not configured to matched connection counts) and was uninstalled afterwards. Final v0.4.0 installer candidate: 6,118,056 bytes, SHA-256 `120e1be791d606cbacadf18e21058ae9996cfa149a105421bcb7ebaf6f19423a` (lead-confirmed and measured on `dist\BloodIDM-Setup-0.4.0.exe`). T1a/T1b/T1c/T6 evidence is folded in below; T7 publication and verification happen right after the README commit.
 
 Raw output and reproduction details: [`logs/t4-comparison.md`](../logs/t4-comparison.md). README table: [`README.md`](../README.md#how-blood-idm-compares).
 
@@ -11,11 +11,11 @@ Raw output and reproduction details: [`logs/t4-comparison.md`](../logs/t4-compar
 | OS | Windows 11 Pro 10.0.26300 x64 |
 | CPU | 13th Gen Intel Core i7-13650HX, 14 cores / 20 logical processors |
 | RAM | 16,849,256,448 bytes |
-| Blood IDM engine | `build\BloodIDM.exe`, 2,621,440 bytes, SHA-256 `b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9` (v0.3 engine; T2 shell and installer pending) |
+| Blood IDM engine | `build\BloodIDM.exe`, 2,621,440 bytes, SHA-256 `b864910d6e269366fd77420b74ef01522ca37d8618c91322cbd2d26ce6464bd9` (same engine in v0.4.0) |
 | Blood IDM installed | v0.3.0 at `D:\Softwares\Blood IDM` (compare runs used the repo `build\BloodIDM.exe` engine) |
 | IDM | installed Internet Download Manager 6.43.19.2, `C:\Program Files (x86)\Internet Download Manager\IDMan.exe`, 6,724,096 bytes, SHA-256 `2b73d262c841d23bf33633b84891288ad180b59e1efa75451db7fb65b39bbc02` |
 | FDM | 6.38.0.7290, `fdm.exe` 11,996,672 bytes; installed for the test, then uninstalled |
-| Blood IDM v0.4.0 build | `dist\BloodIDM-Setup-0.4.0.exe`, 6,125,404 bytes, SHA-256 `f1051d04078585d46d529ae033d75fdc90b7fd99718c7121e866b52f7421d2a9`, built 2026-12-29 06:17 local; pending release. `logs/t2-install-v04.md` records an earlier build at 6,115,939 bytes, SHA-256 `dda18a71...`; reconcile the log with the current artifact before T7. Host `build\host-v04\BloodIDM-Shell.exe` 1,995,051 bytes, SHA-256 `64168b19...`. |
+| Blood IDM v0.4.0 (release candidate) | `dist\BloodIDM-Setup-0.4.0.exe`, 6,118,056 bytes, SHA-256 `120e1be791d606cbacadf18e21058ae9996cfa149a105421bcb7ebaf6f19423a`. Host `build\host-v04\BloodIDM-Shell.exe` 1,995,051 bytes, SHA-256 `64168b19e3def1d4e4f9727823d5df9e175937f31be15cdf8703e40e35917d50`; `WebView2Loader.dll` 195,440 bytes, SHA-256 `dd047a017443d2464760e48a135908e95a87d4b2a08e12e2b60ce54d94596044`; NMH `blood-nmh-v04.exe` 753,664 bytes, SHA-256 `43dcef0d13618b254f156ff1251a2bbb0b2aa4d753ccc36ea4119d80a0a6c30c`. Earlier build numbers in `logs/t2-install-v04.md` (6,115,939 B / `dda18a71...`) are superseded by this final candidate. |
 
 Blood IDM engine SHA-256 matched `STATE.json` (`v03Hashes.BloodIDM.exe`) at test time. IDM registry value `HKCU\Software\DownloadManager\MaxConnectionsNumber` was 32 before testing and was restored to 32 after testing. FDM default settings were not edited.
 
@@ -27,8 +27,8 @@ Blood IDM engine SHA-256 matched `STATE.json` (`v03Hashes.BloodIDM.exe`) at test
 | Source code | Open source (Apache-2.0) | Closed, proprietary | Closed, proprietary |
 | Download engine | 100% Blood | Proprietary | Proprietary |
 | Platform (desktop) | Windows 10/11 x64 | Windows | Windows, macOS, Linux |
-| Installer size | v0.3.0: 350,238,672 B; v0.4.0 build: 6,125,404 B (5.84 MiB), pending release (cap 11.98 MB; `logs/t2-install-v04.md` has an earlier 6,115,939 B build) | 12,565,904 B (11.98 MiB), official trial setup checked 2026-12-29 | 54,556,344 B, official setup checked and downloaded 2026-12-29 |
-| Installer history | v0.2.0 48,542,908 B (46.3 MiB) -> v0.3.0 350,238,672 B (334 MiB) -> v0.4.0 build 6,125,404 B (5.84 MiB), pending release | n/a | n/a |
+| Installer size | v0.4.0: 6,118,056 B (5.83 MiB); v0.3.0: 350,238,672 B (334 MiB) | 12,565,904 B (11.98 MiB), official trial setup checked 2026-12-29 | 54,556,344 B, official setup checked and downloaded 2026-12-29 |
+| Installer history | v0.2.0 48,542,908 B (46.3 MiB) -> v0.3.0 350,238,672 B (334 MiB) -> v0.4.0 6,118,056 B (5.83 MiB) | n/a | n/a |
 | 32 MiB, 1 connection | 32.01 s, 1.00 MiB/s (server window 31.98 s) | 31.98 s, 1.00 MiB/s | not measured |
 | 32 MiB, 8 connections | 8.21 s, 3.90 MiB/s (server window 8.13 s) | 4.69 s, 6.87 MiB/s | not measured |
 | 32 MiB, 16 connections | 8.23 s, 3.89 MiB/s (server window 8.14 s) | 3.89 s, 8.28 MiB/s | not measured |
@@ -38,9 +38,9 @@ Blood IDM engine SHA-256 matched `STATE.json` (`v03Hashes.BloodIDM.exe`) at test
 | Peak RAM, 8-connection download | 10.7 MiB | 53.3 MiB | not measured |
 | Peak RAM, 16-connection download | 10.7 MiB | 52.9 MiB | not measured |
 | Peak RAM, default-settings download | 10.7 MiB (16 max setting) | 52.9 MiB (16 setting) | 293.9 MiB |
-| Cold launch to first request, 64 KiB | 59 ms median (engine; shell not timed) | 685 ms median | not measured |
-| Browser takeover | v0.3.0: Chrome 19/20 real sites, Firefox 5/5, Edge sideload PASS. v0.4.0 build: Chrome takeover 9/9 rows PASS (click + browser-event nets, hash match), toggle OFF PASS, site exclusion PASS, engine cold-start takeover PASS (`logs/t1a-auto-takeover.md`); context-menu enabled 93/93 ext tests (`logs/t1b-contextmenu.md`); Firefox/Edge real runs and T6 E2E pending | Yes (not re-measured here) | Vendor extension offered (not tested) |
-| YouTube video download | v0.4.0 overlay + YouTube format code merged (commit `fe7ee7f`); real-browser E2E and final log pending | Not tested here | Not tested here |
+| Cold launch to first request, 64 KiB | 59 ms median (engine only); v0.4 host load log: engine ready +132 ms, WebView2 ready +1,011 ms, navigation done +1,118 ms after engine stdout line | 685 ms median | not measured |
+| Browser takeover | v0.4.0: Chrome 9/9 takeover rows PASS (click + browser-event nets, SHA-256 match), Edge 2/2 PASS, Firefox 3/3 PASS, toggle OFF and site exclusion PASS on all tested browsers, cold-start engine auto-start PASS, context menus present-enabled; ext tests 100/100, lint clean; T6 Chrome human-flow E2E 6/6 PASS. v0.3.0: Chrome 19/20 real sites, Firefox 5/5, Edge sideload PASS (`logs/t1a-auto-takeover.md`, `logs/t1c-overlay.md`, `logs/tester-e2e-v04.md`) | Yes (not re-measured here) | Vendor extension offered (not tested) |
+| YouTube video download | v0.4.0: overlay icon and menu appear on live YouTube in Chrome and Edge; on the test network YouTube served SABR-only responses with no direct file URL, so the menu shows an honest notice (no fake 4K/MP3 buttons). Fixture 360p video + audio menu items downloaded with matching SHA-256. Video-only streams above 1080p are not offered (engine has no muxer). Edge deterministic fixture interception failed; Firefox overlay runtime pass not completed (`logs/t1c-overlay.md`) | Not tested here | Not tested here |
 | Resume | Yes; per-job `.bloodpart`, ETag/Last-Modified/size checks, crash recovery (`docs/specs/engine-spec.md`) | Yes (vendor documentation, not tested here) | Yes (vendor documentation, not tested here) |
 | Scheduler | Yes; start/stop time, weekday mask, one-time date, repeat (`docs/specs/FRD.md`) | Yes (vendor documentation, not tested here) | Yes (vendor documentation, not tested here) |
 | Ads / bundled offers | None | Not measured | Not measured |
@@ -94,7 +94,9 @@ FDM 6.38.0.7290 (defaults):
 | IDM (`IDMan.exe /n /d ...` spawn -> first request) | 685 ms | 695 ms | 636 ms | 685 ms |
 | FDM | not measured | not measured | not measured | not measured |
 
-Blood IDM engine API readiness was 27 / 34 / 35 ms in the same runs. The desktop shell (WebView2 window) is not included in the Blood number; T2 replaces that shell and T6 re-benches it. This is a download-engine cold-start comparison, not a menu-click-to-window timing.
+Blood IDM engine API readiness was 27 / 34 / 35 ms in the same runs. The desktop shell (WebView2 window) is not included in the Blood number; this is a download-engine cold-start comparison, not a menu-click-to-window timing.
+
+v0.4 host load lines copied from `build/v04-host-test.log` (local, 2026-12-29 05:47:55-56, excerpt in `logs/t4-comparison.md`): `engine-ready` 05:47:55.708 after `engine-stdout` 05:47:55.576 (+132 ms); `tray-icon-created` .884 and `glass=dwm-system-backdrop acrylic=true` .891; `webview-ready ... runtime=evergreen version=159.0.4402.78` 05:47:56.587 (+1,011 ms); `navigation-completed success=True` .694 (+1,118 ms). These are relative to the engine stdout line, not a process-spawn cold start.
 
 ## Installer and binary sizes
 
@@ -105,9 +107,9 @@ Blood IDM engine API readiness was 27 / 34 / 35 ms in the same runs. The desktop
 | FDM official setup (`fdm_x64_setup.exe`, 6.38.0.7290) | 54,556,344 | HEAD then full download via `curl.exe`, SHA-256 `f9910b896b96b7f6561f1ad958aae89065955d536726be021c4d6ee84a776520`, 2026-12-29 |
 | FDM installed `fdm.exe` | 11,996,672 | file size after install |
 | Blood IDM v0.3.0 setup (`dist\BloodIDM-Setup-0.3.0.exe`) | 350,238,672 | file size, SHA-256 `9f8d6868...` |
-| Blood IDM v0.4.0 setup | pending T2 | not built at test time; cap is "< 11.98 MB" |
+| Blood IDM v0.4.0 setup (`dist\BloodIDM-Setup-0.4.0.exe`) | 6,118,056 (5.83 MiB) | final release candidate, SHA-256 `120e1be791d606cbacadf18e21058ae9996cfa149a105421bcb7ebaf6f19423a`; cap 11,980,000 B and target 10 MB passed |
 
-The 11.98 MB reference equals IDM's 12,565,904-byte setup in MiB (11.98 MiB). FDM's installer is 4.3 times IDM's size; Blood IDM v0.3.0 was 27.9 times IDM\'s size and the v0.4.0 build is capped below it.
+The 11.98 MB reference equals IDM's 12,565,904-byte setup in MiB (11.98 MiB). FDM's installer is 4.3 times IDM's size; Blood IDM v0.3.0 was 27.9 times IDM's size, and v0.4.0 is 0.49 times IDM's size (6.12 MB vs 12.57 MB) and 51% of the 11,980,000-byte cap.
 
 ## FDM run details and clean-up
 
@@ -118,29 +120,33 @@ The 11.98 MB reference equals IDM's 12,565,904-byte setup in MiB (11.98 MiB). FD
 
 ## Feature rows: sources and pending work
 
-- Browser takeover (Blood): existing v0.3.0 evidence in [`logs/browser-matrix.md`](../logs/browser-matrix.md) (Chrome 19/20; row 10 Cloudflare speed test returned HTTP 403 from the server), [`logs/firefox-runtime.md`](../logs/firefox-runtime.md) (5/5), [`logs/t6-extension-final.md`](../logs/t6-extension-final.md) (Edge sideload PASS). v0.4.0 auto-takeover, context-menu and overlay results must come from T1 and T6 logs before this table claims them.
+- Browser takeover (Blood) v0.4.0: [`logs/t1a-auto-takeover.md`](../logs/t1a-auto-takeover.md) — Chrome 9/9 rows PASS, Edge 2/2 PASS (rows 01 and 07 + toggle/exclusion/menus), Firefox 3/3 PASS (real Firefox, temp add-on via WebDriver BiDi), cold-start auto-start PASS with `build/blood-nmh-v04-start.exe` (753,664 B, SHA-256 `43dcef0d...`); ext tests 100/100, lint clean. [`logs/t1b-contextmenu.md`](../logs/t1b-contextmenu.md) — menus always enabled for link/image/video/audio/selection/page, API/unit evidence, no native menu screenshot in headless Chrome. [`logs/t1c-overlay.md`](../logs/t1c-overlay.md) — overlay + menu live YouTube Chrome/Edge, fixture and generic mp4 downloads with matching SHA-256. [`logs/tester-e2e-v04.md`](../logs/tester-e2e-v04.md) — independent Chrome human-flow 6/6 PASS (cold-start click, redirect, toggle OFF, site exclusion, mp4, cookie+Referer echo). v0.3.0 evidence: [`logs/browser-matrix.md`](../logs/browser-matrix.md) (Chrome 19/20; row 10 Cloudflare speed test returned HTTP 403 from the server), [`logs/firefox-runtime.md`](../logs/firefox-runtime.md) (5/5), [`logs/t6-extension-final.md`](../logs/t6-extension-final.md) (Edge sideload PASS).
 - IDM and FDM browser takeover, video grab, resume and scheduler were not exercised here. Their cells cite vendor documentation and say so.
 - Price / license / platform: project LICENSE (Apache-2.0), IDM vendor pages (paid license with trial), FDM vendor download page (free; Windows, macOS, Linux, Android).
 - Ads, bundled offers and telemetry for IDM and FDM were not measured on this laptop. Do not add numbers or claims for them without a test.
+- YouTube SABR: three direct-URL extraction approaches from Node (page player response, `serverAbrStreamingUrl` GET variants, alternate Innertube clients) failed on the live video; reference `yt-dlp -F` also failed with "Sign in to confirm you're not a bot" / SABR. No bypass was attempted; the extension ships no fetch code and shows the SABR notice. Evidence in `logs/t1c-overlay.md`.
 
-## Evidence landed after the first measurements (2026-12-29 06:10-06:20 local)
+## Evidence landed after the first measurements (2026-12-29 06:10-06:40 local)
 
-- **T1a takeover**: `logs/t1a-auto-takeover.md` — Chrome 159 headless via CDP with real engine and real NMH: 9/9 rows PASS (click and browser-event nets, SHA-256 match), toggle OFF PASS, site exclusion PASS, context-menu both items present-enabled, engine cold-start auto-start PASS with `build/blood-nmh-v04-start.exe` (753,664 B). Extension tests 93/93, lint clean. Caveat: the harness uses headless Chrome; Firefox/Edge real runs and T6 E2E are pending.
-- **T1b context menu**: `logs/t1b-contextmenu.md` — root causes: menus were disabled unless NMH status was `ready`, and stale HKCU NMH paths pointed to a missing v0.3 install. Fix: menus created `enabled: true` for link/image/video/audio/selection/page, no disable updates, click queues when engine is unreachable. Unit/API evidence only; no native context-menu screenshot in headless Chrome.
-- **T2 installer**: `logs/t2-install-v04.md` + `logs/t2-native-attempts.md` + `logs/t5-integration-v04.md` — Path C used: framework-dependent .NET host (`build\host-v04\BloodIDM-Shell.exe` 1,995,051 B, SHA-256 `64168b19...`) + `WebView2Loader.dll` 195,440 B + system WebView2 via `ensure-dotnet10.ps1` bootstrapper when .NET 10 is missing. Current `dist\BloodIDM-Setup-0.4.0.exe` measured 2026-12-29 06:17 local: 6,125,404 B, SHA-256 `f1051d04...`. The T2 log text still lists 6,115,939 B / `dda18a71...` (earlier build) — flagged to lead for reconciliation before T7.
-- **T5 integration**: `logs/t5-integration-v04.md` — v0.4 installer wires Start Menu/Desktop shortcut `Blood IDM`, App Paths alias, AUMID, post-install search keywords script, NMH manifests for Chrome/Edge/Firefox. Fresh-profile second-user search verification pending.
-- **Not yet landed**: T1c real-browser overlay/YouTube E2E log; T6 human-flow E2E (`logs/tester-e2e-v04.md`); T2 shell startup/RAM re-bench; T7 release.
+- **T1a takeover**: `logs/t1a-auto-takeover.md` — Chrome 159 real extension via CDP, 9/9 rows PASS with SHA-256 match; toggle OFF PASS; site exclusion PASS; context menus present-enabled; cold-start engine auto-start PASS (isolated LOCALAPPDATA, `build/blood-nmh-v04-start.exe` 753,664 B). Edge 2/2 rows PASS + toggle/exclusion/menus. Firefox 3/3 rows PASS via WebDriver BiDi, browser pause -> handoff -> cancel/resume. Context menu in Firefox covered by unit/background mock tests (no real Firefox context-menu click API check). ext tests 100/100, lint clean.
+- **T1b context menu**: `logs/t1b-contextmenu.md` — root causes: `syncMenus` disabled items unless NMH status was `ready`, and stale HKCU NMH paths pointed at a missing v0.3 install. Fix: menus created `enabled: true` for link/image/video/audio/selection/page, no disable updates, click queues when engine is unreachable, NMH paths corrected. Evidence is unit/API level; headless Chrome cannot render the native menu for a screenshot.
+- **T1c overlay + YouTube**: `logs/t1c-overlay.md` + `docs/ext-overlay.md` — Chrome live YouTube: overlay host auto-created, real click opens menu with title; SABR-only response -> honest notice, no fake MP3/4K buttons. Fixture: 360p MP4 + audio WebM/M4A labels; real click downloaded 360p (788,493 B, ffprobe h264+aac, SHA-256 match). Generic w3schools video: overlay, menu, download match. Edge: live YouTube SABR notice + generic download pass; deterministic CDP fixture interception failed on Edge. Firefox overlay runtime pass not completed. Live YouTube alternate-client probes: Android/iOS 400 or 200 login/bot-check, 403 SABR GET; reference yt-dlp refused with bot check.
+- **T2 installer (final candidate)**: `dist\BloodIDM-Setup-0.4.0.exe` = 6,118,056 B, SHA-256 `120e1be791d606cbacadf18e21058ae9996cfa149a105421bcb7ebaf6f19423a` (confirmed by lead and measured on disk). Host `BloodIDM-Shell.exe` 1,995,051 B (framework-dependent .NET 10, SHA-256 `64168b19...`), `WebView2Loader.dll` 195,440 B (SHA-256 `dd047a01...`), NMH `blood-nmh-v04.exe` 753,664 B (SHA-256 `43dcef0d...`), engine 2,621,440 B (unchanged). System Evergreen WebView2; `ensure-dotnet10.ps1` runs at install only when .NET 10 Desktop Runtime is missing. Native host attempts (Rust, GNU target, clang-cl) failed for lack of MSVC linker/CRT and are recorded in `logs/t2-native-attempts.md`; `docs/adr/0005-slim-shell-host.md` records Path C. `logs/t2-install-v04.md` text still lists an earlier 6,115,939 B build; the final candidate supersedes it.
+- **T5 Windows Search**: `docs/t5-windows-search.md`, `logs/t5-integration-v04.md` — installer writes Start Menu/Desktop shortcut `Blood IDM`, App Paths alias `BloodIDM.exe`, AUMID `BloodIDM.App`, runs `windows-search-register.ps1` post-install, and registers NMH manifests for Chrome/Edge/Firefox. Current-machine search verification 19/19 PASS; fresh-profile second-user check pending.
+- **T6 tester**: `logs/tester-e2e-v04.md` — Chrome human-flow E2E on pinned v0.4.0 extension + `build/blood-nmh-v04-start.exe`: 6/6 PASS (cold-start click auto-start, GitHub zip click, toggle OFF, site exclusion, mp4 click, cookie+Referer echo). Pending in that log at 06:25: fresh-profile v0.4 install, headed Chrome native context menu, YouTube overlay, Firefox/Edge, full matrix rerun.
+- **T3 logo**: commit `9b50b8e`, `docs/logo-unification.md`, `docs/screenshots/logo-proof.png`; README banner path unchanged (regenerated banner from the canonical in-app logo).
+- **T7 release**: lead publishes after this README/docs commit; verify anonymous downloads and final hashes on the release page.
 
-## Pending inputs before the v0.4.0 release
+## Remaining items before/after T7
 
-| Input | From | What changes |
+| Item | Owner | Status |
 |---|---|---|
-| v0.4.0 installer bytes, hash, shell/boot time, RAM re-bench | T2 (`logs/t2-install-v04.md`, `logs/t2-native-attempts.md`, `logs/t5-integration-v04.md`) | Installer row updated to the current 6,125,404-byte build; log/artifact drift to reconcile; fresh-profile install/launch, shell startup and RAM re-bench still pending |
-| Auto-takeover, context menu, overlay, YouTube 4K/audio results | T1 (`logs/t1a-auto-takeover.md`, `logs/t1b-contextmenu.md`, overlay log pending) | T1a/T1b rows updated; overlay/YouTube real-browser results and Firefox/Edge takeover evidence still pending |
-| Logo assets | T3 | Done: commit `9b50b8e`; README banner path unchanged; `docs/logo-unification.md`, `logo-proof.png` |
-| Human-flow E2E results, final binaries | T6 (`logs/tester-e2e-v04.md`) | Replace "pending" cells with the tester evidence |
-| Release verification and final links | T7 | README status, download button and hashes |
-
+| Publish v0.4.0 (tag, assets incl. v0.4.0 extension zips, release notes) | lead / release-team | after README commit (lead-confirmed) |
+| Anonymous asset verification, SHA-256 audit, final report | release-team / verifier | pending |
+| T6 remaining: fresh-profile v0.4 install, headed native context menu, T6 YouTube overlay, Firefox/Edge, full matrix rerun | tester-v04 | pending at last log read (06:25) |
+| Fresh-profile second-user Windows Search check | app-team / lead | pending |
+| FDM 1/8/16 matched connection rows | not run (FDM defaults only) | not measured by choice; would need FDM settings change |
+| YouTube SABR support, >1080p muxer, Firefox overlay runtime pass | roadmap | known limitations in v0.4.0 |
 ## Reproduction
 
 The exact Blood/IDM harness is in the appendix of [`logs/t4-comparison.md`](../logs/t4-comparison.md); the FDM fixture log is in the same file. Summary:
